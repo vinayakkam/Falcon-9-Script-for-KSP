@@ -195,7 +195,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && !active) { happened.Clear(); d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
+            if (want && !active) { happened.Clear(); lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
             active = want;
             SetStagingLock(active && now > t0 + 1);
             if (!active) { SetHideUI(false); return; }
@@ -407,17 +407,18 @@ namespace FalconTools
             List<KeyValuePair<string, double>> times = new List<KeyValuePair<string, double>>();
             foreach (string e in timeline)
             {
-                double nom;
-                times.Add(new KeyValuePair<string, double>(e, Nominal.TryGetValue(e, out nom) ? nom : 0));
+                // actual time if it happened, so events that come in another order than planned stay in the right order
+                double nom, ut;
+                if (!happened.TryGetValue(e, out ut))
+                    ut = Math.Max(t0 + (Nominal.TryGetValue(e, out nom) ? nom : 0), now + 6 + times.Count * 0.001);
+                times.Add(new KeyValuePair<string, double>(e, ut));
             }
             times.Sort((a, b) => a.Value.CompareTo(b.Value));
             List<KeyValuePair<string, float>> res = new List<KeyValuePair<string, float>>();
             double prev = double.MinValue;
             foreach (KeyValuePair<string, double> t in times)
             {
-                double ut;
-                if (!happened.TryGetValue(t.Key, out ut))
-                    ut = Math.Max(Math.Max(t0 + t.Value, now + 6), prev + 12);
+                double ut = happened.ContainsKey(t.Key) ? t.Value : Math.Max(t.Value, prev + 12);
                 prev = ut;
                 res.Add(new KeyValuePair<string, float>(t.Key, (float)(ut - now) * ArcDegPerSecond));
             }
