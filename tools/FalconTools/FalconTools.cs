@@ -165,6 +165,29 @@ namespace FalconTools
             return null;
         }
 
+        void Helipad(CelestialBody home, string name, double lat, double lon)
+        {
+            RaycastHit hit;
+            Vector3 from = home.GetWorldSurfacePosition(lat, lon, 500);
+            if (!Physics.Raycast(from, (home.position - from).normalized, out hit, 480f, ~0, QueryTriggerInteraction.Ignore)) return;
+            double alt = home.GetAltitude(hit.point);
+            if (alt < 130) return;   // no VAB roof here (other KSC layout)
+            Line(name, home, lat, lon, alt);
+            // How flat the roof is around it: heights on a grid 4 m apart, for the log.
+            StringBuilder grid = new StringBuilder();
+            for (int n = 3; n >= -3; n--)
+            {
+                for (int e = -5; e <= 5; e++)
+                {
+                    Vector3 p = home.GetWorldSurfacePosition(lat + n * 4 / 10472.0, lon + e * 4 / 10472.0, 500);
+                    grid.Append(Physics.Raycast(p, (home.position - p).normalized, out hit, 480f, ~0, QueryTriggerInteraction.Ignore)
+                        ? (home.GetAltitude(hit.point) - alt).ToString("F1") + " " : "- ");
+                }
+                grid.Append("| ");
+            }
+            Debug.Log("[FalconTools] " + name + " roof heights, north to south: " + grid);
+        }
+
         void ExportRoofs(CelestialBody home)
         {
             StringBuilder seen = new StringBuilder();
@@ -183,6 +206,9 @@ namespace FalconTools
                 if (Physics.Raycast(bounds.center + up * 500f, -up, out hit, 1000f, ~0, QueryTriggerInteraction.Ignore))
                     LineAt("Fun: " + label, home, hit.point);
             }
+            // The two helipads on the VAB roof, height measured from above.
+            Helipad(home, "Fun: VAB helipad East", -0.0967980, -74.6173909);
+            Helipad(home, "Fun: VAB helipad West", -0.0967779, -74.6200865);
             Debug.Log("[FalconTools] KSC buildings: " + seen);
         }
     }
