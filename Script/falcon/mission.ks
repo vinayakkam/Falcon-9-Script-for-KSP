@@ -581,6 +581,25 @@ function liftoffTWR {
     return ship:availablethrust / ((ship:mass - held) * gravity()).
 }
 
+// Speed change (m/s) the center core would have left after flying back to the pad if it shut down now: cancel the
+// downrange speed, return within the fall time, on three engines (1706 kN, 3050 m/s exhaust speed, 26.1 t empty).
+function returnMargin {
+    parameter pad.
+    local fuel is 0.
+    for res in coreTank:resources { set fuel to fuel + res:amount * res:density. }
+    local m is 26.1 + fuel.
+    local g is gravity().
+    local vh is horiz(ship:velocity:surface):mag.
+    local d is horiz(latlng(pad[0], pad[1]):position):mag.
+    local fall is (ship:verticalspeed + sqrt(ship:verticalspeed ^ 2 + 2 * g * altitude)) / g.
+    local dv is vh.
+    from { local i is 0. } until i >= 8 step { set i to i + 1. } do {
+        local burn is m * (1 - constant:e ^ (-dv / 3050)) * 3050 / 1706.
+        set dv to vh + (d + vh * (15 + burn / 2)) / max(20, fall - 15 - burn).
+    }
+    return 3050 * ln(m / 26.1) - dv.
+}
+
 function flyUpper {
     clearRequests().
     local heavy is ship:partstagged("side1"):length > 0.
@@ -649,12 +668,14 @@ function flyUpper {
     phase("Liftoff").
     clearRequests().
     if heavy {  // throttle the center core down so it keeps fuel after side booster separation (Falcon Heavy style)
-        for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 55. } }
+        for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 40. } }
     }
     until alt:radar > 200 { upperTick(). wait 0. }
 
     // Gravity turn on altitude, throttle back at high dynamic pressure.
-    lock steering to heading(90, clamp(90 - 90 * (altitude / 45000) ^ 0.6, 8, 90)).
+    // The Heavy climbs steeper: more time in the air for the core to fly back.
+    local turnEnd is choose 60000 if heavy else 45000.
+    lock steering to heading(90, clamp(90 - 90 * (altitude / turnEnd) ^ 0.6, 8, 90)).
     lock throttle to choose 0.75 if ship:q > 0.25 else 1.
     if heavy {
         until fuelFrac(sideTank) <= sideReserve or apoapsis > tgt { upperTick(). wait 0. }
@@ -664,7 +685,12 @@ function flyUpper {
         for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 100. } }
         waitTicks(1).
     }
-    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt { upperTick(). wait 0. }
+    // A Heavy core that returns to a pad stops early, while it still has the fuel to turn around.
+    local coreReturns is heavy and c["coreMode"] = "KSC pad" and c["pads"]:haskey(c["corePad"]).
+    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt or (coreReturns and returnMargin(c["pads"][c["corePad"]]) < 900) {
+        upperTick(). wait 0.
+    }
+    if coreReturns { say("core shuts down with " + round(fuelFrac(coreTank) * 100) + " % fuel for the flight back"). }
     lock throttle to 0.
     mark("MECO").
     phase("MECO").
@@ -693,7 +719,7 @@ function flyUpper {
     // Burn 1: climb on the ascent's pitch curve until the apoapsis is at the target. The throttle tapers off near the
     // end so the cut-off is accurate.
     set fairingOn to true.
-    lock steering to heading(90, clamp(90 - 90 * (altitude / 60000) ^ 0.6, 5, 60)).
+    lock steering to heading(90, clamp(90 - 90 * (altitude / max(60000, 0.6 * tgt)) ^ 0.6, 5, 60)).
     lock throttle to clamp((tgt - apoapsis) / 8000, 0.05, 1).
     until apoapsis >= tgt or ship:availablethrust = 0 { upperTick(). wait 0. }
     lock throttle to 0.
