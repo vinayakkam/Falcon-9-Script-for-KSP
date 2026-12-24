@@ -1266,7 +1266,7 @@ function flyBooster {
         if reportsTimeline and homeconnection:isconnected { log "SKIP ENTRY BURN;" + time:seconds to dir + "events.txt". }
     }
     set stageText to "AERODYNAMIC DESCENT".
-    set aoaLimit to 15.
+    set aoaLimit to 4.
     set aimLong to 80.
 
     // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
@@ -1281,7 +1281,9 @@ function flyBooster {
     until altitude - landAlt < 5000 and bottomHeight() <= burnHeight() {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
-        if altitude < 10000 { set aoaLimit to clamp(bottomHeight() / 100, 3, 15). }
+        // Fast in thick air a tilted booster can flip over: 15 deg up to 700 m/s, 4 deg from 1000 m/s.
+        set aoaLimit to clamp(15 - (ship:velocity:surface:mag - 700) * 0.037, 4, 15).
+        if altitude < 10000 { set aoaLimit to min(aoaLimit, clamp(bottomHeight() / 100, 3, 15)). }
         wait 0.
     }
     boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(padGeo:position):mag * (choose 1 if hasPad else 0)) + " m from the pad").
