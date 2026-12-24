@@ -1026,8 +1026,8 @@ function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 //  - burn: the remaining speed change is miss / fall time, and the throttle follows it, so the burn ends gently on the
 //    aim point. Stops there, when the miss grows again, or at the 10 % fuel floor that the landing burn needs.
 //  - the aim point is slightly past the pad: the landing burn shortens the glide
-// Metres past the pad. Tilting in the air can take off surplus range, but hardly add any, so arrive long.
-local aimPast is 600.
+// Metres past the pad: real flights fall a little shorter than predicted.
+local aimPast is 400.
 // An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
 local entryLoss is 1400.
 local entryDv is 250.
