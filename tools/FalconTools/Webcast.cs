@@ -25,7 +25,7 @@ namespace FalconTools
         {
             { "STARTUP", -3 }, { "LIFTOFF", 0 }, { "MAX-Q", 60 }, { "BECO", 125 }, { "MECO", 140 },
             { "STAGE SEP", 143 }, { "BOOSTBACK", 160 }, { "SES-1", 150 }, { "FAIRING", 190 }, { "SECO-1", 200 },
-            { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "CORE TOUCHDOWN", 365 }, { "SES-2", 380 }, { "SECO", 400 },
+            { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "CORE ENTRY BURN", 360 }, { "CORE TOUCHDOWN", 365 }, { "SES-2", 380 }, { "SECO", 400 },
         };
 
         static readonly Dictionary<string, string> Caption = new Dictionary<string, string>
@@ -42,6 +42,7 @@ namespace FalconTools
             { "ENTRY BURN", "THE FIRST STAGE IS SLOWING DOWN FOR ATMOSPHERIC ENTRY" },
             { "LANDING BURN", "THE FIRST STAGE HAS STARTED ITS LANDING BURN" },
             { "LANDING", "THE FIRST STAGE HAS LANDED" },
+            { "CORE ENTRY BURN", "THE CENTER CORE IS SLOWING DOWN FOR ATMOSPHERIC ENTRY" },
             { "CORE TOUCHDOWN", "THE CENTER CORE HAS LANDED" },
             { "CORE LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
             { "BOOSTER LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
@@ -326,7 +327,7 @@ namespace FalconTools
         // Extra camera views (CameraViews.cs) on the right, under each other, with a thin frame and a label.
         void DrawViews(float W)
         {
-            float w = 520 * s, h = w * 9 / 16, x = W - w - 40 * s, y = 40 * s;
+            float w = (CameraViews.Views.Count > 2 ? 392 : 520) * s, h = w * 9 / 16, x = W - w - 40 * s, y = 40 * s;
             foreach (CameraViews.View v in CameraViews.Views)
             {
                 if (!v.ready) continue;
@@ -337,7 +338,7 @@ namespace FalconTools
                 GUI.DrawTexture(new Rect(x, y, w, h), v.tex, ScaleMode.StretchToFill, false);
                 GUI.color = Color.white;
                 Text(x + w / 2, y + h - 18 * s, v.label, 16, true, TextAnchor.MiddleCenter);
-                y += h + 18 * s;
+                y += h + 14 * s;
             }
         }
 
