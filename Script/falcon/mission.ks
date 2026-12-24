@@ -905,6 +905,7 @@ function flyBooster {
     wait until ship:partstagged("upper"):length = 0.
     set sepTime to time:seconds.
     wait 1.  // let KSP finish creating the new vessel
+    if altitude < 2000 { say("[!] separated on or near the ground: no recovery"). return. }
     extendPhysicsRange().  // this new vessel's own load distances
     writeFile("mjcmd_" + role + ".txt", "predict").  // MechJeb landing prediction as a helper (if installed)
     say("separated at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, mode " + mode).
