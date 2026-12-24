@@ -246,7 +246,11 @@ namespace FalconTools
             }
             stage1 = FindTagged("core");
             stage2 = FindTagged("upper");
-            if (stage1 != null && stage2 != null && stage1 != stage2) everSeparated = true;
+            if (!everSeparated && stage1 != null && stage2 != null && stage1 != stage2)
+            {
+                everSeparated = true;
+                StagePusher.Push(stage1, stage2);
+            }
             ReadEngines();
         }
 
