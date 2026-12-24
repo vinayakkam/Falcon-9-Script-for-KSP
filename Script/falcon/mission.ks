@@ -120,7 +120,7 @@ function loadPads {
 }
 
 function defaults {
-    local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "reserve", 12, "tipTest", true, "follow", "Booster",
+    local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "coreModeHeavy", "Expend", "reserve", 12, "tipTest", true, "follow", "Booster",
         "coreMode", "Droneship", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
         "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true).
     if exists(dir + "config.json") {
@@ -192,6 +192,7 @@ function missionWindow {
     if heavy {
         set c["orbit"] to c["orbitHeavy"].
         set c["corePad"] to c["corePadHeavy"].
+        set c["coreMode"] to c["coreModeHeavy"].
         local bad is c["side1Pad"] = c["side2Pad"] or c["corePad"] = c["side1Pad"] or c["corePad"] = c["side2Pad"].
         for k in list("corePad", "side1Pad", "side2Pad") { if not pads:haskey(c[k]) { set bad to true. } }
         if bad and pads:haskey("Landing Zone 1") and pads:haskey("Landing Zone 2") and pads:haskey("Landing Zone Small") {
