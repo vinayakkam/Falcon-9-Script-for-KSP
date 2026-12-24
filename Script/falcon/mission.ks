@@ -891,7 +891,7 @@ local lastBeat is 0.
 function boosterTick {
     updateImpact().
     engineTick().
-    flightData(role, missVec():mag, aoaLimit).
+    flightData(role, (choose horiz(padGeo:position):mag if hasPad and stageText = "LANDING BURN" else missVec():mag), aoaLimit).
     if time:seconds - lastBeat < 1 { return. }
     set lastBeat to time:seconds.
     // Without its control unit (interstage or nose cone) or its engines the booster cannot be flown any more.
@@ -1023,12 +1023,15 @@ function flyBooster {
     } else if c["soot"] = "At entry burn" { toggleSoot(). }
     set stageText to "AERODYNAMIC DESCENT".
 
-    // Landing burn on 3 engines. It is planned with 65 % of the braking power, so there is room to correct, and lit
-    // 0.8 s early for the engine start. The AoA limit shrinks with height below 10 km.
+    // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
+    // fades with speed, so half of it counts), and lit 0.5 s early for the engine start. An early burn falls short. The AoA limit shrinks with height below 10 km.
     setEngines(1).
     if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
     set bnd to ship:bounds.
-    function burnHeight { return ship:verticalspeed ^ 2 / (2 * 0.65 * max(0.5, brakeAccel() - gravity())) - ship:verticalspeed * 0.8. }
+    function burnHeight {
+        local net is 0.75 * brakeAccel() * cos(min(45, vang(up:vector, -ship:velocity:surface))) - gravity() + dragAccel() / 2.
+        return ship:verticalspeed ^ 2 / (2 * max(3, net)) - ship:verticalspeed * 0.5.
+    }
     until altitude - landAlt < 5000 and bottomHeight() <= burnHeight() {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
@@ -1037,9 +1040,12 @@ function flyBooster {
     }
     boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(padGeo:position):mag * (choose 1 if hasPad else 0)) + " m from the pad").
 
-    // Thrust vector = braking (constant deceleration to 3 m/s at 12 m, then a gentle descent) + gravity + sideways
-    // acceleration that brings position and drift to zero over the pad at touchdown.
-    // One engine takes over once it can finish the stop alone with a margin.
+    // Braking: constant deceleration to 3 m/s at 12 m, then a gentle descent. One engine takes over once it can finish
+    // the stop alone with a margin.
+    // Steering, fast part: stay on retrograde, which brakes along a straight line, and correct where that line meets the
+    // ground with a small tilt. In fast air the side force on the long body beats the tilted thrust and points the other
+    // way, so the sign and size of the tilt follow from the balance of both.
+    // Steering, below 70 m/s: tilt the thrust so that position and drift reach zero over the pad at touchdown.
     local thrCmd is 1.
     local aimVec is up:vector.
     lock throttle to thrCmd.
@@ -1053,22 +1059,30 @@ function flyBooster {
         local vz is ship:verticalspeed.
         local vh is horiz(ship:velocity:surface).
         local toPad is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
-        local azUp is 0.
-        local ah is v(0, 0, 0).
-        local maxTilt is 15.
-        if h > 14 and vz < -3 {
-            set azUp to (vz ^ 2 - 9) / (2 * max(2, h - 12)).
-            local tgo is max(2, 2 * h / (3 - vz)).
-            set ah to choose toPad * (6 / tgo ^ 2) - vh * (4 / tgo) if hasPad else -vh * (2 / tgo).
+        local speed is ship:velocity:surface:mag.
+        local tgo is max(2, 2 * h / (3 - vz)).  // time to touchdown at constant deceleration
+        local azUp is (-clamp(h / 5, 1, 3) - vz) * 2.
+        if h > 14 and vz < -3 { set azUp to (vz ^ 2 - 9) / (2 * max(2, h - 12)). }
+        local retro is -ship:velocity:surface:normalized.
+        local upThrust is max(0.2 * gravity(), azUp + gravity() - dragAccel() * vdot(retro, up:vector)).
+        if speed > 70 {
+            local lineMiss is choose toPad - vh * (h / max(1, -vz)) if hasPad else v(0, 0, 0).
+            local side is vxcl(retro, lineMiss * (6 / tgo ^ 2)).
+            // sideways force per degree of tilt, kN: thrust minus body side force
+            local perDeg is throttle * ship:availablethrust * 0.0175 - sideForce * ship:q.
+            local ang is choose 0 if abs(perDeg) < 5 else clamp(side:mag * ship:mass / perDeg, -8, 8).
+            set aimVec to retro + unit(side) * tan(ang).
+            set thrCmd to clamp(upThrust / max(0.5, vdot(aimVec:normalized, up:vector)) / max(0.001, brakeAccel()), 0.02, 1).
+            set aoaLimit to ang.
         } else {
-            set azUp to (-clamp(h / 5, 1, 3) - vz) * 2.
-            set ah to (unit(toPad) * min(3, toPad:mag * 0.2) - vh) * 0.6.
-            set maxTilt to 6.
+            // wanted drift: 2 x distance / time left, but never more than can be stopped again
+            local want is unit(toPad) * min(2 * toPad:mag / tgo, 1.2 * tgo).
+            local ah is (want - vh) * min(1, 3 / tgo) - vh / tgo.
+            local maxTilt is clamp(5 + h / 10, 6, 20).
+            if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
+            set aimVec to up:vector * upThrust + ah.
+            set thrCmd to clamp(aimVec:mag / max(0.001, brakeAccel()), 0.02, 1).
         }
-        local upThrust is max(0.2 * gravity(), azUp + gravity()).
-        if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
-        set aimVec to up:vector * upThrust + ah.
-        set thrCmd to clamp(aimVec:mag / max(0.001, brakeAccel()), 0.02, 1).
         if engAsked = 1 and vz > -60 {
             local one is modeThrust[2] * 0.9 / ship:mass - gravity().
             if vz ^ 2 / (2 * 0.6 * one) - vz < h - 12 { setEngines(2). }
