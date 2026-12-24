@@ -474,15 +474,38 @@ function cameraBooster { parameter c. return choose "side1" if c["heavy"] and c[
 
 local missionCfg is lexicon().
 local boosterLost is false.
+local coreTurn is false.     // Heavy: the side boosters are down, the camera follows the center core
+local coreTurnAt is 0.
 
 // After stage separation: once the booster is down, wait 6 s so the touchdown is visible, then bring the camera back to
 // the upper stage. If the booster is lost, drop its remaining events from the timeline and follow the upper stage.
 // The booster writes heartbeat_<tag>.txt every second; stale for 5 s = destroyed. (Inspecting other vessels' parts from
 // here is not safe: kOS throws on PARTSTAGGED of some of them.)
+function dropCore {
+    set boosterLost to true.
+    set boosterDownAt to time:seconds.
+    mark("CORE LOST").
+    if timeline:contains("CORE TOUCHDOWN") { timeline:remove(timeline:find("CORE TOUCHDOWN")). }
+    webcast(missionCfg, true).
+    phase("Core lost, second stage continues").
+}
+
 function watchBooster {
     if not separated or time:seconds - lastBoosterCheck < 1 { return. }
     set lastBoosterCheck to time:seconds.
-    if boosterDownAt < 0 and timeline:contains("LANDING") {
+    // Beyond 500 km from the active vessel KSP unloads the upper stage and its program stops: go back in time.
+    if not backToS2 and kuniverse:activevessel <> ship and kuniverse:activevessel:distance > 440000 {
+        set backToS2 to true.
+        kuniverse:forcesetactivevessel(ship).
+        say("camera back on the upper stage (it gets too far away)").
+    }
+    if coreTurn and boosterDownAt < 0 {
+        local seen is open(dir + "events.txt"):readall:string.
+        local hb is dir + "heartbeat_core.txt".
+        local beat is choose open(hb):readall:string:tonumber(0) if exists(hb) else 0.
+        if seen:contains("CORE TOUCHDOWN;") { set boosterDownAt to time:seconds. set boosterLost to false. }
+        else if seen:contains("CORE LOST;") or (time:seconds - coreTurnAt > 12 and time:seconds - beat > 5) { dropCore(). }
+    } else if boosterDownAt < 0 and timeline:contains("LANDING") {
         local seen is choose open(dir + "events.txt"):readall:string if exists(dir + "events.txt") else "".
         local hb is dir + "heartbeat_" + camera + ".txt".
         local beat is choose open(hb):readall:string:tonumber(0) if exists(hb) else 0.
@@ -500,6 +523,19 @@ function watchBooster {
             }
             webcast(missionCfg, true).
             phase("Booster lost, second stage continues").
+        }
+    }
+    if boosterDownAt >= 0 and not backToS2 and not coreTurn and timeline:contains("CORE TOUCHDOWN")
+        and time:seconds - boosterDownAt > (choose 2 if boosterLost else 6) {
+        // Heavy: the side boosters are down, now the center core (it switches the camera itself, see boosterTick).
+        local seen is open(dir + "events.txt"):readall:string.
+        if seen:contains("CORE LOST;") { dropCore(). }
+        else if not seen:contains("CORE TOUCHDOWN;") {
+            set coreTurn to true.
+            set coreTurnAt to time:seconds.
+            set boosterDownAt to -1.
+            writeFile("camera.txt", "core").
+            return.
         }
     }
     if boosterDownAt >= 0 and not backToS2 and time:seconds - boosterDownAt > (choose 2 if boosterLost else 6) {
@@ -614,9 +650,10 @@ function flyUpper {
     if c["coreMode"] <> "Expend" or (heavy and c["sideMode"] <> "Expend") {
         timeline:add("ENTRY BURN"). timeline:add("LANDING BURN"). timeline:add("LANDING").
     }
+    if heavy and c["sideMode"] <> "Expend" and c["coreMode"] <> "Expend" { timeline:add("CORE TOUCHDOWN"). }
     timeline:add("SECO").
 
-    if exists(dir + "events.txt") { deletepath(dir + "events.txt"). }
+    for f in list("events.txt", "camera.txt") { if exists(dir + f) { deletepath(dir + f). } }
     clearRequests().
     when abort then { set aborted to true. }  // only when Abort is actually active (ON would fire on any change)
     extendPhysicsRange().
@@ -760,7 +797,13 @@ function flyUpper {
 
     // Keep the webcast running until the boosters are down (or 10 minutes).
     local tEnd is time:seconds.
-    until time:seconds - tEnd > 600 or not timeline:contains("LANDING") or (exists(dir + "events.txt") and open(dir + "events.txt"):readall:string:contains("LANDING;")) {
+    function allDown {
+        if kuniverse:activevessel <> ship { return false. }
+        local seen is choose open(dir + "events.txt"):readall:string if exists(dir + "events.txt") else "".
+        return (not timeline:contains("LANDING") or seen:contains("LANDING;"))
+            and (not timeline:contains("CORE TOUCHDOWN") or seen:contains("CORE TOUCHDOWN;")).
+    }
+    until time:seconds - tEnd > 600 or allDown() {
         upperTick(). wait 1.
     }
     waitTicks(20).
@@ -940,9 +983,16 @@ function boosterEvent {
     parameter e, text.
     say(text).
     set stageText to e.
-    if reportsTimeline and homeconnection:isconnected { log e + ";" + time:seconds to dir + "events.txt". }
+    if not homeconnection:isconnected { return. }
+    // A Heavy core next to recovered side boosters only reports its own touchdown or loss.
+    if secondCore {
+        if e = "LANDING" { log "CORE TOUCHDOWN;" + time:seconds to dir + "events.txt". }
+        if e = "BOOSTER LOST" { log "CORE LOST;" + time:seconds to dir + "events.txt". }
+    } else if reportsTimeline { log e + ";" + time:seconds to dir + "events.txt". }
 }
 
+local secondCore is false.
+local onCamera is false.
 local lastBeat is 0.
 function boosterTick {
     updateImpact().
@@ -957,7 +1007,13 @@ function boosterTick {
         unlock steering.
         wait until false.
     }
-    if reportsTimeline { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
+    if reportsTimeline or onCamera { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
+    if secondCore and not onCamera and homeconnection:isconnected and exists(dir + "camera.txt") {
+        set onCamera to true.
+        kuniverse:forcesetactivevessel(ship).
+        if hasPad { setupTrajectories(). }
+        say("camera on the center core").
+    }
 }
 
 function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
@@ -1028,6 +1084,7 @@ function flyBooster {
     // another vessel is under thrust in the atmosphere. Retry: the new vessel may not be ready right after separation.
     set camera to cameraBooster(c).
     set reportsTimeline to role = camera.
+    set secondCore to role = "core" and camera <> "core".
     if c["follow"] = "Booster" and role = camera {
         local tries is 0.
         until kuniverse:activevessel = ship or tries >= 10 {
@@ -1073,7 +1130,7 @@ function flyBooster {
         boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
         set aoaLimit to -3.
         lock throttle to 1.
-        waitFor({ return ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.05. }).
+        waitFor({ return ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.08. }).
         lock throttle to 0.
         set aoaLimit to 15.
     } else {
