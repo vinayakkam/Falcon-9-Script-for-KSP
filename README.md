@@ -1,10 +1,10 @@
 # Falcon Mission (kOS)
 
-Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 countdown, ascent, staging, second stage to orbit, booster recovery (ocean landing or return to a landing pad), and a SpaceX-webcast-style telemetry overlay.
+Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 countdown, ascent, staging, second stage to orbit, booster recovery (droneship, ocean landing or return to a landing pad), and a SpaceX-webcast-style telemetry overlay.
 
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
-- Optional: [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for Landing Zone pads, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](../tipover-mod) for the booster tip-over test.
+- Optional: [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for Landing Zone pads, [Kerbal Konstructs](https://github.com/KSP-RO/Kerbal-Konstructs) with Tundra Space Center for the droneship, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](../tipover-mod) for the booster tip-over test.
 - `FalconTools` plugin (this repo): telemetry overlay, landing pad coordinates.
 
 ## Install
@@ -12,6 +12,7 @@ Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.co
 |---|---|
 | `Script/*` | `<KSP>/Ships/Script/` (kOS archive `0:/`) |
 | `GameData/FalconTools/StrongParts.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage exhaust, landing legs are stronger, tanks carry 2000 units of battery so long coasts do not run flat; delete it for the original limits) |
+| `GameData/FalconTools/DroneShip.cfg` | `<KSP>/GameData/FalconTools/` (Kerbal Konstructs places Tundra Space Center's barge at a fixed spot in the sea; change its latitude/longitude here to move it) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
 
@@ -22,10 +23,10 @@ Load **RF Ghidorah 9** or **RF Ghidorah Heavy** in the VAB and launch. Do not pr
 
 The setup window opens on the pad:
 - **Orbit**: target circular orbit (>= 71 km).
-- **Booster recovery**: fuel kept for landing (Ocean ~10-15 %, RTLS ~25-35 %); per booster *Ocean*, *KSC pad* (RTLS to a pad) or *Expend*. Pads: KSC Extended Landing Zones plus "Fun:" pads on KSC buildings (VAB roof, SPH roof, Runway, Launch pad, Tracking Station, Admin roof) exported by FalconTools; when the booster turns sooty; RocketFailure tip test after ocean splashdown.
-- **Display**: camera follows the booster after separation (and returns to the upper stage 6 s after the booster is down), text size, webcast mode (hides the KSP interface like F2; press F2 to bring it back).
+- **Booster recovery**: fuel kept for landing (Ocean ~10-15 %, RTLS ~25-35 %); per booster *Droneship* (core only: the barge at sea, no boostback), *Ocean*, *KSC pad* (RTLS to a pad) or *Expend*. Pads: KSC Extended Landing Zones plus "Fun:" pads on KSC buildings (VAB roof, SPH roof, Runway, Launch pad, Tracking Station, Admin roof) exported by FalconTools; when the booster turns sooty; RocketFailure tip test after ocean splashdown.
+- **Display**: camera follows the booster after separation (and returns to the upper stage 6 s after the booster is down), extra camera views, text size, webcast mode (hides the KSP interface like F2; press F2 to bring it back).
 
-LAUNCH starts the countdown. Engines light at T-3, the erector releases at T-0. If the thrust is below 1.15 times the weight at T-0, the engines shut down and the launch is scrubbed. The FalconTools overlay shows Stage 1 speed/altitude gauges (Stage 2 on the right after separation), the mission clock under a curved timeline that scrolls in real time (startup, liftoff, Max-Q, [BECO], MECO, stage sep, [boostback], SES-1, fairing, entry burn, landing burn, landing, SECO) and a caption for each event. A small kOS control window shows the phase, recent events and an ABORT button; Backspace (the Abort action group) also aborts.
+LAUNCH starts the countdown. Engines light at T-3, the erector releases at T-0. If the thrust is below 1.15 times the weight at T-0, the engines shut down and the launch is scrubbed. The FalconTools overlay shows Stage 1 speed/altitude gauges (Stage 2 on the right after separation), the mission clock under a curved timeline that scrolls in real time (startup, liftoff, Max-Q, [BECO], MECO, stage sep, [boostback], SES-1, fairing, entry burn, landing burn, landing, SECO) and a caption for each event. Up to three small live camera views on the right show the stages that the main view is not following. A small kOS control window shows the phase, recent events and an ABORT button; Backspace (the Abort action group) also aborts.
 
 While the mission runs, FalconTools locks player staging from liftoff until the webcast ends, so Space cannot fire a stage behind the script (the script stages through part events, which the lock does not block). The overlay animates: gauges and readouts ease to new values, the next timeline event pulses, captions fade and slide in, the Stage 2 block slides in at separation, and an octaweb shows which engines are firing (9, 3 or 1), glowing with throttle.
 
@@ -33,12 +34,13 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 - Ascent: gravity turn pitch = 90 - 90 (alt / 45 km)^0.6, throttle 75 % above 0.25 atm dynamic pressure. Heavy: steeper (60 km instead of 45 km), center core at 40 % until the side boosters separate.
 - MECO when the booster tank reaches the reserve, then stage separation. Tundra's decoupler only gives about 1 m/s, so FalconTools pushes the stages apart at 8 m/s until 40 m of gap has opened. The second stage lights at a gap of 14 m.
 - Second stage: burns until the apoapsis is at the target (SECO-1), coasts, then circularizes there (SES-2, SECO). Fairing above 55 km.
-- Heavy: target orbit 200 km by default (kept apart from the Falcon 9 setting). All three boosters can return: side boosters to Landing Zones 2 and 1, the core to the small pad next to them. A returning core shuts down early, when it has just enough fuel left to fly back plus a reserve. The camera follows a side booster, then the core, then the second stage.
-- Booster: flip, [boostback on 3 engines until the predicted impact is on the pad], grid fins, entry burn on 3 engines from 32.5 km when the booster peaked above 45 km and is faster than 600 m/s (down to 500 m/s; a flight that skips it drops it from the timeline), landing burn.
+- Heavy: target orbit 200 km by default (kept apart from the Falcon 9 setting). All three boosters can return: side boosters to Landing Zones 2 and 1, the core to the droneship (default) or to the small pad next to them. A core that returns to a pad shuts down early, when it has just enough fuel left to fly back plus a reserve. The main view follows the core and then the second stage, the side boosters are in the small views. With the extra views switched off it follows a side booster first.
+- Droneship: the booster's engines cut off when its fall ends just past the ship, whatever the fuel reserve setting. After separation the center engine trims what is left; there is no boostback. The entry burn sets the final range: it stops when the predicted landing point has come back to the ship. If the ship is out of reach the booster lands in the sea.
+- Booster: flip, [boostback on 3 engines until the predicted impact is on the pad], grid fins, entry burn on 3 engines from 32.5 km when the booster peaked above 45 km and is faster than 600 m/s (ends when the predicted landing point is back at the pad, or at 500 m/s; a flight that skips it drops it from the timeline), landing burn.
 - Landing burn: three engines slow the booster to 40 m/s at about 200 m, the center engine does the final stop (the three come back if one is not enough). Sideways drift is stopped by 8 m, below that the booster is locked vertical and touches down at 1 m/s; the thrust then fades out over 2 s so all legs settle together. While falling, the booster aims 80 m past the pad, because the burn can always fall a bit shorter but hardly fly further. Legs at 1 km.
 - A booster that separates below 2 km is not recovered. If a booster is lost, its remaining events and gauges leave the overlay and the camera returns to the second stage.
 - The script raises the physics load distance to 500 km (900 km on rails) (the defaults and each vessel's own copy) so all stages stay simulated while the camera follows the booster.
-- RTLS guidance with Trajectories (the booster is the active vessel): the pad is set as Trajectories target with an engine-first (retrograde) descent profile. Boostback steers along the drag-aware miss, thrusts only within 30 deg of that direction (full within 10 deg), throttles down as the miss shrinks and stops at the smallest miss or at 10 % fuel. During the fall the grid fins tilt the booster up to 15 deg from retrograde to move the predicted impact. Without Trajectories a flat-earth ballistic estimate is used.
+- RTLS guidance with Trajectories (the booster is the active vessel): the pad is set as Trajectories target with an engine-first (retrograde) descent profile. Boostback steers along the drag-aware miss, thrusts only within 30 deg of that direction (full within 10 deg), throttles down as the miss shrinks and stops at the smallest miss or at 10 % fuel. Above the air the booster falls without tilt and only uses its thrusters when needed, because they push it off course. Lower down the grid fins tilt the booster up to 15 deg from retrograde to move the predicted impact. Without Trajectories a flat-earth ballistic estimate is used.
 - The script raises kOS's instructions-per-update setting to 2000 if it is lower; the landing guidance needs it. kOS keeps that setting.
 - Engine modes are set through FalconTools, which reads Tundra's selected engine directly, so a burn never starts on the wrong number of engines.
 
@@ -50,7 +52,7 @@ Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper
 |---|---|---|
 | `config.json` | setup window | last settings |
 | `pads.json` | "Save pad" | landing pads saved from a vessel standing on them |
-| `launchsites.txt` | FalconTools | all launch sites incl. Kerbal Konstructs pads plus landing zones that are only scenery, like Landing Zone 2 (`name;body;lat;lon;alt`) |
+| `launchsites.txt` | FalconTools | all launch sites incl. Kerbal Konstructs pads plus landing zones that are only scenery, like Landing Zone 2, and the droneship (`name;body;lat;lon;alt`) |
 | `webcast.txt` | upper core | overlay settings: active, T0, title, timeline, hide UI |
 | `events.txt` | all cores | `EVENT;UT` lines for the overlay timeline and captions |
 | `enginecmd_<tag>.txt` | booster core | wanted Tundra engine mode (`AllEngines`, `ThreeLanding`, `CenterOnly`) |
@@ -62,4 +64,4 @@ Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper
 ## Tools
 - `tools/make_falcon_crafts.py <Tundra Ships/VAB> <stock Ships/VAB> <out>`: builds the RF crafts from Tundra's example crafts: adds kOS cores, pins Tundra's erector platform to the ground with four stock launch clamps hidden in its base (on its own it can settle and let the rocket lean). Tundra's own joints and struts are kept: autostrutting to the heaviest part re-strutted mid-flight as S1 emptied and split the stack.
 - `tools/make_gfx.py <out>`: draws the setup window images (Pillow).
-- `tools/FalconTools`: KSP plugin. `Webcast.cs` draws the overlay (vector gauges and timeline with GL, Bahnschrift text) from `webcast.txt`/`events.txt` and the vessels tagged `core`/`upper`; `StagePusher.cs` pushes the stages apart; `AutoTest.cs` runs test flights; `FalconTools.cs` exports launch sites and building-roof pads in the Space Center.
+- `tools/FalconTools`: KSP plugin. `CameraViews.cs` renders the small camera views; `Webcast.cs` draws the overlay (vector gauges and timeline with GL, Bahnschrift text) from `webcast.txt`/`events.txt` and the vessels tagged `core`/`upper`; `StagePusher.cs` pushes the stages apart; `AutoTest.cs` runs test flights; `FalconTools.cs` exports launch sites and building-roof pads in the Space Center.
