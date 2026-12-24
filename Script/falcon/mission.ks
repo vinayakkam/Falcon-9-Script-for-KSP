@@ -754,9 +754,18 @@ function flyUpper {
     lock throttle to choose 0.75 if ship:q > 0.25 else 1.
     if heavy {
         until fuelFrac(sideTank) <= sideReserve or apoapsis > tgt { upperTick(). wait 0. }
+        // Side engines off first: still burning, the released boosters would slide forward along the core and hit it.
+        for tag in list("side1", "side2") {
+            for p in tankOf(tag):children { if p:name:contains("Engine") { p:shutdown(). } }
+        }
+        local offAt is time:seconds + 0.6.
+        until time:seconds > offAt { upperTick(). wait 0. }
         fire("TE.FH.Decoupler", "ModuleTundraAnchoredDecoupler").
         mark("BECO").
         phase("Side booster separation").
+        // FalconTools' stage pusher moves the side boosters outwards. The core stays at low thrust until they are clear.
+        local clearAt is time:seconds + 3.
+        until time:seconds > clearAt { upperTick(). wait 0. }
         for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 100. } }
         waitTicks(1).
     }
