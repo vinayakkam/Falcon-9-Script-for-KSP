@@ -1084,16 +1084,18 @@ local entryLoss is 1400.
 local entryDv is 250.
 // The same for a droneship landing, which arrives faster and brakes more: 5400 m for 450 m/s.
 local shipLoss is 5400.
+// Range lost between the trim burn and the entry (engine shutdown and thruster puffs), measured in flight.
+local coastLoss is 2600.
 local shipDv is 450.
 // Engine cut-off for the droneship: metres past it in vacuum. Air drag, the entry burn and the push at separation take that off.
-local mecoPast is 10700.
+local mecoPast is 13300.
 
 // Droneship: no boostback. A short burn of the center engine takes out what the engine cut-off left over.
 function trimBurn {
     setupTrajectories().
     setEngines(2).
     boosterTick().
-    local aimGeo is body:geopositionof(padGeo:position + unit(horiz(ship:velocity:surface)) * (aimPast + shipLoss)).
+    local aimGeo is body:geopositionof(padGeo:position + unit(horiz(ship:velocity:surface)) * (aimPast + shipLoss + coastLoss)).
     function aimMiss { return horiz(aimGeo:position - impactGeo:position). }
     local burnDir is unit(aimMiss()).
     local thr is 0.
