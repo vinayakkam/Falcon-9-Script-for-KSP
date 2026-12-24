@@ -121,7 +121,7 @@ function loadPads {
 function defaults {
     local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "reserve", 12, "tipTest", true, "follow", "Booster",
         "coreMode", "Ocean", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
-        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true).
+        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true).
     if exists(dir + "config.json") {
         local saved is readjson(dir + "config.json").
         for k in saved:keys { if c:haskey(k) { set c[k] to saved[k]. } }
@@ -287,6 +287,7 @@ function missionWindow {
     local pSize is popup(row("Text size", ""), textSizes:keys, c["textSize"], "Larger text in the mission windows.").
     set pSize:onchange to { parameter val. textSize(g, val). }.
     local cClean is g:addcheckbox("Webcast mode: hide the KSP interface (F2) from the countdown", c["cleanUI"]).
+    local cViews is g:addcheckbox("Extra camera views of the other stages", c["views"]).
     set cClean:tooltip to "Needs the FalconTools plugin, which draws the telemetry. Press F2 to get the KSP interface back; Backspace aborts.".
 
     g:addspacing(8).
@@ -357,6 +358,7 @@ function missionWindow {
     set c["soot"] to pSoot:value.
     set c["textSize"] to pSize:value.
     set c["cleanUI"] to cClean:pressed.
+    set c["views"] to cViews:pressed.
     local orbitNow is c["orbit"].
     local padNow9 is c["corePad"].
     if heavy {
@@ -389,7 +391,7 @@ function webcast {
     for e in timeline { set nlist to nlist + (choose "," if nlist:length > 0 else "") + e. }
     writeFile("webcast.txt", "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl
         + "title=" + ship:name:toupper + nl + "mission=" + c["orbit"] + " KM ORBIT" + nl
-        + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "timeline=" + nlist).
+        + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "views=" + (choose "1" if c["views"] else "0") + nl + "timeline=" + nlist).
 }
 
 // Control window during flight: phase, recent events, abort.
