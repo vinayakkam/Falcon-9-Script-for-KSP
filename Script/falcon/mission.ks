@@ -119,7 +119,7 @@ function loadPads {
 }
 
 function defaults {
-    local c is lexicon("orbit", 80, "reserve", 12, "tipTest", true, "follow", "Booster",
+    local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "reserve", 12, "tipTest", true, "follow", "Booster",
         "coreMode", "Ocean", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
         "soot", "At entry burn", "textSize", "Normal", "cleanUI", true).
     if exists(dir + "config.json") {
@@ -184,6 +184,21 @@ function missionWindow {
     local pads is loadPads().
     local padNames is list().
     for k in pads:keys { padNames:add(k). }
+    // The Heavy keeps its own target orbit and core pad. Default pads: the side boosters on Landing Zones 1 and 2 (side
+    // booster 1 is the northern one, so their paths do not cross), the core on the small pad next to them.
+    local orbit9 is c["orbit"].
+    local pad9 is c["corePad"].
+    if heavy {
+        set c["orbit"] to c["orbitHeavy"].
+        set c["corePad"] to c["corePadHeavy"].
+        local bad is c["side1Pad"] = c["side2Pad"] or c["corePad"] = c["side1Pad"] or c["corePad"] = c["side2Pad"].
+        for k in list("corePad", "side1Pad", "side2Pad") { if not pads:haskey(c[k]) { set bad to true. } }
+        if bad and pads:haskey("Landing Zone 1") and pads:haskey("Landing Zone 2") and pads:haskey("Landing Zone Small") {
+            set c["side1Pad"] to "Landing Zone 2".
+            set c["side2Pad"] to "Landing Zone 1".
+            set c["corePad"] to "Landing Zone Small".
+        }
+    }
     // A pad that was never chosen (or no longer exists) gets a default; the side boosters get two different pads.
     for k in list("corePad", "side1Pad", "side2Pad") {
         if not pads:haskey(c[k]) and padNames:length > 0 {
@@ -342,7 +357,14 @@ function missionWindow {
     set c["soot"] to pSoot:value.
     set c["textSize"] to pSize:value.
     set c["cleanUI"] to cClean:pressed.
+    local orbitNow is c["orbit"].
+    local padNow9 is c["corePad"].
+    if heavy {
+        set c["orbitHeavy"] to orbitNow. set c["corePadHeavy"] to padNow9.
+        set c["orbit"] to orbit9. set c["corePad"] to pad9.
+    }
     writejson(c, dir + "config.json").
+    set c["orbit"] to orbitNow. set c["corePad"] to padNow9.
     set c["pads"] to pads.
     set c["heavy"] to heavy.
     g:dispose().
