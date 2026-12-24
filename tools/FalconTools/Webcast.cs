@@ -236,7 +236,7 @@ namespace FalconTools
                 {
                     string[] p = line.Split(';');
                     double ut;
-                    if (p.Length == 2 && !happened.ContainsKey(p[0].Trim())
+                    if (p.Length == 2 && !line.StartsWith("SKIP ") && !happened.ContainsKey(p[0].Trim())
                         && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out ut))
                     {
                         happened[p[0].Trim()] = ut;

@@ -463,6 +463,10 @@ function watchBooster {
         local seen is choose open(dir + "events.txt"):readall:string if exists(dir + "events.txt") else "".
         local hb is dir + "heartbeat_" + camera + ".txt".
         local beat is choose open(hb):readall:string:tonumber(0) if exists(hb) else 0.
+        if seen:contains("SKIP ENTRY BURN;") and timeline:contains("ENTRY BURN") {
+            timeline:remove(timeline:find("ENTRY BURN")).
+            webcast(missionCfg, true).
+        }
         if seen:contains("LANDING;") { set boosterDownAt to time:seconds. }
         else if seen:contains("BOOSTER LOST;") or (time:seconds - sepTime > 12 and time:seconds - beat > 5) {
             set boosterLost to true.
@@ -1020,7 +1024,11 @@ function flyBooster {
         waitFor({ return ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.05. }).
         lock throttle to 0.
         set aoaLimit to 15.
-    } else if c["soot"] = "At entry burn" { toggleSoot(). }
+    } else {
+        if c["soot"] = "At entry burn" { toggleSoot(). }
+        // "SKIP" lines are for the upper core only: it takes the event off the timeline
+        if reportsTimeline and homeconnection:isconnected { log "SKIP ENTRY BURN;" + time:seconds to dir + "events.txt". }
+    }
     set stageText to "AERODYNAMIC DESCENT".
 
     // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
