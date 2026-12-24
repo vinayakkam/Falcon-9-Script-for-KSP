@@ -194,6 +194,7 @@ function missionWindow {
         set c["orbit"] to c["orbitHeavy"].
         set c["corePad"] to c["corePadHeavy"].
         set c["coreMode"] to c["coreModeHeavy"].
+        if c["coreMode"] = "Droneship" { set c["coreMode"] to "Expend". }  // out of a Heavy core's reach: it comes in too fast
         local bad is c["side1Pad"] = c["side2Pad"] or c["corePad"] = c["side1Pad"] or c["corePad"] = c["side2Pad"].
         for k in list("corePad", "side1Pad", "side2Pad") { if not pads:haskey(c[k]) { set bad to true. } }
         if bad and pads:haskey("Landing Zone 1") and pads:haskey("Landing Zone 2") and pads:haskey("Landing Zone Small") {
@@ -278,7 +279,7 @@ function missionWindow {
 
     heading2(g, "Booster recovery").
     local fReserve is field("Fuel kept for landing (%)", c["reserve"], "MECO when the booster tank is down to this. Ocean ~10-15 %, RTLS ~25-35 %.").
-    local rCore is boosterRow(choose "Center core" if heavy else "Booster", "coreMode", list("corePad"), modes).
+    local rCore is boosterRow(choose "Center core" if heavy else "Booster", "coreMode", list("corePad"), choose modes:sublist(1, 3) if heavy else modes).
     local rSide is 0.
     if heavy { set rSide to boosterRow("Side boosters", "sideMode", list("side1Pad", "side2Pad"), modes:sublist(1, 3)). }
     local pSoot is popup(row("Booster soot", "When the booster turns sooty."), sootTimes, c["soot"], "When the booster turns sooty (Tundra soot effect).").
