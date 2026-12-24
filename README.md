@@ -11,7 +11,7 @@ Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.co
 | From | To |
 |---|---|
 | `Script/*` | `<KSP>/Ships/Script/` (kOS archive `0:/`) |
-| `GameData/FalconTools/HeatResistance.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage's exhaust; delete it for Tundra's own heat limits) |
+| `GameData/FalconTools/StrongParts.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage exhaust, landing legs are stronger; delete it for the original limits) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
 
