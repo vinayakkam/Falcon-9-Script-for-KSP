@@ -430,13 +430,13 @@ function flightData {
     if dataNew {
         set dataNew to false.
         if exists(f) { deletepath(f). }
-        log "t,alt,vs,hs,lat,lon,miss,limit,offretro,tilt,throttle,thrust,mass,q,apo,peri,steererr" to f.
+        log "t,alt,vs,hs,lat,lon,miss,limit,offretro,tilt,throttle,thrust,mass,q,apo,peri,steererr,ec" to f.
     }
     log list(round(time:seconds - t0, 1), round(altitude), round(ship:verticalspeed, 1), round(ship:groundspeed, 1),
         round(ship:geoposition:lat, 4), round(ship:geoposition:lng, 4), round(miss), round(limit, 1),
         round(vang(ship:facing:forevector, -ship:velocity:surface), 1), round(tilt(), 1), round(throttle, 2),
         round(ship:availablethrust), round(ship:mass, 1), round(ship:q, 3), round(apoapsis), round(periapsis),
-        round(steeringmanager:angleerror, 1)):join(",") to f.
+        round(steeringmanager:angleerror, 1), round(ship:electriccharge)):join(",") to f.
 }
 
 // Gap that opened since stage separation: distance to the other stage now minus at the first call. Call it first a
