@@ -2,6 +2,19 @@
 
 Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 countdown, ascent, staging, second stage to orbit, booster recovery (droneship, ocean landing or return to a landing pad), and a SpaceX-webcast-style telemetry overlay.
 
+## Screenshots
+Both side boosters of a Ghidorah Heavy standing on their landing zones (small camera views on the right):
+
+![Both side boosters landed](docs/screenshots/heavy-side-boosters-landed.jpg)
+
+Ghidorah 9 booster on its landing pad:
+
+![Booster on the landing pad](docs/screenshots/booster-landed.jpg)
+
+Ghidorah 9 booster on the VAB roof helipad:
+
+![Booster on the VAB roof](docs/screenshots/vab-roof-landing.jpg)
+
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
 - Optional: [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for Landing Zone pads, [Kerbal Konstructs](https://github.com/KSP-RO/Kerbal-Konstructs) with Tundra Space Center for the droneship, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](../tipover-mod) for the booster tip-over test.
