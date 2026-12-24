@@ -189,6 +189,7 @@ function missionWindow {
     // booster 1 is the northern one, so their paths do not cross), the core on the small pad next to them.
     local orbit9 is c["orbit"].
     local pad9 is c["corePad"].
+    local mode9 is c["coreMode"].
     if heavy {
         set c["orbit"] to c["orbitHeavy"].
         set c["corePad"] to c["corePadHeavy"].
@@ -364,12 +365,13 @@ function missionWindow {
     set c["views"] to cViews:pressed.
     local orbitNow is c["orbit"].
     local padNow9 is c["corePad"].
+    local modeNow is c["coreMode"].
     if heavy {
-        set c["orbitHeavy"] to orbitNow. set c["corePadHeavy"] to padNow9.
-        set c["orbit"] to orbit9. set c["corePad"] to pad9.
+        set c["orbitHeavy"] to orbitNow. set c["corePadHeavy"] to padNow9. set c["coreModeHeavy"] to modeNow.
+        set c["orbit"] to orbit9. set c["corePad"] to pad9. set c["coreMode"] to mode9.
     }
     writejson(c, dir + "config.json").
-    set c["orbit"] to orbitNow. set c["corePad"] to padNow9.
+    set c["orbit"] to orbitNow. set c["corePad"] to padNow9. set c["coreMode"] to modeNow.
     set c["pads"] to pads.
     set c["heavy"] to heavy.
     g:dispose().
