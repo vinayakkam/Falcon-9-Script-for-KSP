@@ -1036,12 +1036,12 @@ function flyBooster {
     set aimLong to 80.
 
     // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
-    // fades with speed, so half of it counts), and lit 0.5 s early for the engine start. An early burn falls short. The AoA limit shrinks with height below 10 km.
+    // fades with speed, so a third of it counts), and lit 0.5 s early for the engine start. An early burn falls short. The AoA limit shrinks with height below 10 km.
     setEngines(1).
     if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
     set bnd to ship:bounds.
     function burnHeight {
-        local net is 0.75 * brakeAccel() * cos(min(45, vang(up:vector, -ship:velocity:surface))) - gravity() + dragAccel() / 2.
+        local net is 0.75 * brakeAccel() * cos(min(45, vang(up:vector, -ship:velocity:surface))) - gravity() + dragAccel() / 3.
         return ship:verticalspeed ^ 2 / (2 * max(3, net)) - ship:verticalspeed * 0.5.
     }
     until altitude - landAlt < 5000 and bottomHeight() <= burnHeight() {
@@ -1052,18 +1052,21 @@ function flyBooster {
     }
     boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(padGeo:position):mag * (choose 1 if hasPad else 0)) + " m from the pad").
 
-    // Braking: constant deceleration to 3 m/s at 12 m, then a gentle descent. One engine takes over once it can finish
-    // the stop alone with a margin.
-    // Steering, fast part: stay on retrograde, which brakes along a straight line, and correct where that line meets the
-    // ground with a small tilt. In fast air the side force on the long body beats the tilted thrust and points the other
-    // way, so the sign and size of the tilt follow from the balance of both.
-    // Steering, below 70 m/s: tilt the thrust so that position and drift reach zero over the pad at touchdown.
+    // Braking: three engines slow the booster to 40 m/s at the height from which the center engine alone can stop it at
+    // half of its spare thrust (about 200 m), then the center engine does the rest. If that ever is not enough, the
+    // three engines come back.
+    // Steering, fast part: stay on retrograde and correct where the path meets the ground with a small tilt, which also
+    // cancels gravity's bending of the path. In fast air the side force on the long body beats the tilted thrust and
+    // points the other way, so the sign and size of the tilt follow from the balance of both.
+    // Steering, below 90 m/s: tilt the thrust so that position and drift reach zero over the pad at touchdown.
     local thrCmd is 1.
     local aimVec is up:vector.
     lock throttle to thrCmd.
     lock steering to lookdirup(aimVec, ship:facing:topvector).
     local lastVS is 0.
     local lowTime is time:seconds.
+    local handover is 40.  // m/s, speed at which one engine takes over
+    local rescued is false.
     until ship:status = "SPLASHED" or ship:status = "LANDED" or time:seconds - lowTime > 1.5 {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
@@ -1072,32 +1075,48 @@ function flyBooster {
         local vh is horiz(ship:velocity:surface).
         local toPad is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
         local speed is ship:velocity:surface:mag.
-        local tgo is max(2, 2 * h / (3 - vz)).  // time to touchdown at constant deceleration
-        local azUp is (-clamp(h / 5, 1, 3) - vz) * 2.
-        if h > 14 and vz < -3 { set azUp to (vz ^ 2 - 9) / (2 * max(2, h - 12)). }
+        local oneNet is max(2, modeThrust[2] * 0.9 / ship:mass - gravity()).
+        local overH is clamp(handover ^ 2 / oneNet + 29, 120, 400).
+        if engAsked = 1 and not rescued and vz > -handover - 2 { setEngines(2). }
+        local tgo is max(2.5, h / 2).           // time to touchdown
+        local azUp is (-2 - vz) * 2.            // wanted vertical acceleration
+        if h > overH and vz < -handover {
+            set azUp to (vz ^ 2 - handover ^ 2) / (2 * max(5, h - overH * 0.93)).
+            set tgo to 2 * (h - overH) / (handover - vz) + 2 * overH / (handover + 3).
+        } else if h > 5 and vz < -2.5 {
+            set azUp to (vz ^ 2 - 6) / (2 * max(1, h - 4)).
+            set tgo to max(2.5, 2 * h / (2.5 - vz)).
+        }
         local retro is -ship:velocity:surface:normalized.
         local upThrust is max(0.2 * gravity(), azUp + gravity() - dragAccel() * vdot(retro, up:vector)).
-        if speed > 70 {
-            local lineMiss is choose toPad - vh * (h / max(1, -vz)) if hasPad else v(0, 0, 0).
-            local side is vxcl(retro, lineMiss * (6 / tgo ^ 2)).
+        if engMode = 2 and not engWaiting and h > 15 and upThrust > 1.05 * brakeAccel() {
+            set rescued to true.
+            setEngines(1).
+        }
+        if speed > 90 {
+            local side is v(0, 0, 0).
+            if hasPad {
+                local lineMiss is toPad - vh * (h / max(1, -vz)).
+                set side to vxcl(retro, lineMiss * (6 / tgo ^ 2) + up:vector * gravity()).
+            }
             // sideways force per degree of tilt, kN: thrust minus body side force
-            local perDeg is throttle * ship:availablethrust * 0.0175 - sideForce * ship:q.
-            local ang is choose 0 if abs(perDeg) < 5 else clamp(side:mag * ship:mass / perDeg, -8, 8).
+            local perDeg is throttle * ship:availablethrust * 0.0175 - sideForce() * ship:q.
+            local ang is 0.
+            if abs(perDeg) > 2 {
+                if abs(perDeg) < 6 { set perDeg to 6 * perDeg / abs(perDeg). }
+                set ang to clamp(side:mag * ship:mass / perDeg, -8, 8).
+            }
             set aimVec to retro + unit(side) * tan(ang).
             set thrCmd to clamp(upThrust / max(0.5, vdot(aimVec:normalized, up:vector)) / max(0.001, brakeAccel()), 0.02, 1).
             set aoaLimit to ang.
         } else {
             // wanted drift: 2 x distance / time left, but never more than can be stopped again
-            local want is unit(toPad) * min(2 * toPad:mag / tgo, 1.2 * tgo).
+            local want is unit(toPad) * min(2 * toPad:mag / tgo, 2.5 * tgo).
             local ah is (want - vh) * min(1, 3 / tgo) - vh / tgo.
-            local maxTilt is clamp(5 + h / 10, 6, 20).
+            local maxTilt is min(20, 5 + h / 8).
             if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
             set aimVec to up:vector * upThrust + ah.
             set thrCmd to clamp(aimVec:mag / max(0.001, brakeAccel()), 0.02, 1).
-        }
-        if engAsked = 1 and vz > -60 {
-            local one is modeThrust[2] * 0.9 / ship:mass - gravity().
-            if vz ^ 2 / (2 * 0.6 * one) - vz < h - 12 { setEngines(2). }
         }
         if h < 1000 and not gear { gear on. }
         if h > 1 or vz < -0.5 { set lowTime to time:seconds. }  // standing still at the bottom also counts as landed
@@ -1109,6 +1128,10 @@ function flyBooster {
     writeFile("mjcmd_" + role + ".txt", "stop").
     boosterEvent("LANDING", (choose "splashdown" if ship:status = "SPLASHED" else "landed") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(padGeo:distance) + " m from pad" if hasPad else "")).
     set stageText to choose "SPLASHDOWN" if ship:status = "SPLASHED" else "LANDED".
+    if ship:status <> "SPLASHED" {  // RCS keeps it upright while the legs settle
+        lock steering to lookdirup(up:vector, ship:facing:topvector).
+        wait 5.
+    }
     unlock steering.
     set ship:control:neutralize to true.
 
