@@ -1192,11 +1192,18 @@ function flyBooster {
     local lockH is 8.      // m, below this the booster is locked vertical
     until ship:status = "SPLASHED" or ship:status = "LANDED" or time:seconds - lowTime > 1.5 {
         boosterTick().
-        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+        if not hasPad { set landAlt to max(0, ship:geoposition:terrainheight). }
         local h is bottomHeight().
         local vz is ship:verticalspeed.
         local vh is horiz(ship:velocity:surface).
         local toPad is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
+        // Pad out of reach: do not chase it sideways into the ground, land straight down here.
+        if hasPad and toPad:mag > 150 + h {
+            say("[!] pad out of reach (" + round(toPad:mag) + " m), landing here").
+            set hasPad to false.
+            set landAlt to max(0, ship:geoposition:terrainheight).
+            set toPad to v(0, 0, 0).
+        }
         local speed is ship:velocity:surface:mag.
         local oneNet is max(2, modeThrust[2] * 0.9 / ship:mass - gravity()).
         local overH is clamp(handover ^ 2 / oneNet + 29, 120, 400).
