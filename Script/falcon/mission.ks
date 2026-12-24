@@ -97,6 +97,12 @@ function say {
     if hasEv { set evLbl:text to events:join(nl). }
 }
 
+function isPadName {
+    parameter n.
+    for w in list("Landing", "LZ", "Helip", "Fun:") { if n:contains(w) { return true. } }
+    return false.
+}
+
 // Landing pads: saved with "Save pad" plus Kerbal Konstructs landing zones exported by the FalconTools plugin.
 function loadPads {
     local pads is lexicon().
@@ -104,7 +110,7 @@ function loadPads {
     if exists(dir + "launchsites.txt") {
         for line in open(dir + "launchsites.txt"):readall:string:split(nl) {
             local p is line:split(";").
-            if p:length = 5 and p[1] = body:name and (p[0]:contains("Landing") or p[0]:contains("LZ") or p[0]:startswith("Fun:")) {
+            if p:length = 5 and p[1] = body:name and isPadName(p[0]) {
                 set pads[p[0]] to list(p[2]:tonumber(0), p[3]:tonumber(0), p[4]:tonumber(0)).
             }
         }
@@ -178,6 +184,16 @@ function missionWindow {
     local pads is loadPads().
     local padNames is list().
     for k in pads:keys { padNames:add(k). }
+    // A pad that was never chosen (or no longer exists) gets a default; the side boosters get two different pads.
+    for k in list("corePad", "side1Pad", "side2Pad") {
+        if not pads:haskey(c[k]) and padNames:length > 0 {
+            set c[k] to padNames[0].
+            for n in padNames { if n:contains("Landing Zone") { set c[k] to n. break. } }
+            if k = "side2Pad" and c[k] = c["side1Pad"] {
+                for n in padNames { if n <> c["side1Pad"] and not n:startswith("Fun:") { set c[k] to n. break. } }
+            }
+        }
+    }
 
     local g is gui(430).
     set g:x to 60. set g:y to 80.
@@ -297,6 +313,10 @@ function missionWindow {
         if fReserve:text:tonumber(-1) < 0 or fReserve:text:tonumber(-1) > 60 { set msg to "Fuel reserve must be 0-60 %.". }
         local wantPad is rCore[0]:value = "KSC pad" or (heavy and rSide[0]:value = "KSC pad").
         if wantPad and fReserve:text:tonumber(0) < 25 { set msg to "Return to a pad needs at least 25 % fuel reserve (30 % recommended).". }
+        if heavy and rSide[0]:value = "KSC pad" and padNames:length > 0 {
+            if rSide[1][0]:value = rSide[1][1]:value { set msg to "The side boosters need two different pads.". }
+            else if rCore[0]:value = "KSC pad" and (rCore[1][0]:value = rSide[1][0]:value or rCore[1][0]:value = rSide[1][1]:value) { set msg to "The center core needs its own pad.". }
+        }
         if wantPad and padNames:length = 0 { set msg to "No landing pads known: install FalconTools and visit the Space Center once.". }
         set bLaunch:enabled to msg = "".
         set statusLbl:text to choose "<color=#7dff9a>[OK] Ready for launch</color>" if msg = "" else "<color=#ffcc66>[!] " + msg + "</color>".
