@@ -726,7 +726,7 @@ function flyUpper {
     }
     // A Heavy core that returns to a pad stops early, while it still has the fuel to turn around.
     local coreReturns is heavy and c["coreMode"] = "KSC pad" and c["pads"]:haskey(c["corePad"]).
-    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt or (coreReturns and returnMargin(c["pads"][c["corePad"]]) < 900) {
+    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt or (coreReturns and returnMargin(c["pads"][c["corePad"]]) < 1150) {
         upperTick(). wait 0.
     }
     if coreReturns { say("core shuts down with " + round(fuelFrac(coreTank) * 100) + " % fuel for the flight back"). }
