@@ -1,0 +1,82 @@
+// Automated test launches for the Falcon mission (development aid).
+//
+// Put Ships/Script/falcon/autotest.txt (key=value lines) in place and start KSP:
+//   save=default   craft=RF Ghidorah 9   site=LaunchPad
+//   plus mission settings for the kOS setup window, e.g. coreMode=KSC pad, corePad=Landing Zone 1, reserve=30, orbit=100
+// At the main menu the save is loaded; in the Space Center the craft is launched from that site. The file is then
+// renamed to autotest.active, which the kOS setup window reads to fill in the settings and press LAUNCH by itself.
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace FalconTools
+{
+    static class AutoTestConfig
+    {
+        public static string Path { get { return System.IO.Path.Combine(Files.Dir, "autotest.txt"); } }
+
+        public static Dictionary<string, string> Read()
+        {
+            Dictionary<string, string> kv = new Dictionary<string, string>();
+            if (!File.Exists(Path)) return null;
+            foreach (string line in File.ReadAllLines(Path))
+            {
+                int i = line.IndexOf('=');
+                if (i > 0) kv[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
+            }
+            return kv;
+        }
+
+        public static string Get(Dictionary<string, string> kv, string k, string d)
+        {
+            string v;
+            return kv.TryGetValue(k, out v) && v.Length > 0 ? v : d;
+        }
+    }
+
+    [KSPAddon(KSPAddon.Startup.MainMenu, false)]
+    public class AutoTestLoad : MonoBehaviour
+    {
+        void Start()
+        {
+            Invoke("Load", 2f);
+        }
+
+        void Load()
+        {
+            Dictionary<string, string> kv = AutoTestConfig.Read();
+            if (kv == null) return;
+            string save = AutoTestConfig.Get(kv, "save", "default");
+            Game game = GamePersistence.LoadGame("persistent", save, true, false);
+            if (game == null) { Debug.LogWarning("[FalconTools] autotest: cannot load save " + save); return; }
+            Debug.Log("[FalconTools] autotest: loading save " + save);
+            HighLogic.CurrentGame = game;
+            HighLogic.SaveFolder = save;
+            game.Start();
+        }
+    }
+
+    [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
+    public class AutoTestLaunch : MonoBehaviour
+    {
+        void Start()
+        {
+            if (File.Exists(AutoTestConfig.Path)) Invoke("Launch", 8f); // after the launch site export
+        }
+
+        void Launch()
+        {
+            Dictionary<string, string> kv = AutoTestConfig.Read();
+            if (kv == null) return;
+            string craft = System.IO.Path.Combine(KSPUtil.ApplicationRootPath,
+                "saves/" + HighLogic.SaveFolder + "/Ships/VAB/" + AutoTestConfig.Get(kv, "craft", "RF Ghidorah 9") + ".craft");
+            if (!File.Exists(craft)) { Debug.LogWarning("[FalconTools] autotest: no craft " + craft); return; }
+            string active = System.IO.Path.Combine(Files.Dir, "autotest.active");
+            if (File.Exists(active)) File.Delete(active);
+            File.Move(AutoTestConfig.Path, active);
+            VesselCrewManifest manifest = VesselCrewManifest.FromConfigNode(ConfigNode.Load(craft));
+            Debug.Log("[FalconTools] autotest: launching " + craft);
+            FlightDriver.StartWithNewLaunch(craft, HighLogic.CurrentGame.flagURL, AutoTestConfig.Get(kv, "site", "LaunchPad"), manifest);
+        }
+    }
+}
