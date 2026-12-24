@@ -504,7 +504,24 @@ function circTime {
 
 function waitTicks { parameter secs. local ts is time:seconds. until time:seconds - ts > secs { upperTick(). wait 0. } }
 
+// Engine and MechJeb requests of an earlier flight: a stale "CenterOnly" would launch this rocket on one engine.
+function clearRequests {
+    for tag in list("core", "side1", "side2") {
+        for f in list("enginecmd_", "enginestate_", "mjcmd_", "mjpred_") {
+            if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). }
+        }
+    }
+}
+
+// Thrust to weight of the rocket without the erector and the clamps that still hold it.
+function liftoffTWR {
+    local held is 0.
+    for p in ship:parts { if p:name:contains("Erector") or p:name:startswith("launchClamp") { set held to held + p:mass. } }
+    return ship:availablethrust / ((ship:mass - held) * gravity()).
+}
+
 function flyUpper {
+    clearRequests().
     local heavy is ship:partstagged("side1"):length > 0.
     local c is missionWindow(heavy).
 
@@ -520,9 +537,7 @@ function flyUpper {
     timeline:add("SECO").
 
     if exists(dir + "events.txt") { deletepath(dir + "events.txt"). }
-    for tag in list("core", "side1", "side2") {  // stale engine requests from an earlier flight
-        for f in list("enginecmd_", "enginestate_", "mjcmd_", "mjpred_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
-    }
+    clearRequests().
     when abort then { set aborted to true. }  // only when Abort is actually active (ON would fire on any change)
     extendPhysicsRange().
     set coreTank to tankOf("core").
@@ -556,6 +571,7 @@ function flyUpper {
     stage.
     mark("LIFTOFF").
     phase("Liftoff").
+    clearRequests().
     if heavy {  // throttle the center core down so it keeps fuel after side booster separation (Falcon Heavy style)
         for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 55. } }
     }
