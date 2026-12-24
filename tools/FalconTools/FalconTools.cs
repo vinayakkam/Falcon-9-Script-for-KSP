@@ -123,8 +123,15 @@ namespace FalconTools
                 object model = Member(inst.GetType(), inst, "model");
                 string title = model != null ? Member(model.GetType(), model, "title") as string : null;
                 GameObject go = Member(inst.GetType(), inst, "gameObject") as GameObject;
-                if (title == null || !title.Contains("Landing Zone") || go == null) continue;
+                if (title == null || go == null) continue;
                 if (Member(inst.GetType(), inst, "CelestialBody") as CelestialBody != home) continue;
+                // The barge that DroneShip.cfg puts in the sea: its deck is 1.05 m above the model's origin.
+                if (title.Contains("Droneship") && Member(inst.GetType(), inst, "Group") as string == "FalconDroneship")
+                {
+                    LineAt("Droneship", home, go.transform.position + 1.05f * (Vector3)(go.transform.position - home.position).normalized);
+                    continue;
+                }
+                if (!title.Contains("Landing Zone")) continue;
                 string name = title;
                 for (int n = 2; ("\n" + sb).Contains("\n" + name + ";"); n++) name = title + " (" + n + ")";
                 foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
