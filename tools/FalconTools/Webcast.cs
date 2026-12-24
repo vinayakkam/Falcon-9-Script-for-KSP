@@ -78,12 +78,12 @@ namespace FalconTools
 
         void Start()
         {
-            // Requests left over from an earlier flight must never reach a new rocket: a stale "CenterOnly" would
-            // launch it on one engine.
+            // Files left over from an earlier flight must never reach a new rocket: a stale "CenterOnly" would launch it
+            // on one engine, and old events would show up on the new timeline.
             try
             {
                 if (Directory.Exists(Files.Dir))
-                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt" })
+                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt", "webcast.txt", "events.txt" })
                         foreach (string path in Directory.GetFiles(Files.Dir, pattern)) File.Delete(path);
             }
             catch (Exception e) { Debug.LogWarning("[FalconTools] stale requests: " + e.Message); }
@@ -200,12 +200,13 @@ namespace FalconTools
             }
             double now = Planetarium.GetUniversalTime();
             string a;
+            double oldT0 = t0;
             bool want = kv.TryGetValue("active", out a) && a == "1"
                         && double.TryParse(Get(kv, "t0", "0"), NumberStyles.Float, CultureInfo.InvariantCulture, out t0)
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && !active) { happened.Clear(); lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
             active = want;
             SetStagingLock(active && now > t0 + 1);
             if (!active) { SetHideUI(false); return; }
