@@ -11,6 +11,10 @@
 @lazyglobal off.
 @clobberbuiltins on.  // short local names (r, h, ...) may shadow kOS built-ins
 
+// kOS runs 200 instructions per physics tick by default: far too few for the landing loop (it would steer on data
+// several ticks old). This is a kOS game setting, so it stays raised afterwards.
+if config:ipu < 2000 { set config:ipu to 2000. }
+
 local dir is "0:/falcon/".
 local gfx is "falcon/gfx/".
 local kscPad is latlng(-0.0972, -74.5577).
