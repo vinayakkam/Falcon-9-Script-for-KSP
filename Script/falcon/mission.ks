@@ -416,8 +416,9 @@ function flightData {
         round(steeringmanager:angleerror, 1)):join(",") to f.
 }
 
-// Gap that opened since stage separation: distance to the other stage now minus at the first call. The other stage is
-// the nearest heavy vessel right after separation.
+// Gap that opened since stage separation: distance to the other stage now minus at the first call. Call it first a
+// moment after separation: in the very first tick KSP has not settled the new vessel's center of mass and the start
+// distance would be far too small. The other stage is the nearest heavy vessel.
 local otherStage is 0.
 local otherFound is false.
 local otherStart is 0.
@@ -650,10 +651,12 @@ function flyUpper {
     phase("Stage separation").
     rcs on.  // no gimbal while coasting
     lock steering to heading(90, max(0, 90 - vang(up:vector, ship:velocity:surface))).
-    // FalconTools' stage pusher drives the stages apart (6 m/s). Light the engine once the booster is 30 m behind: its
-    // exhaust destroys the interstage when it is close.
+    // FalconTools' stage pusher drives the stages apart (8 m/s). KSP's exhaust damage reaches 10 m behind the nozzle,
+    // so light the engine at a gap of 14 m. Never light it closer, that destroys the booster's interstage.
+    wait 0.1.
+    gapOpened().
     set ship:control:fore to 1.
-    until gapOpened() > 30 or time:seconds - sepTime > 25 { upperTick(). wait 0. }
+    until gapOpened() > 14 or time:seconds - sepTime > 20 { upperTick(). wait 0. }
     set ship:control:neutralize to true.
     say("S2 ignition, " + round(gapOpened()) + " m clear of the booster").
     ignite().
@@ -952,7 +955,9 @@ function flyBooster {
     set myTank to core:part:parent.
     wait until ship:partstagged("upper"):length = 0.
     set sepTime to time:seconds.
-    wait 1.  // let KSP finish creating the new vessel
+    wait 0.1.
+    gapOpened().  // start distance to the other stage
+    wait 0.9.  // let KSP finish creating the new vessel
     if altitude < 2000 { say("[!] separated on or near the ground: no recovery"). return. }
     extendPhysicsRange().  // this new vessel's own load distances
     writeFile("mjcmd_" + role + ".txt", "predict").  // MechJeb landing prediction as a helper (if installed)
@@ -980,7 +985,7 @@ function flyBooster {
     brakes on.
     set stageText to "COAST".
     // Separation like the real thing: cold gas pushes the booster back and sideways out of the upper stage's exhaust
-    // line. The upper stage lights at 30 m; flip once it is 60 m away, so the turning booster cannot touch it.
+    // line. The upper stage lights at 14 m; flip once it is 60 m away, so the turning booster cannot touch it.
     set ship:control:fore to -1.
     set ship:control:starboard to 1.
     waitFor({ return gapOpened() > 60 or time:seconds - sepTime > 30. }).
