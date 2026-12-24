@@ -53,7 +53,7 @@ namespace FalconTools
         const float MinGapDeg = 7f;            // minimum spacing between markers so labels never overlap
         const double CaptionSeconds = 9;
 
-        bool active, hideUI, weHidUI;
+        bool active, hideUI, weHidUI, playerWantsUI;
         double t0;
         string title = "", mission = "";
         string[] timeline = new string[0];
@@ -101,6 +101,7 @@ namespace FalconTools
         void Update()
         {
             if (!active) return;
+            if (weHidUI && GameSettings.TOGGLE_UI.GetKeyDown()) playerWantsUI = !playerWantsUI;
             float dt = Time.unscaledDeltaTime, k = 1 - Mathf.Exp(-dt * 8);
             Vessel s1 = FirstStage();
             bool separated = Separated();
@@ -296,9 +297,13 @@ namespace FalconTools
 
         void SetHideUI(bool hide)
         {
-            if (hide == weHidUI) return;
             UIMasterController ui = UIMasterController.Instance;
             if (ui == null) return;
+            // KSP shows its interface again by itself (vessel switch, crash report): hide it again, unless the player
+            // brought it back with F2.
+            bool cameBack = hide && weHidUI && !playerWantsUI && ui.mainCanvas != null && ui.mainCanvas.enabled;
+            if (hide == weHidUI && !cameBack) return;
+            playerWantsUI = false;
             if (hide) { ui.HideUI(); GameEvents.onHideUI.Fire(); }
             else { ui.ShowUI(); GameEvents.onShowUI.Fire(); }
             weHidUI = hide;
