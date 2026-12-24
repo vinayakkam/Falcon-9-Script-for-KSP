@@ -599,20 +599,28 @@ local engMode is 0.  // index into engineNames; Tundra cycles AllEngines -> Thre
 // enginecmd_<tag>.txt asks for the engineID, enginestate_<tag>.txt confirms "<engineID>;ok" once that mode is
 // selected and lit. Without the plugin (no answer in 3 s), fall back to cycling "Next Engine Mode" blindly.
 local engineIDs is list("AllEngines", "ThreeLanding", "CenterOnly").
+local engAsked is 0.
+local engWaiting is false.
+local engTime is 0.
 function setEngines {
     parameter want.
-    if engMode = want and want <> 0 { return. }
+    if engAsked = want and (engWaiting or engMode = want) and want <> 0 { return. }
     local stateFile is dir + "enginestate_" + role + ".txt".
     if exists(stateFile) { deletepath(stateFile). }
     writeFile("enginecmd_" + role + ".txt", engineIDs[want]).
-    local t is time:seconds.
-    local ok is false.
-    until ok or time:seconds - t > 3 {
-        if exists(stateFile) and open(stateFile):readall:string:trim = engineIDs[want] + ";ok" { set ok to true. }
-        wait 0.1.
-    }
+    set engAsked to want.
+    set engTime to time:seconds.
+    set engWaiting to true.
+}
+
+// Called every tick: the guidance keeps running while the engines switch.
+function engineTick {
+    if not engWaiting { return. }
+    local stateFile is dir + "enginestate_" + role + ".txt".
+    local ok is exists(stateFile) and open(stateFile):readall:string:trim = engineIDs[engAsked] + ";ok".
     if not ok {
-        local steps is mod(want - engMode + 3, 3).
+        if time:seconds - engTime < 3 { return. }
+        local steps is mod(engAsked - engMode + 3, 3).
         for m in ship:modulesnamed("ModuleTundraEngineSwitch") {
             from { local i is 0. } until i >= steps step { set i to i + 1. } do {
                 if m:hasevent("next engine mode") { m:doevent("next engine mode"). }
@@ -620,8 +628,9 @@ function setEngines {
         }
         lightEngines().
     }
-    set engMode to want.
-    say("engines: " + engineNames[want] + (choose "" if ok else " (unconfirmed, no FalconTools answer)")).
+    set engWaiting to false.
+    set engMode to engAsked.
+    say("engines: " + engineNames[engMode] + (choose "" if ok else " (unconfirmed, no FalconTools answer)")).
 }
 
 // Tundra's mode switch does not relight a stopped engine: activate whichever engine module the current mode shows.
@@ -640,7 +649,7 @@ function lightEngines {
 // when the engine is not lit yet, so burn timing never sees zero thrust.
 local modeThrust is list(2560, 1706, 764).
 function brakeAccel {
-    return max(ship:availablethrust, modeThrust[engMode] * 0.9) / ship:mass.
+    return (choose ship:availablethrust if ship:availablethrust > 100 else modeThrust[engMode] * 0.9) / ship:mass.
 }
 
 function toggleSoot {
@@ -742,7 +751,7 @@ local lastBeat is 0.
 function boosterTick {
     if time:seconds - lastBeat < 1 { return. }
     set lastBeat to time:seconds.
-    if reportsTimeline or role = "core" { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
+    if reportsTimeline { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
 }
 
 function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
