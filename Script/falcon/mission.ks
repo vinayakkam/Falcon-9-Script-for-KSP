@@ -194,7 +194,7 @@ function missionWindow {
         set c["orbit"] to c["orbitHeavy"].
         set c["corePad"] to c["corePadHeavy"].
         set c["coreMode"] to c["coreModeHeavy"].
-        if c["coreMode"] = "Droneship" { set c["coreMode"] to "Expend". }  // out of a Heavy core's reach: it comes in too fast
+        if c["coreMode"] = "Droneship" { set c["coreMode"] to "Expend". }  // for the Falcon 9 only
         local bad is c["side1Pad"] = c["side2Pad"] or c["corePad"] = c["side1Pad"] or c["corePad"] = c["side2Pad"].
         for k in list("corePad", "side1Pad", "side2Pad") { if not pads:haskey(c[k]) { set bad to true. } }
         if bad and pads:haskey("Landing Zone 1") and pads:haskey("Landing Zone 2") and pads:haskey("Landing Zone Small") {
@@ -249,7 +249,7 @@ function missionWindow {
     }
     function boosterRow {
         parameter text, modeKey, padKeys, opts.
-        local tip is "Droneship: land on the barge at sea, no boostback.  Ocean: land in the sea downrange.  KSC pad: fly back and land on a pad (RTLS).  Expend: no recovery.".
+        local tip is "Droneship: fly back to the barge off the island airfield.  Ocean: land in the sea downrange.  KSC pad: fly back and land on a pad (RTLS).  Expend: no recovery.".
         local h is row(text, tip).
         local pm is popup(h, opts, c[modeKey], tip).
         local pp is list().
@@ -327,13 +327,13 @@ function missionWindow {
     until bLaunch:takepress {
         local msg is "".
         // RTLS needs fuel to cancel the downrange speed and fly back: raise a low reserve when a pad is chosen.
-        local padNow is rCore[0]:value = "KSC pad" or (heavy and rSide[0]:value = "KSC pad").
+        local padNow is rCore[0]:value = "KSC pad" or rCore[0]:value = "Droneship" or (heavy and rSide[0]:value = "KSC pad").
         if padNow and not lastPad and fReserve:text:tonumber(0) < 25 { set fReserve:text to "30". }
         set lastPad to padNow.
         if fOrbit:text:tonumber(-1) < 71 { set msg to "Target orbit must be at least 71 km.". }
         if fReserve:text:tonumber(-1) < 0 or fReserve:text:tonumber(-1) > 60 { set msg to "Fuel reserve must be 0-60 %.". }
         local wantPad is rCore[0]:value = "KSC pad" or (heavy and rSide[0]:value = "KSC pad").
-        if wantPad and fReserve:text:tonumber(0) < 25 { set msg to "Return to a pad needs at least 25 % fuel reserve (30 % recommended).". }
+        if padNow and fReserve:text:tonumber(0) < 25 { set msg to "Return to a pad needs at least 25 % fuel reserve (30 % recommended).". }
         if heavy and rSide[0]:value = "KSC pad" and padNames:length > 0 {
             if rSide[1][0]:value = rSide[1][1]:value { set msg to "The side boosters need two different pads.". }
             else if rCore[0]:value = "KSC pad" and (rCore[1][0]:value = rSide[1][0]:value or rCore[1][0]:value = rSide[1][1]:value) { set msg to "The center core needs its own pad.". }
@@ -638,29 +638,6 @@ function liftoffTWR {
 
 // Speed change (m/s) the center core would have left after flying back to the pad if it shut down now: cancel the
 // downrange speed, return within the fall time, on three engines (1706 kN, 3050 m/s exhaust speed, 26.1 t empty).
-// Where the ship would come down without air, in degrees of longitude east of here (near-equatorial flight).
-function vacuumReach {
-    local o is ship:obt.
-    local e is o:eccentricity.
-    if o:periapsis > 0 or e < 0.0001 { return 360. }
-    function meanAt {
-        parameter nu.
-        local ea is 2 * arctan(sqrt((1 - e) / (1 + e)) * tan(nu / 2)).
-        if ea < 0 { set ea to ea + 360. }
-        return ea - e * sin(ea) * constant:radtodeg.
-    }
-    local p is o:semimajoraxis * (1 - e ^ 2).
-    local nuDown is 360 - arccos(clamp((p / body:radius - 1) / e, -1, 1)).
-    local flight is (meanAt(nuDown) - meanAt(o:trueanomaly)) / 360 * o:period.
-    return nuDown - o:trueanomaly - 360 * flight / body:rotationperiod.
-}
-
-// Metres by which the booster would fly past the droneship (negative: short of it).
-function shipOvershoot {
-    parameter pad.
-    return (ship:longitude + vacuumReach() - pad[1]) * constant:degtorad * body:radius.
-}
-
 function returnMargin {
     parameter pad.
     local fuel is 0.
@@ -687,7 +664,7 @@ function flyUpper {
     timeline:add("STARTUP"). timeline:add("LIFTOFF"). timeline:add("MAX-Q").
     if heavy { timeline:add("BECO"). }
     timeline:add("MECO"). timeline:add("STAGE SEP").
-    if c["coreMode"] = "KSC pad" or (heavy and c["sideMode"] = "KSC pad") { timeline:add("BOOSTBACK"). }
+    if c["coreMode"] = "KSC pad" or c["coreMode"] = "Droneship" or (heavy and c["sideMode"] = "KSC pad") { timeline:add("BOOSTBACK"). }
     timeline:add("SES-1"). timeline:add("FAIRING"). timeline:add("SECO-1"). timeline:add("SES-2").
     if c["coreMode"] <> "Expend" or (heavy and c["sideMode"] <> "Expend") {
         timeline:add("ENTRY BURN"). timeline:add("LANDING BURN"). timeline:add("LANDING").
@@ -775,13 +752,9 @@ function flyUpper {
     }
     // A Heavy core that returns to a pad stops early, while it still has the fuel to turn around.
     local coreReturns is heavy and c["coreMode"] = "KSC pad" and c["pads"]:haskey(c["corePad"]).
-    // To the droneship: shut down when the booster's fall ends there. No boostback, only a short trim burn.
-    local toShip is c["coreMode"] = "Droneship" and c["pads"]:haskey(shipName).
-    if toShip { set coreReserve to 0.12. }
-    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt or (toShip and shipOvershoot(c["pads"][shipName]) > mecoPast) or (coreReturns and returnMargin(c["pads"][c["corePad"]]) < 1150) {
+    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt or (coreReturns and returnMargin(c["pads"][c["corePad"]]) < 1150) {
         upperTick(). wait 0.
     }
-    if toShip { say("on course for the droneship, " + round(fuelFrac(coreTank) * 100) + " % fuel left"). }
     if coreReturns { say("core shuts down with " + round(fuelFrac(coreTank) * 100) + " % fuel for the flight back"). }
     lock throttle to 0.
     mark("MECO").
@@ -1085,55 +1058,6 @@ local aimPast is 400.
 // An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
 local entryLoss is 1400.
 local entryDv is 250.
-// The same for a droneship landing, which arrives faster and flatter: 8500 m for 300 m/s.
-local shipLoss is 8500.
-// Range lost between the trim burn and the entry (engine shutdown and thruster puffs), measured in flight.
-local coastLoss is 2600.
-local shipDv is 300.
-// Engine cut-off for the droneship: metres past it in vacuum. Air drag, the entry burn and the push at separation take that off.
-local mecoPast is 25500.
-
-// Droneship: no boostback. A short burn of the center engine takes out what the engine cut-off left over.
-function trimBurn {
-    setupTrajectories().
-    setEngines(2).
-    boosterTick().
-    local aimGeo is body:geopositionof(padGeo:position + unit(horiz(ship:velocity:surface)) * (aimPast + shipLoss + coastLoss)).
-    function aimMiss { return horiz(aimGeo:position - impactGeo:position). }
-    local burnDir is unit(aimMiss()).
-    local thr is 0.
-    set stageText to "COURSE TRIM".
-    lock throttle to thr.
-    lock steering to lookdirup(burnDir, ship:facing:topvector).
-    say("aim is " + km(aimMiss():mag) + " off, trimming (" + impactFrom + ")").
-    local tf is time:seconds.
-    // The thrusters turn the booster; the engine stays off until it points the right way.
-    until (vang(ship:facing:forevector, burnDir) < 5 and ship:angularvel:mag < 0.05) or time:seconds - tf > 45 {
-        boosterTick().
-        set burnDir to unit(aimMiss()).
-        wait 0.
-    }
-    local best is aimMiss():mag.
-    set tf to time:seconds.
-    until false {
-        boosterTick().
-        local m is aimMiss().
-        set best to min(best, m:mag).
-        if m:mag < 100 or m:mag > best + 300 or fuelFrac(myTank) < 0.10 or time:seconds - tf > 40 { break. }
-        if m:mag > 1000 { set burnDir to unit(m). }
-        local align is clamp((20 - vang(ship:facing:forevector, burnDir)) / 15, 0, 1).
-        set thr to align * clamp(m:mag / max(20, 2 * fallTime()) / maxAccel(), 0.03, 1).
-        wait 0.
-    }
-    set thr to 0.
-    say("trim done, " + round(aimMiss():mag) + " m off the aim point, fuel " + round(fuelFrac(myTank) * 100) + " %").
-    if aimMiss():mag > 5000 {
-        say("[!] droneship out of reach, landing in the sea").
-        set hasPad to false.
-        set landAlt to 0.
-    }
-}
-
 function boostback {
     setupTrajectories().
     setEngines(1).
@@ -1231,7 +1155,7 @@ function flyBooster {
         set padGeo to latlng(p[0], p[1]).
         set landAlt to p[2].
         set hasPad to true.
-        if mode = "Droneship" { trimBurn(). } else { boostback(). }
+        boostback().
     }
     set stageText to "GRID FINS DEPLOYED".
     // Above the air: fall engine first without tilt. The cold gas thrusters sit at the top only, so every puff also
@@ -1248,7 +1172,7 @@ function flyBooster {
         return ship:verticalspeed < 0 and altitude < 32500.
     }).
     rcs on.
-    if (peak > 45000 or mode = "Droneship") and ship:velocity:surface:mag > 600 {
+    if peak > 45000 and ship:velocity:surface:mag > 600 {
         setEngines(1).
         if c["soot"] = "At entry burn" { toggleSoot(). }
         boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
@@ -1256,11 +1180,10 @@ function flyBooster {
         lock throttle to 1.
         // The burn also sets the range: it ends when the predicted landing point has come back to the aim point.
         local v0 is ship:velocity:surface:mag.
-        local dv is choose shipDv if mode = "Droneship" else entryDv.
         waitFor({
             local used is v0 - ship:velocity:surface:mag.
             local past is vdot(impactGeo:position - padGeo:position, unit(horiz(ship:velocity:surface))).
-            local enough is choose (used > dv * 0.4 and past < aimPast) or used > dv * 1.8 if hasPad else used > dv.
+            local enough is choose (used > entryDv * 0.4 and past < aimPast) or used > entryDv * 1.8 if hasPad else used > entryDv.
             return enough or ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.08.
         }).
         say("entry burn done at " + round(ship:velocity:surface:mag) + " m/s, impact " + round(missVec():mag) + " m from the pad").
