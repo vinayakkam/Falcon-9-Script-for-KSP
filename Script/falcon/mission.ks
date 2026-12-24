@@ -684,7 +684,7 @@ function flyUpper {
         local rad is body:radius + altitude.
         local vh is horiz(ship:velocity:orbit):mag.
         set missing to sqrt(body:mu / rad) - vh.
-        local az is (clamp((tgt - altitude) / 20, -40, 40) - ship:verticalspeed) / 6 + gravity() - vh ^ 2 / rad.
+        local az is (clamp((tgt - altitude) / 20, -40, 40) - ship:verticalspeed) / 2 + gravity() - vh ^ 2 / rad.
         set pitchCmd to arcsin(clamp(az / maxAccel(), -0.7, 0.7)).
         set thrCmd to clamp(missing / (maxAccel() * 2), 0.02, 1).
         upperTick().
