@@ -1027,12 +1027,15 @@ function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 //    aim point. Stops there, when the miss grows again, or at the 10 % fuel floor that the landing burn needs.
 //  - the aim point is slightly past the pad: the landing burn shortens the glide
 local aimPast is 300.
+// An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
+local entryLoss is 1400.
+local entryDv is 250.
 function boostback {
     setupTrajectories().
     setEngines(1).
     boosterTick().
     local m0 is missVec().
-    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * aimPast).
+    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * (aimPast + (choose entryLoss if ship:obt:apoapsis > 45000 else 0))).
     function aimMiss { return horiz(aimGeo:position - impactGeo:position). }
     local thr is 0.
     local burnDir is unit(m0) + up:vector * 0.05.
@@ -1119,28 +1122,36 @@ function flyBooster {
         boostback().
     }
     set stageText to "GRID FINS DEPLOYED".
-    set aoaLimit to 15.
+    // Above the air: fall engine first without tilt. The cold gas thrusters sit at the top only, so every puff also
+    // pushes the booster sideways: holding a tilt with them moved the impact point by 500 m. They fire only when needed.
+    set aoaLimit to 0.
     lock steering to zoneSteer().
 
     // Entry burn on 3 engines at 32.5 km until slower than 500 m/s, only for a real atmospheric entry
     // (the booster peaked above 45 km). A low-MECO RTLS flight skips it: it would cancel the boostback velocity.
     local peak is max(altitude, ship:obt:apoapsis).
-    waitFor({ return ship:verticalspeed < 0 and altitude < 32500. }).
+    waitFor({
+        local err is vang(ship:facing:forevector, -ship:velocity:surface).
+        if err > 12 { rcs on. } else if err < 3 and ship:angularvel:mag < 0.02 { rcs off. }
+        return ship:verticalspeed < 0 and altitude < 32500.
+    }).
+    rcs on.
     if peak > 45000 and ship:velocity:surface:mag > 600 {
         setEngines(1).
         if c["soot"] = "At entry burn" { toggleSoot(). }
         boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
         set aoaLimit to -3.
         lock throttle to 1.
-        waitFor({ return ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.08. }).
+        local v0 is ship:velocity:surface:mag.
+        waitFor({ return ship:velocity:surface:mag < max(500, v0 - entryDv) or fuelFrac(myTank) < 0.08. }).
         lock throttle to 0.
-        set aoaLimit to 15.
     } else {
         if c["soot"] = "At entry burn" { toggleSoot(). }
         // "SKIP" lines are for the upper core only: it takes the event off the timeline
         if reportsTimeline and homeconnection:isconnected { log "SKIP ENTRY BURN;" + time:seconds to dir + "events.txt". }
     }
     set stageText to "AERODYNAMIC DESCENT".
+    set aoaLimit to 15.
     set aimLong to 80.
 
     // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
