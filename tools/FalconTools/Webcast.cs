@@ -42,6 +42,7 @@ namespace FalconTools
             { "ENTRY BURN", "THE FIRST STAGE IS SLOWING DOWN FOR ATMOSPHERIC ENTRY" },
             { "LANDING BURN", "THE FIRST STAGE HAS STARTED ITS LANDING BURN" },
             { "LANDING", "THE FIRST STAGE HAS LANDED" },
+            { "BOOSTER LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
             { "SECO-1", "THE SECOND STAGE IS COASTING TO ITS TARGET ALTITUDE" },
             { "SES-2", "THE SECOND STAGE ENGINE HAS RELIT TO CIRCULARIZE THE ORBIT" },
             { "SECO", "THE SECOND STAGE ENGINE HAS SHUT DOWN" },
@@ -66,6 +67,7 @@ namespace FalconTools
         // Player staging is locked from liftoff until the webcast ends: the script owns the staging sequence.
         const string StagingLock = "FalconToolsStaging";
         bool stagingLocked;
+        bool everSeparated;   // the stages have flown apart: a missing booster is lost, not "still attached"
 
         // Animated display state (eased towards the live values every frame)
         float d1Spd, d1Alt, d2Spd, d2Alt, throttle1, throttle2;
@@ -100,8 +102,8 @@ namespace FalconTools
         {
             if (!active) return;
             float dt = Time.unscaledDeltaTime, k = 1 - Mathf.Exp(-dt * 8);
-            Vessel s1 = stage1 != null ? stage1 : stage2;
-            bool separated = stage1 != null && stage2 != null && stage1 != stage2;
+            Vessel s1 = FirstStage();
+            bool separated = Separated();
             if (s1 != null)
             {
                 d1Spd = Mathf.Lerp(d1Spd, (float)s1.srfSpeed * 3.6f, k);
@@ -125,6 +127,15 @@ namespace FalconTools
             stagingLocked = on;
             Debug.Log("[FalconTools] player staging " + (on ? "locked" : "unlocked"));
         }
+
+        // The stage 1 block shows the whole rocket until separation and disappears when the booster is lost.
+        Vessel FirstStage()
+        {
+            if (happened.ContainsKey("BOOSTER LOST")) return null;
+            return stage1 != null ? stage1 : (everSeparated ? null : stage2);
+        }
+
+        bool Separated() { return stage2 != null && (everSeparated || happened.ContainsKey("BOOSTER LOST")); }
 
         static float Ease(float x) { x = Mathf.Clamp01(x); return 1 - (1 - x) * (1 - x) * (1 - x); }
 
@@ -206,7 +217,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && (!active || t0 != oldT0)) { happened.Clear(); lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
             active = want;
             SetStagingLock(active && now > t0 + 1);
             if (!active) { SetHideUI(false); return; }
@@ -234,6 +245,7 @@ namespace FalconTools
             }
             stage1 = FindTagged("core");
             stage2 = FindTagged("upper");
+            if (stage1 != null && stage2 != null && stage1 != stage2) everSeparated = true;
             ReadEngines();
         }
 
@@ -243,8 +255,8 @@ namespace FalconTools
         {
             for (int i = 0; i < 9; i++) engines1[i] = false;
             engine2 = false;
-            Vessel s1 = stage1 != null ? stage1 : stage2;
-            Mark(s1, true);
+            Vessel s1 = FirstStage();
+            if (s1 != null) Mark(s1, true);
             if (stage2 != null && stage2 != s1) Mark(stage2, false);
         }
 
@@ -310,8 +322,8 @@ namespace FalconTools
             Quad(0, H - 300 * s, W, H, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.55f));
             GL.End();
 
-            bool separated = stage1 != null && stage2 != null && stage1 != stage2;
-            Vessel s1 = stage1 != null ? stage1 : stage2;
+            bool separated = Separated();
+            Vessel s1 = FirstStage();
 
             // Stage 1 (left) and stage 2 (right, after separation) rings
             float ry = H - 150 * s;
