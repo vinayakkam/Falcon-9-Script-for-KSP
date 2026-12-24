@@ -249,7 +249,7 @@ function missionWindow {
     }
     function boosterRow {
         parameter text, modeKey, padKeys, opts.
-        local tip is "Droneship: fly back to the barge off the island airfield.  Ocean: land in the sea downrange.  KSC pad: fly back and land on a pad (RTLS).  Expend: no recovery.".
+        local tip is "Droneship: fly back to the barge 3 km off the KSC coast.  Ocean: land in the sea downrange.  KSC pad: fly back and land on a pad (RTLS).  Expend: no recovery.".
         local h is row(text, tip).
         local pm is popup(h, opts, c[modeKey], tip).
         local pp is list().
