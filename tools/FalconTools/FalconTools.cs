@@ -39,6 +39,7 @@ namespace FalconTools
             CelestialBody home = FlightGlobals.GetHomeBody();
             try { ExportStock(home); } catch (Exception e) { Debug.LogWarning("[FalconTools] stock sites: " + e.Message); }
             try { ExportKerbalKonstructs(home); } catch (Exception e) { Debug.LogWarning("[FalconTools] Kerbal Konstructs sites: " + e.Message); }
+            try { ExportLandingZones(home); } catch (Exception e) { Debug.LogWarning("[FalconTools] landing zones: " + e.Message); }
             try { ExportRoofs(home); } catch (Exception e) { Debug.LogWarning("[FalconTools] roofs: " + e.Message); }
             Directory.CreateDirectory(Files.Dir);
             File.WriteAllText(Path.Combine(Files.Dir, "launchsites.txt"), sb.ToString());
@@ -103,6 +104,31 @@ namespace FalconTools
                 if (pad != null) LineAt(name, home, pad.position);
                 else Line(name, home, Convert.ToDouble(Member(st, site, "refLat")),
                           Convert.ToDouble(Member(st, site, "refLon")), Convert.ToDouble(Member(st, site, "refAlt")));
+            }
+        }
+
+        // Landing zones that are only scenery: KSC Extended registers "Landing Zone 1" as a launch site, but not the second
+        // pad next to it. KerbalKonstructs.Core.StaticDatabase.allStaticInstances -> StaticInstance { model.title,
+        // launchSite, CelestialBody, gameObject }.
+        void ExportLandingZones(CelestialBody home)
+        {
+            Type db = null;
+            foreach (AssemblyLoader.LoadedAssembly la in AssemblyLoader.loadedAssemblies)
+                if (la.name == "KerbalKonstructs") db = la.assembly.GetType("KerbalKonstructs.Core.StaticDatabase");
+            IEnumerable all = db != null ? Member(db, null, "allStaticInstances") as IEnumerable : null;
+            if (all == null) return;
+            foreach (object inst in all)
+            {
+                if (inst == null || Member(inst.GetType(), inst, "launchSite") != null) continue;
+                object model = Member(inst.GetType(), inst, "model");
+                string title = model != null ? Member(model.GetType(), model, "title") as string : null;
+                GameObject go = Member(inst.GetType(), inst, "gameObject") as GameObject;
+                if (title == null || !title.Contains("Landing Zone") || go == null) continue;
+                if (Member(inst.GetType(), inst, "CelestialBody") as CelestialBody != home) continue;
+                string name = title;
+                for (int n = 2; ("\n" + sb).Contains("\n" + name + ";"); n++) name = title + " (" + n + ")";
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "LaunchTransform") { LineAt(name, home, t.position); break; }
             }
         }
 
