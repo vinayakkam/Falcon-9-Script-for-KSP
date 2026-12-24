@@ -1,0 +1,915 @@
+// Ghidorah 9 / Ghidorah Heavy (Tundra Exploration) mission: countdown, ascent, staging, S2 to orbit, booster recovery.
+// Every kOS core runs this file; the core's name tag picks its role:
+//   upper          : S2 core. Mission setup window, countdown, ascent, staging, S2 to orbit, drives the webcast overlay.
+//   core/side1/2   : booster cores. Get settings from "upper" at launch, take over after separation and land
+//                    in the ocean downrange or back on a landing pad (RTLS), or are expended.
+// Files in the archive (0:/falcon/):
+//   config.json       last mission settings          pads.json       landing pads saved with "Save pad"
+//   launchsites.txt   written by the FalconTools plugin (Kerbal Konstructs pads included)
+//   webcast.txt       upper -> FalconTools overlay: T0, title, timeline, hide UI
+//   events.txt        all cores -> overlay: "EVENT;UT" lines                log.txt   mission log
+@lazyglobal off.
+@clobberbuiltins on.  // short local names (r, h, ...) may shadow kOS built-ins
+
+local dir is "0:/falcon/".
+local gfx is "falcon/gfx/".
+local kscPad is latlng(-0.0972, -74.5577).
+local role is core:tag.
+local modes is list("Ocean", "KSC pad", "Expend").
+local sootTimes is list("At entry burn", "At separation", "Off").
+local textSizes is lexicon("Normal", 14, "Large", 17, "Extra large", 21).
+local engineNames is list("9 engines", "3 engines", "1 engine").
+local countdown is 15.
+local nl is char(10).
+
+// ---------------------------------------------------------------- helpers
+function clamp { parameter x, lo, hi. return max(lo, min(hi, x)). }
+function gravity { return body:mu / (body:radius + altitude) ^ 2. }
+function maxAccel { return max(0.001, ship:availablethrust / ship:mass). }
+function tilt { return vang(ship:facing:forevector, up:vector). }
+function horiz { parameter vec. return vxcl(up:vector, vec). }
+function unit { parameter vec. return choose vec:normalized if vec:mag > 0.001 else v(0, 0, 0). }
+function km { parameter m. return round(m / 1000, 1) + " km". }
+function pad2 { parameter n. return (choose "0" if n < 10 else "") + n. }
+function pad3 { parameter n. local s is n:tostring. until s:length >= 3 { set s to "0" + s. } return s. }
+
+// 12345 -> "12,345"
+function grouped {
+    parameter n.
+    local s is round(abs(n)):tostring.
+    local out is "".
+    from { local i is s:length - 1. local k is 0. } until i < 0 step { set i to i - 1. set k to k + 1. } do {
+        if k > 0 and mod(k, 3) = 0 { set out to "," + out. }
+        set out to s[i] + out.
+    }
+    return (choose "-" if n < -0.5 else "") + out.
+}
+
+// Mission clock. T0 = erector release; before that the countdown runs (T-).
+local t0 is -1.
+function clock {
+    local t is choose missiontime if t0 < 0 else time:seconds - t0.
+    local sign is choose "T- " if t < 0 else "T+ ".
+    local a is round(abs(t)).
+    return sign + pad2(floor(a / 3600)) + ":" + pad2(floor(mod(a, 3600) / 60)) + ":" + pad2(mod(a, 60)).
+}
+
+// Text gauge, readable without colour: [#######---] 70 %
+function gauge {
+    parameter frac.
+    local n is round(clamp(frac, 0, 1) * 10).
+    local s is "".
+    from { local i is 0. } until i >= 10 step { set i to i + 1. } do { set s to s + (choose "#" if i < n else "-"). }
+    return "[" + s + "] " + round(clamp(frac, 0, 1) * 100) + " %".
+}
+
+function fuelFrac {
+    parameter tank.
+    for res in tank:resources { if res:name = "LiquidFuel" { return res:amount / max(1, res:capacity). } }
+    return 0.
+}
+
+// S1 tank a booster core is mounted on.
+function tankOf { parameter tag. return ship:partstagged(tag)[0]:parent. }
+
+function writeFile {
+    parameter name, text.
+    if not homeconnection:isconnected { return. }
+    if exists(dir + name) { deletepath(dir + name). }
+    log text to dir + name.
+}
+
+local events is list().
+local evLbl is 0.
+local hasEv is false.
+
+function say {
+    parameter msg.
+    local line is "[" + role + " " + clock() + "] " + msg.
+    print line.
+    if homeconnection:isconnected { log line to dir + "log.txt". } else { log line to "1:/falcon_log.txt". }
+    events:add(clock() + "   " + msg).
+    if events:length > 6 { events:remove(0). }
+    if hasEv { set evLbl:text to events:join(nl). }
+}
+
+// Landing pads: saved with "Save pad" plus Kerbal Konstructs landing zones exported by the FalconTools plugin.
+function loadPads {
+    local pads is lexicon().
+    if exists(dir + "pads.json") { set pads to readjson(dir + "pads.json"). }
+    if exists(dir + "launchsites.txt") {
+        for line in open(dir + "launchsites.txt"):readall:string:split(nl) {
+            local p is line:split(";").
+            if p:length = 5 and p[1] = body:name and (p[0]:contains("Landing") or p[0]:contains("LZ") or p[0]:startswith("Fun:")) {
+                set pads[p[0]] to list(p[2]:tonumber(0), p[3]:tonumber(0), p[4]:tonumber(0)).
+            }
+        }
+    }
+    return pads.
+}
+
+function defaults {
+    local c is lexicon("orbit", 80, "reserve", 12, "tipTest", true, "follow", "Booster",
+        "coreMode", "Ocean", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
+        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true).
+    if exists(dir + "config.json") {
+        local saved is readjson(dir + "config.json").
+        for k in saved:keys { if c:haskey(k) { set c[k] to saved[k]. } }
+    }
+    return c.
+}
+
+// ---------------------------------------------------------------- theme
+function rect { parameter r, n. set r:left to n. set r:right to n. set r:top to n. set r:bottom to n. }
+
+// Dark glass panels, DIN-style font (Bahnschrift ships with Windows), white text.
+function theme {
+    parameter g, size.
+    local sk is g:skin.
+    set sk:font to "Bahnschrift".
+    for st in list(sk:window:normal, sk:window:normal_on) { set st:bg to gfx + "panel". }
+    rect(sk:window:border, 10).
+    rect(sk:window:padding, 14).
+    set sk:label:textcolor to rgb(0.92, 0.95, 0.97).
+    for b in list(sk:button, sk:popupmenu) {
+        set b:normal:bg to gfx + "button". set b:normal_on:bg to gfx + "button".
+        set b:hover:bg to gfx + "button_hover". set b:hover_on:bg to gfx + "button_hover".
+        set b:active:bg to gfx + "button_active". set b:active_on:bg to gfx + "button_active".
+        for st in list(b:normal, b:hover, b:active, b:normal_on, b:hover_on, b:active_on) { set st:textcolor to white. }
+        rect(b:border, 8).
+    }
+    set sk:textfield:normal:bg to gfx + "field".
+    set sk:textfield:hover:bg to gfx + "field".
+    set sk:textfield:focused:bg to gfx + "field_focus".
+    for st in list(sk:textfield:normal, sk:textfield:hover, sk:textfield:focused) { set st:textcolor to white. }
+    rect(sk:textfield:border, 8).
+    set sk:popupwindow:normal:bg to gfx + "menu".
+    rect(sk:popupwindow:border, 8).
+    set sk:popupmenuitem:normal:bg to gfx + "clear".
+    set sk:popupmenuitem:hover:bg to gfx + "menu_item_hover".
+    for st in list(sk:popupmenuitem:normal, sk:popupmenuitem:hover) { set st:textcolor to white. }
+    set sk:toggle:textcolor to rgb(0.92, 0.95, 0.97).
+    textSize(g, size).
+}
+
+function textSize {
+    parameter g, size.
+    local fs is textSizes[size].
+    local sk is g:skin.
+    for st in list(sk:label, sk:button, sk:textfield, sk:toggle, sk:popupmenu, sk:popupmenuitem, sk:popupwindow, sk:window) {
+        set st:fontsize to fs.
+    }
+}
+
+function heading2 {
+    parameter box, text.
+    box:addspacing(6).
+    return box:addlabel("<b><color=#5ab8ff>" + text:toupper + "</color></b>").
+}
+
+// ---------------------------------------------------------------- mission setup window (upper core, on the pad)
+function missionWindow {
+    parameter heavy.
+    local c is defaults().
+    local pads is loadPads().
+    local padNames is list().
+    for k in pads:keys { padNames:add(k). }
+
+    local g is gui(430).
+    set g:x to 60. set g:y to 80.
+    theme(g, c["textSize"]).
+    local title is g:addlabel("<b>" + ship:name:toupper + "</b>").
+    set title:style:align to "CENTER".
+    set title:style:fontsize to textSizes[c["textSize"]] + 8.
+    local sub is g:addlabel("<color=#9fb0bc>" + (choose "FALCON HEAVY PROFILE  ·  2 SIDE BOOSTERS + CENTER CORE" if heavy else "FALCON 9 PROFILE  ·  1 BOOSTER") + "</color>").
+    set sub:style:align to "CENTER".
+
+    function popup {
+        parameter box, options, value, tip.
+        local p is box:addpopupmenu().
+        set p:options to options.
+        if options:find(value) >= 0 { set p:index to options:find(value). }
+        set p:tooltip to tip.
+        return p.
+    }
+    function row {
+        parameter text, tip.
+        local h is g:addhlayout().
+        local l is h:addlabel(text).
+        set l:tooltip to tip.
+        return h.
+    }
+    function field {
+        parameter text, value, tip.
+        local h is row(text, tip).
+        local f is h:addtextfield(value:tostring).
+        set f:style:width to 90.
+        set f:tooltip to tip.
+        return f.
+    }
+    function boosterRow {
+        parameter text, modeKey, padKeys.
+        local tip is "Ocean: land in the sea downrange.  KSC pad: fly back and land on a pad (RTLS).  Expend: no recovery.".
+        local h is row(text, tip).
+        local pm is popup(h, modes, c[modeKey], tip).
+        local pp is list().
+        for k in padKeys {
+            pp:add(popup(h, choose padNames if padNames:length > 0 else list("(no pads)"), c[k], "Landing pad for RTLS.")).
+        }
+        return list(pm, pp).
+    }
+
+    // Not on the KSC launch pad: offer to save this spot as a landing pad.
+    if kscPad:distance > 500 {
+        heading2(g, "Landing pad").
+        g:addlabel("[!] Not on the KSC launch pad. Save this spot as a landing pad:").
+        local hp is g:addhlayout().
+        local fPad is hp:addtextfield("LZ-" + (pads:length + 1)).
+        local bSave is hp:addbutton("SAVE PAD").
+        set bSave:onclick to {
+            local own is choose readjson(dir + "pads.json") if exists(dir + "pads.json") else lexicon().
+            set own[fPad:text] to list(ship:geoposition:lat, ship:geoposition:lng, ship:bounds:bottomalt).
+            writejson(own, dir + "pads.json").
+            set bSave:text to "[OK] SAVED".
+        }.
+    }
+
+    heading2(g, "Orbit").
+    local fOrbit is field("Target orbit (km)", c["orbit"], "Circular orbit for the upper stage. At least 71 km.").
+
+    heading2(g, "Booster recovery").
+    local fReserve is field("Fuel kept for landing (%)", c["reserve"], "MECO when the booster tank is down to this. Ocean ~10-15 %, RTLS ~25-35 %.").
+    local rCore is boosterRow(choose "Center core" if heavy else "Booster", "coreMode", list("corePad")).
+    local rSide is 0.
+    if heavy { set rSide to boosterRow("Side boosters", "sideMode", list("side1Pad", "side2Pad")). }
+    local pSoot is popup(row("Booster soot", "When the booster turns sooty."), sootTimes, c["soot"], "When the booster turns sooty (Tundra soot effect).").
+    local cTip is g:addcheckbox("RocketFailure test: tip boosters over after ocean splashdown", c["tipTest"]).
+    set cTip:tooltip to "After an ocean splashdown, push a still-standing booster over with RCS.".
+
+    heading2(g, "Display").
+    local pFollow is popup(row("Camera after separation", ""), list("Booster", "Upper stage"), c["follow"], "Switch to the booster after stage separation to watch the landing.").
+    local pSize is popup(row("Text size", ""), textSizes:keys, c["textSize"], "Larger text in the mission windows.").
+    set pSize:onchange to { parameter val. textSize(g, val). }.
+    local cClean is g:addcheckbox("Webcast mode: hide the KSP interface (F2) from the countdown", c["cleanUI"]).
+    set cClean:tooltip to "Needs the FalconTools plugin, which draws the telemetry. Press F2 to get the KSP interface back; Backspace aborts.".
+
+    g:addspacing(8).
+    local statusLbl is g:addlabel("").
+    local bLaunch is g:addbutton("<b>LAUNCH</b>").
+    set bLaunch:style:height to 44.
+    set bLaunch:style:normal:bg to gfx + "go".
+    set bLaunch:style:hover:bg to gfx + "go_hover".
+    set bLaunch:tooltip to "Starts a " + countdown + " s countdown. The script does all staging - do not press Space.".
+    g:addtipdisplay().
+    g:show().
+
+    // Automated test (FalconTools AutoTest): settings from autotest.active, LAUNCH pressed after 3 s.
+    local autoAt is -1.
+    if exists(dir + "autotest.active") {
+        local auto is lexicon().
+        for line in open(dir + "autotest.active"):readall:string:split(nl) {
+            local kv is line:split("=").
+            if kv:length = 2 { set auto[kv[0]:trim] to kv[1]:trim. }
+        }
+        deletepath(dir + "autotest.active").
+        function pick { parameter pm, key. if auto:haskey(key) and pm:options:find(auto[key]) >= 0 { set pm:index to pm:options:find(auto[key]). } }
+        if auto:haskey("orbit") { set fOrbit:text to auto["orbit"]. }
+        if auto:haskey("reserve") { set fReserve:text to auto["reserve"]. }
+        pick(rCore[0], "coreMode"). pick(rCore[1][0], "corePad").
+        if heavy { pick(rSide[0], "sideMode"). pick(rSide[1][0], "side1Pad"). pick(rSide[1][1], "side2Pad"). }
+        pick(pFollow, "follow"). pick(pSoot, "soot").
+        if auto:haskey("tipTest") { set cTip:pressed to auto["tipTest"] = "true". }
+        set autoAt to time:seconds + 3.
+        say("autotest: settings loaded, launching in 3 s").
+    }
+    local lastPad is false.
+    until bLaunch:takepress {
+        local msg is "".
+        // RTLS needs fuel to cancel the downrange speed and fly back: raise a low reserve when a pad is chosen.
+        local padNow is rCore[0]:value = "KSC pad" or (heavy and rSide[0]:value = "KSC pad").
+        if padNow and not lastPad and fReserve:text:tonumber(0) < 25 { set fReserve:text to "30". }
+        set lastPad to padNow.
+        if fOrbit:text:tonumber(-1) < 71 { set msg to "Target orbit must be at least 71 km.". }
+        if fReserve:text:tonumber(-1) < 0 or fReserve:text:tonumber(-1) > 60 { set msg to "Fuel reserve must be 0-60 %.". }
+        local wantPad is rCore[0]:value = "KSC pad" or (heavy and rSide[0]:value = "KSC pad").
+        if wantPad and fReserve:text:tonumber(0) < 25 { set msg to "Return to a pad needs at least 25 % fuel reserve (30 % recommended).". }
+        if wantPad and padNames:length = 0 { set msg to "No landing pads known: install FalconTools and visit the Space Center once.". }
+        set bLaunch:enabled to msg = "".
+        set statusLbl:text to choose "<color=#7dff9a>[OK] Ready for launch</color>" if msg = "" else "<color=#ffcc66>[!] " + msg + "</color>".
+        if autoAt > 0 and time:seconds > autoAt {
+            if msg = "" { break. }
+            say("[!] autotest: cannot launch: " + msg).
+            set autoAt to -1.
+        }
+        wait 0.2.
+    }
+    set c["orbit"] to fOrbit:text:tonumber(80).
+    set c["reserve"] to fReserve:text:tonumber(12).
+    set c["coreMode"] to rCore[0]:value.
+    set c["corePad"] to rCore[1][0]:value.
+    if heavy {
+        set c["sideMode"] to rSide[0]:value.
+        set c["side1Pad"] to rSide[1][0]:value.
+        set c["side2Pad"] to rSide[1][1]:value.
+    }
+    set c["tipTest"] to cTip:pressed.
+    set c["follow"] to pFollow:value.
+    set c["soot"] to pSoot:value.
+    set c["textSize"] to pSize:value.
+    set c["cleanUI"] to cClean:pressed.
+    writejson(c, dir + "config.json").
+    set c["pads"] to pads.
+    set c["heavy"] to heavy.
+    g:dispose().
+    return c.
+}
+
+// ---------------------------------------------------------------- webcast (drawn by the FalconTools plugin)
+local timeline is list().
+local done is lexicon().
+
+// Timeline event: tell the webcast overlay (events.txt) once.
+function mark {
+    parameter e.
+    if done:haskey(e) { return. }
+    set done[e] to true.
+    if homeconnection:isconnected { log e + ";" + time:seconds to dir + "events.txt". }
+}
+
+function webcast {
+    parameter c, on.
+    local nlist is "".
+    for e in timeline { set nlist to nlist + (choose "," if nlist:length > 0 else "") + e. }
+    writeFile("webcast.txt", "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl
+        + "title=" + ship:name:toupper + nl + "mission=" + c["orbit"] + " KM ORBIT" + nl
+        + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "timeline=" + nlist).
+}
+
+// Control window during flight: phase, recent events, abort.
+local phaseLbl is 0.
+local hasPhase is false.
+local aborted is false.
+function controlWindow {
+    parameter c.
+    local g is gui(360).
+    set g:x to 20. set g:y to 20.
+    theme(g, c["textSize"]).
+    set phaseLbl to g:addlabel("").
+    set phaseLbl:style:fontsize to textSizes[c["textSize"]] + 4.
+    set evLbl to g:addlabel("").
+    set hasEv to true.
+    set hasPhase to true.
+    local b is g:addbutton("ABORT").
+    set b:tooltip to "Cuts the engines and stops the upper stage computer.".
+    set b:onclick to { set aborted to true. }.
+    g:show().
+}
+
+function phase {
+    parameter t.
+    if hasPhase { set phaseLbl:text to "<b>" + t:toupper + "</b>". }
+    say(t).
+}
+
+// ---------------------------------------------------------------- upper core: ascent and orbit
+local coreTank is 0.
+local sideTank is 0.
+local maxQ is 0.
+local lastTick is 0.
+local separated is false.   // set at stage separation
+local sepTime is 0.
+local backToS2 is false.    // camera already returned to the upper stage
+local boosterDownAt is -1.
+local lastBoosterCheck is 0.
+
+// After stage separation the camera follows the booster. Once the booster is down (landed, splashed or destroyed),
+// wait 6 s so the touchdown is visible, then bring the camera back to the upper stage.
+function watchBooster {
+    if backToS2 or not separated or kuniverse:activevessel = ship { return. }
+    if time:seconds - lastBoosterCheck < 1 { return. }
+    set lastBoosterCheck to time:seconds.
+    if boosterDownAt < 0 {
+        // The booster writes heartbeat_core.txt every second; stale for 5 s = destroyed. (Inspecting other vessels'
+        // parts from here is not safe: kOS throws on PARTSTAGGED of some of them.)
+        local landed is exists(dir + "events.txt") and open(dir + "events.txt"):readall:string:contains("LANDING;").
+        local beat is choose open(dir + "heartbeat_core.txt"):readall:string:tonumber(0) if exists(dir + "heartbeat_core.txt") else 0.
+        local alive is time:seconds - beat < 5.
+        if landed or (not alive and time:seconds - sepTime > 10) { set boosterDownAt to time:seconds. }
+    } else if time:seconds - boosterDownAt > 6 {
+        kuniverse:forcesetactivevessel(ship).
+        set backToS2 to true.
+        say("camera back on the upper stage").
+    }
+}
+
+// Staging that also works when the camera is on a booster (kOS can only STAGE the active vessel):
+// fire the part modules directly, fall back to STAGE if nothing matched and this vessel is active.
+function fire {
+    parameter prefix, moduleName.
+    local n is 0.
+    for p in ship:parts {
+        if p:name:startswith(prefix) and p:hasmodule(moduleName) {
+            local m is p:getmodule(moduleName).
+            if m:hasevent("decouple") { m:doevent("decouple"). set n to n + 1. }
+            else if m:hasaction("decouple") { m:doaction("decouple", true). set n to n + 1. }
+        }
+    }
+    if n = 0 and kuniverse:activevessel = ship { wait until stage:ready. stage. }
+    return n.
+}
+
+function ignite {
+    local n is 0.
+    for e in ship:engines { if not e:ignition { e:activate(). set n to n + 1. } }
+    if n = 0 and kuniverse:activevessel = ship { wait until stage:ready. stage. }
+}
+
+function upperTick {
+    if aborted {
+        lock throttle to 0. unlock steering.
+        phase("Abort").
+        writeFile("webcast.txt", "active=0").
+        wait 0.5.
+        core:deactivate().
+    }
+    watchBooster().
+    if ship:q > maxQ { set maxQ to ship:q. }
+    else if maxQ > 0.1 and ship:q < maxQ * 0.9 { mark("MAX-Q"). }
+}
+
+function waitTicks { parameter secs. local ts is time:seconds. until time:seconds - ts > secs { upperTick(). wait 0. } }
+
+function flyUpper {
+    local heavy is ship:partstagged("side1"):length > 0.
+    local c is missionWindow(heavy).
+
+    // Timeline in webcast order.
+    timeline:add("STARTUP"). timeline:add("LIFTOFF"). timeline:add("MAX-Q").
+    if heavy { timeline:add("BECO"). }
+    timeline:add("MECO"). timeline:add("STAGE SEP").
+    if c["coreMode"] = "KSC pad" or (heavy and c["sideMode"] = "KSC pad") { timeline:add("BOOSTBACK"). }
+    timeline:add("SES-1"). timeline:add("FAIRING").
+    if c["coreMode"] <> "Expend" or (heavy and c["sideMode"] <> "Expend") {
+        timeline:add("ENTRY BURN"). timeline:add("LANDING BURN"). timeline:add("LANDING").
+    }
+    timeline:add("SECO").
+
+    if exists(dir + "events.txt") { deletepath(dir + "events.txt"). }
+    for tag in list("core", "side1", "side2") {  // stale engine requests from an earlier flight
+        for f in list("enginecmd_", "enginestate_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
+    }
+    when abort then { set aborted to true. }  // only when Abort is actually active (ON would fire on any change)
+    for tag in list("core", "side1", "side2") {
+        if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(c). }
+    }
+    extendPhysicsRange().
+    set coreTank to tankOf("core").
+    set sideTank to choose tankOf("side1") if heavy else coreTank.
+    local tgt is c["orbit"] * 1000.
+    local coreReserve is choose 0.005 if c["coreMode"] = "Expend" else c["reserve"] / 100.
+    local sideReserve is choose 0.005 if c["sideMode"] = "Expend" else c["reserve"] / 100.
+
+    // Countdown: telemetry on screen, KSP UI hidden, ignition at T-3, release at T-0.
+    set t0 to time:seconds + countdown.
+    webcast(c, true).
+    controlWindow(c).
+    say("target " + c["orbit"] + " km, reserve " + c["reserve"] + " %, booster " + c["coreMode"] + (choose ", sides " + c["sideMode"] if heavy else "")).
+    phase("Countdown").
+    lock steering to heading(90, 90).
+    lock throttle to 0.
+    until time:seconds > t0 - 3 { upperTick(). wait 0. }
+    phase("Engine startup").
+    lock throttle to 1.
+    wait until stage:ready.
+    stage.
+    mark("STARTUP").
+    until time:seconds > t0 { upperTick(). wait 0. }
+    wait until stage:ready.
+    stage.
+    mark("LIFTOFF").
+    phase("Liftoff").
+    if heavy {  // throttle the center core down so it keeps fuel after side booster separation (Falcon Heavy style)
+        for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 55. } }
+    }
+    until alt:radar > 200 { upperTick(). wait 0. }
+
+    // Gravity turn on altitude, throttle back at high dynamic pressure.
+    lock steering to heading(90, clamp(90 - 90 * (altitude / 45000) ^ 0.6, 8, 90)).
+    lock throttle to choose 0.75 if ship:q > 0.25 else 1.
+    if heavy {
+        until fuelFrac(sideTank) <= sideReserve or apoapsis > tgt { upperTick(). wait 0. }
+        fire("TE.FH.Decoupler", "ModuleTundraAnchoredDecoupler").
+        mark("BECO").
+        phase("Side booster separation").
+        for p in coreTank:children { if p:name:contains("Engine") { set p:thrustlimit to 100. } }
+        waitTicks(1).
+    }
+    until fuelFrac(coreTank) <= coreReserve or apoapsis > tgt { upperTick(). wait 0. }
+    lock throttle to 0.
+    mark("MECO").
+    phase("MECO").
+    say("MECO at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, apogee " + km(apoapsis)).
+    waitTicks(1).
+    fire("TE.19.F9.S1.Interstage", "ModuleTundraDecoupler").
+    set separated to true.
+    set sepTime to time:seconds.
+    if c["follow"] <> "Booster" { set backToS2 to true. }
+    mark("STAGE SEP").
+    phase("Stage separation").
+    lock steering to heading(90, max(0, 90 - vang(up:vector, ship:velocity:surface))).
+    waitTicks(6).  // coast: the booster backs away with RCS before the S2 engine lights (its exhaust would cook it)
+    ignite().
+    mark("SES-1").
+    phase("Second stage burn").
+
+    // Direct ascent to a circular orbit: steer vertical speed to bring altitude to the target, burn until periapsis is up.
+    local fairing is false.
+    local pitchCmd is 90 - vang(up:vector, ship:velocity:surface).
+    local thrCmd is 1.
+    lock steering to heading(90, pitchCmd).
+    lock throttle to thrCmd.
+    until periapsis > tgt - 3000 or ship:availablethrust = 0 {
+        if not fairing and altitude > 55000 { fire("TE.19.F9.Fairing", "ModuleDecouple"). set fairing to true. mark("FAIRING"). say("fairing separation"). }
+        local rad is body:radius + altitude.
+        local vh is horiz(ship:velocity:orbit):mag.
+        local vzDes is clamp((tgt - altitude) / 60, -30, 120).
+        local az is (vzDes - ship:verticalspeed) / 10 + gravity() - vh ^ 2 / rad.
+        set pitchCmd to arcsin(clamp(az / maxAccel(), -0.4, 0.9)).
+        set thrCmd to clamp((sqrt(body:mu / rad) - vh) / (maxAccel() * 4), 0.05, 1).
+        upperTick().
+        wait 0.
+    }
+    lock throttle to 0.
+    if not fairing { fire("TE.19.F9.Fairing", "ModuleDecouple"). mark("FAIRING"). }
+    mark("SECO").
+    phase(choose "Orbit " + km(apoapsis) + " x " + km(periapsis) if periapsis > 70000 else "SECO - out of fuel").
+    unlock steering. unlock throttle.
+    sas on.
+
+    // Keep the webcast running until the boosters are down (or 10 minutes).
+    local tEnd is time:seconds.
+    until time:seconds - tEnd > 600 or not timeline:contains("LANDING") or (exists(dir + "events.txt") and open(dir + "events.txt"):readall:string:contains("LANDING;")) {
+        upperTick(). wait 1.
+    }
+    waitTicks(20).
+    webcast(c, false).
+    clearguis().
+}
+
+// Keep separated stages under physics. Each vessel has its own copy of the load distances (taken from the defaults
+// when it was created), so set both the defaults (for vessels created later) and this vessel's own copy.
+// Order matters: unload > load and pack > unpack.
+function extendPhysicsRange {
+    for d in list(kuniverse:defaultloaddistance, ship:loaddistance) {
+        for s in list(d:flying, d:suborbital, d:orbit, d:splashed, d:landed) {
+            set s:unload to 500000. set s:load to 499000. wait 0.
+            set s:pack to 499500. set s:unpack to 498000. wait 0.
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Tundra engine modes and soot (boosters)
+local engMode is 0.  // index into engineNames; Tundra cycles AllEngines -> ThreeLanding -> CenterOnly
+
+// Select a Tundra engine mode. kOS can't see which mode is really active, so the FalconTools plugin does it:
+// enginecmd_<tag>.txt asks for the engineID, enginestate_<tag>.txt confirms "<engineID>;ok" once that mode is
+// selected and lit. Without the plugin (no answer in 3 s), fall back to cycling "Next Engine Mode" blindly.
+local engineIDs is list("AllEngines", "ThreeLanding", "CenterOnly").
+function setEngines {
+    parameter want.
+    if engMode = want and want <> 0 { return. }
+    local stateFile is dir + "enginestate_" + role + ".txt".
+    if exists(stateFile) { deletepath(stateFile). }
+    writeFile("enginecmd_" + role + ".txt", engineIDs[want]).
+    local t is time:seconds.
+    local ok is false.
+    until ok or time:seconds - t > 3 {
+        if exists(stateFile) and open(stateFile):readall:string:trim = engineIDs[want] + ";ok" { set ok to true. }
+        wait 0.1.
+    }
+    if not ok {
+        local steps is mod(want - engMode + 3, 3).
+        for m in ship:modulesnamed("ModuleTundraEngineSwitch") {
+            from { local i is 0. } until i >= steps step { set i to i + 1. } do {
+                if m:hasevent("next engine mode") { m:doevent("next engine mode"). }
+            }
+        }
+        lightEngines().
+    }
+    set engMode to want.
+    say("engines: " + engineNames[want] + (choose "" if ok else " (unconfirmed, no FalconTools answer)")).
+}
+
+// Tundra's mode switch does not relight a stopped engine: activate whichever engine module the current mode shows.
+function lightEngines {
+    for p in ship:parts {
+        if p:hasmodule("ModuleTundraEngineSwitch") {
+            from { local i is 0. } until i >= p:modules:length step { set i to i + 1. } do {
+                local m is p:getmodulebyindex(i).
+                if m:name = "ModuleEnginesFX" and m:hasevent("activate engine") { m:doevent("activate engine"). }
+            }
+        }
+    }
+}
+
+// Braking acceleration available in the current engine mode. Uses the mode's rated thrust (sea level, kN)
+// when the engine is not lit yet, so burn timing never sees zero thrust.
+local modeThrust is list(2560, 1706, 764).
+function brakeAccel {
+    return max(ship:availablethrust, modeThrust[engMode] * 0.9) / ship:mass.
+}
+
+function toggleSoot {
+    local n is 0.
+    for m in ship:modulesnamed("ModuleTundraSoot") {
+        for a in m:allactionnames {
+            if a:tolower:contains("soot") { m:doaction(a, true). set n to n + 1. break. }
+        }
+    }
+    say("soot on " + n + " parts").
+}
+
+// ---------------------------------------------------------------- booster cores: recovery
+local landAlt is 0.          // ASL altitude of the landing surface (sea level, terrain, or pad)
+local hasPad is false.       // RTLS: landing on a pad
+local padGeo is kscPad.      // target pad (GeoCoordinates) when hasPad
+local myTank is 0.
+local bnd is 0.              // vessel bounds, refreshed while the legs move
+local bndTime is 0.
+local stageText is "".
+local reportsTimeline is false.  // only the camera booster feeds the webcast timeline
+
+function bottomHeight {
+    if time:seconds - bndTime > 1 { set bnd to ship:bounds. set bndTime to time:seconds. }
+    return bnd:bottomalt - landAlt.
+}
+
+function useTrajectories { return addons:hasaddon("tr") and addons:tr:available and kuniverse:activevessel = ship. }
+
+// MechJeb as a helper (FalconTools bridge): its drag-aware landing prediction, used when Trajectories has none.
+// Returns a list: empty, or one GeoCoordinates.
+function mechjebImpact {
+    local f is dir + "mjpred_" + role + ".txt".
+    if not exists(f) { return list(). }
+    local p is open(f):readall:string:split(";").
+    if p:length < 3 or p[0] <> "LANDED" { return list(). }
+    return list(latlng(p[1]:tonumber(0), p[2]:tonumber(0))).
+}
+
+// Predicted touchdown point (position vector): Trajectories (with drag) for the active vessel, else MechJeb's
+// prediction, else flat-earth vacuum ballistics.
+function impactPos {
+    if useTrajectories() and addons:tr:hasimpact { return addons:tr:impactpos:position. }
+    local mj is mechjebImpact().
+    if mj:length > 0 { return mj[0]:position. }
+    local h is max(0, altitude - landAlt).
+    local vz is ship:verticalspeed.
+    local t is (vz + sqrt(max(0, vz ^ 2 + 2 * gravity() * h))) / gravity().
+    return horiz(ship:velocity:surface) * t.
+}
+
+// Horizontal vector from the predicted touchdown point to the pad (what still has to be corrected).
+function missVec {
+    if not hasPad { return v(0, 0, 0). }
+    return horiz(padGeo:position - impactPos()).
+}
+
+// Trajectories setup for the active booster: the pad as target and an engine-first (retrograde, 0 deg AoA)
+// descent profile, so its drag-aware prediction matches how the booster actually falls.
+function setupTrajectories {
+    if not useTrajectories() { return false. }
+    addons:tr:settarget(padGeo).
+    addons:tr:resetdescentprofile(0).
+    set addons:tr:retrograde to true.
+    return true.
+}
+
+// Landing-zone steering: around surface retrograde, tilted by the impact error (impact minus pad), limited to aoa
+// degrees. Positive aoa while falling unpowered (body lift carries the impact towards the pad), negative under thrust
+// (the engine pushes it there).
+// Tilt angle = atan(error / speed), capped at |aoa|.
+local aoaLimit is 0.
+function zoneSteer {
+    local retro is -ship:velocity:surface:normalized.
+    local lat is vxcl(retro, -missVec()).
+    local ang is min(abs(aoaLimit), arctan(lat:mag / max(1, ship:velocity:surface:mag))).
+    local sgn is choose 1 if aoaLimit >= 0 else -1.
+    return lookdirup(retro + unit(lat) * tan(ang) * sgn, ship:facing:topvector).
+}
+
+function boosterEvent {
+    parameter e, text.
+    say(text).
+    set stageText to e.
+    if reportsTimeline and homeconnection:isconnected { log e + ";" + time:seconds to dir + "events.txt". }
+}
+
+local lastBeat is 0.
+function boosterTick {
+    if time:seconds - lastBeat < 1 { return. }
+    set lastBeat to time:seconds.
+    if reportsTimeline or role = "core" { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
+}
+
+function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
+
+// Boostback on 3 engines (RTLS):
+//  - fast flip: loosened steering limits + RCS so the booster turns quickly, thrust only within 30 deg of the burn
+//    direction (full within 10 deg), never burning the wrong way
+//  - aim 1.5 km past the pad: the atmosphere shortens the fall, the grid fins bring it back
+//  - full throttle, 50 % inside 10 km of the aim point, 20 % inside 1 km; stop at the aim point, at the smallest
+//    miss, or at the 10 % fuel floor that the landing burn needs
+function boostback {
+    local tr is setupTrajectories().
+    say("boostback guidance: " + (choose "Trajectories (drag-aware)" if tr else (choose "MechJeb prediction" if mechjebImpact():length > 0 else "ballistic estimate"))).
+    setEngines(1).
+    local m0 is missVec().
+    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * 1500).
+    function aimMiss { return horiz(aimGeo:position - impactPos()). }
+    local thr is 0.
+    local burnDir is unit(aimMiss()) + up:vector * 0.05.
+    set steeringmanager:maxstoppingtime to 6.
+    lock throttle to thr.
+    lock steering to lookdirup(burnDir, ship:facing:topvector).
+    local tf is time:seconds.
+    set stageText to "FLIP".
+    until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 {
+        set burnDir to unit(aimMiss()) + up:vector * 0.05.
+        boosterTick().
+        wait 0.
+    }
+    boosterEvent("BOOSTBACK", "boostback burn, miss " + km(m0:mag) + " (aiming 1.5 km past the pad)").
+    local best is aimMiss():mag.
+    until false {
+        local m is aimMiss().
+        if m:mag < best { set best to m:mag. }
+        if m:mag < 100 or m:mag > best + 150 or fuelFrac(myTank) < 0.10 { break. }
+        set burnDir to unit(m) + up:vector * 0.05.
+        local align is clamp((30 - vang(ship:facing:forevector, burnDir)) / 20, 0, 1).
+        local level is choose 1 if m:mag > 10000 else (choose 0.5 if m:mag > 1000 else 0.2).
+        set thr to level * align.
+        boosterTick().
+        wait 0.
+    }
+    set thr to 0.
+    set steeringmanager:maxstoppingtime to 2.
+    say("boostback done, impact " + round(missVec():mag) + " m from the pad, fuel " + round(fuelFrac(myTank) * 100) + " %").
+}
+
+function flyBooster {
+    wait until not core:messages:empty.
+    local c is core:messages:pop():content.
+    local mode is choose c["sideMode"] if role:startswith("side") else c["coreMode"].
+    local padName is c[role + "Pad"].
+    if mode = "KSC pad" and not c["pads"]:haskey(padName) { set mode to "Ocean". }
+    set myTank to core:part:parent.
+    wait until ship:partstagged("upper"):length = 0.
+    wait 1.  // let KSP finish creating the new vessel
+    extendPhysicsRange().  // this new vessel's own load distances
+    writeFile("mjcmd_" + role + ".txt", "predict").  // MechJeb landing prediction as a helper (if installed)
+    say("separated at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, mode " + mode).
+
+    // Camera: switch to this booster (side booster 1 on the Heavy). Forced: KSP refuses a normal switch while
+    // another vessel is under thrust in the atmosphere. Retry: the new vessel may not be ready right after separation.
+    local camera is choose "side1" if c["heavy"] and c["sideMode"] <> "Expend" else "core".
+    set reportsTimeline to role = camera.
+    if c["follow"] = "Booster" and role = camera {
+        local tries is 0.
+        until kuniverse:activevessel = ship or tries >= 10 {
+            kuniverse:forcesetactivevessel(ship).
+            wait 0.5.
+            set tries to tries + 1.
+        }
+        say(choose "camera on this booster" if kuniverse:activevessel = ship else "[!] could not switch camera").
+    }
+    if c["soot"] = "At separation" { toggleSoot(). }
+    if mode = "Expend" { say("expended"). return. }
+
+    lock throttle to 0.
+    unlock steering.
+    rcs on.
+    brakes on.
+    set stageText to "COAST".
+    // Separation like the real thing: cold gas pushes the booster back and sideways out of the upper stage's exhaust
+    // line; the upper stage lights 6 s after separation. Flip only once it has pulled away (8 s).
+    set ship:control:fore to -1.
+    set ship:control:starboard to 1.
+    local ts is time:seconds.
+    waitFor({ return time:seconds - ts > 4. }).
+    set ship:control:neutralize to true.
+    waitFor({ return time:seconds - ts > 8. }).
+
+    if mode = "KSC pad" {
+        local p is c["pads"][padName].
+        set padGeo to latlng(p[0], p[1]).
+        set landAlt to p[2].
+        set hasPad to true.
+        boostback().
+    }
+    set stageText to "GRID FINS DEPLOYED".
+    set aoaLimit to 15.
+    lock steering to zoneSteer().
+
+    // Entry burn on 3 engines at 32.5 km until descending slower than 300 m/s, only for a real atmospheric entry
+    // (the booster peaked above 45 km). A low-MECO RTLS flight skips it: it would cancel the boostback velocity.
+    local peak is max(altitude, ship:obt:apoapsis).
+    waitFor({ return ship:verticalspeed < 0 and altitude < 32500. }).
+    if peak > 45000 and ship:verticalspeed < -300 {
+        setEngines(1).
+        if c["soot"] = "At entry burn" { toggleSoot(). }
+        boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
+        set aoaLimit to -3.
+        lock throttle to 1.
+        waitFor({ return ship:verticalspeed > -300 or fuelFrac(myTank) < 0.03. }).
+        lock throttle to 0.
+        set aoaLimit to 15.
+    } else if c["soot"] = "At entry burn" { toggleSoot(). }
+    set stageText to "AERODYNAMIC DESCENT".
+
+    // Landing burn on 3 engines: light when the height above the pad (bottom of the booster) reaches the vertical
+    // stopping distance, below 4 km. AoA limit shrinks with height below 10 km.
+    setEngines(1).
+    if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+    set bnd to ship:bounds.
+    function stopDist { return ship:verticalspeed ^ 2 / (2 * max(0.5, brakeAccel() - gravity())). }
+    until altitude < 4000 and bottomHeight() <= stopDist() {
+        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+        if altitude < 10000 { set aoaLimit to clamp(bottomHeight() / 100, 0, 15). }
+        if bottomHeight() < 1000 and not gear { gear on. }
+        boosterTick().
+        wait 0.
+    }
+    boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s").
+    gear on.
+
+    // Throttle = stopping distance / height (+0.3 early, +0.225 after switching to one engine at -40 m/s) under
+    // negative AoA steering toward the pad. Last 15 m: hold a gentle descent rate and kill drift over the pad.
+    local thrCmd is 1.
+    local useZone is true.
+    local aimVec is up:vector.
+    lock throttle to thrCmd.
+    lock steering to choose zoneSteer() if useZone else lookdirup(aimVec, ship:facing:topvector).
+    local lastVS is 0.
+    local extra is 0.3.
+    until ship:status = "SPLASHED" or ship:status = "LANDED" {
+        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+        local h is max(0.5, bottomHeight() - 0.5).
+        local vz is ship:verticalspeed.
+        if engMode = 1 and vz > -40 { setEngines(2). set extra to 0.225. }
+        if h > 15 {
+            set aoaLimit to -clamp(h / 100 + 0.25, 1, 4).
+            set useZone to true.
+            set thrCmd to clamp(stopDist() / h + extra, 0, 1).
+        } else {
+            local vh is horiz(ship:velocity:surface).
+            local target is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
+            local ah is (unit(target) * min(3, target:mag * 0.2) - vh) * 0.6.
+            if ah:mag > 0.25 * gravity() { set ah to unit(ah) * 0.25 * gravity(). }
+            local azUp is (-clamp(h / 4, 1.0, 3) - vz) * 2.5.
+            local a is up:vector * (azUp + gravity()) + ah.
+            set aimVec to a.
+            set useZone to false.
+            set thrCmd to clamp(a:mag / max(0.001, brakeAccel()), 0, 1).
+        }
+        set lastVS to vz.
+        if not gear { gear on. }
+        boosterTick().
+        wait 0.
+    }
+    set thrCmd to 0.
+    lock throttle to 0.
+    writeFile("mjcmd_" + role + ".txt", "stop").
+    boosterEvent("LANDING", (choose "landed" if ship:status = "LANDED" else "splashdown") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(padGeo:distance) + " m from pad" if hasPad else "")).
+    set stageText to choose "LANDED" if ship:status = "LANDED" else "SPLASHDOWN".
+    unlock steering.
+    set ship:control:neutralize to true.
+
+    // RocketFailure test: a booster standing in the water should fall over and be destroyed by the mod.
+    if c["tipTest"] and ship:status = "SPLASHED" {
+        set ts to time:seconds.
+        local pushed is false.
+        until time:seconds - ts > 60 {
+            if not pushed and time:seconds - ts > 15 and tilt() < 75 {
+                say("still standing (tilt " + round(tilt(), 1) + "), pushing over with RCS").
+                rcs on. set ship:control:pitch to 1. set pushed to true.
+            }
+            wait 0.5.
+        }
+        set ship:control:neutralize to true.
+        say("[!] RocketFailure test: booster still alive 60 s after splashdown").
+    } else {
+        rcs off.
+        sas on.
+    }
+}
+
+// ----------------------------------------------------------------
+if ship:status <> "PRELAUNCH" {
+    print "falcon mission (" + role + "): not on the pad, nothing to do.".
+} else if role = "upper" {
+    flyUpper().
+} else if role = "core" or role = "side1" or role = "side2" {
+    flyBooster().
+} else {
+    print "falcon mission: unknown core tag '" + role + "'.".
+}
