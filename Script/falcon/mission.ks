@@ -680,22 +680,32 @@ function mechjebImpact {
     return list(latlng(p[1]:tonumber(0), p[2]:tonumber(0))).
 }
 
-// Predicted touchdown point (position vector): Trajectories (with drag) for the active vessel, else MechJeb's
-// prediction, else flat-earth vacuum ballistics.
-function impactPos {
-    if useTrajectories() and addons:tr:hasimpact { return addons:tr:impactpos:position. }
+// Predicted touchdown point: Trajectories (with drag) for the active vessel, else MechJeb's prediction, else flat-earth
+// vacuum ballistics. Read once per tick at the start of the tick (the prediction must not vanish between asking whether
+// it exists and reading it: kOS would stop the program) and kept as coordinates.
+local impactGeo is kscPad.
+local impactFrom is "".
+function updateImpact {
+    if useTrajectories() and addons:tr:hasimpact {
+        set impactGeo to addons:tr:impactpos.
+        set impactFrom to "Trajectories".
+        return.
+    }
     local mj is mechjebImpact().
-    if mj:length > 0 { return mj[0]:position. }
-    local h is max(0, altitude - landAlt).
+    if mj:length > 0 { set impactGeo to mj[0]. set impactFrom to "MechJeb". return. }
+    set impactGeo to body:geopositionof(horiz(ship:velocity:surface) * fallTime()).
+    set impactFrom to "ballistic estimate".
+}
+
+function fallTime {
     local vz is ship:verticalspeed.
-    local t is (vz + sqrt(max(0, vz ^ 2 + 2 * gravity() * h))) / gravity().
-    return horiz(ship:velocity:surface) * t.
+    return (vz + sqrt(max(0, vz ^ 2 + 2 * gravity() * max(0, altitude - landAlt)))) / gravity().
 }
 
 // Horizontal vector from the predicted touchdown point to the pad (what still has to be corrected).
 function missVec {
     if not hasPad { return v(0, 0, 0). }
-    return horiz(padGeo:position - impactPos()).
+    return horiz(padGeo:position - impactGeo:position).
 }
 
 // Trajectories setup for the active booster: the pad as target and an engine-first (retrograde, 0 deg AoA)
