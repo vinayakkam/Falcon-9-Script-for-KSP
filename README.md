@@ -3,7 +3,7 @@
 Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 countdown, ascent, staging, second stage to orbit, booster recovery (droneship, ocean landing or return to a landing pad), and a SpaceX-webcast-style telemetry overlay.
 
 ## Screenshots
-Both side boosters of a Ghidorah Heavy standing on their landing zones (small camera views on the right):
+Both side boosters of a Ghidorah Heavy standing on their landing zones:
 
 ![Both side boosters landed](docs/screenshots/heavy-side-boosters-landed.jpg)
 
