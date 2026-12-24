@@ -17,7 +17,7 @@ Ghidorah 9 booster on the VAB roof helipad:
 
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
-- Optional: [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for Landing Zone pads, [Kerbal Konstructs](https://github.com/KSP-RO/Kerbal-Konstructs) with Tundra Space Center for the droneship, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](../tipover-mod) for the booster tip-over test.
+- Optional: [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for Landing Zone pads, [Kerbal Konstructs](https://github.com/KSP-RO/Kerbal-Konstructs) with Tundra Space Center for the droneship, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](https://github.com/vinayakkam/tipover-mod) for the booster tip-over test.
 - `FalconTools` plugin (this repo): telemetry overlay, landing pad coordinates.
 
 ## Install
