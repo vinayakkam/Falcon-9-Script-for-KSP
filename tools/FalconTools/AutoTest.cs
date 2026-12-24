@@ -8,6 +8,7 @@
 // Several tests in one KSP session: during a flight, write one of these words to Ships/Script/falcon/autotest.cmd:
 //   next              load the save again and go to the Space Center, where a new autotest.txt is picked up
 //   shot <file.png>   screenshot to that path
+//   lose <tag>        blow up the control unit of that booster (core, side1, side2) to test the lost-booster handling
 //   quit              close KSP
 using System.Collections.Generic;
 using System.IO;
@@ -112,6 +113,12 @@ namespace FalconTools
             Debug.Log("[FalconTools] autotest command: " + cmd);
             if (cmd == "next") AutoTestLoad.LoadSave(HighLogic.SaveFolder);
             else if (cmd == "quit") Application.Quit();
+            else if (cmd.StartsWith("lose "))
+            {
+                Vessel v = Webcast.FindTagged(cmd.Substring(5).Trim());
+                Part top = v != null ? v.parts.Find(p => p.FindModuleImplementing<ModuleCommand>() != null) : null;
+                if (top != null) top.explode();
+            }
             else if (cmd.StartsWith("shot ")) ScreenCapture.CaptureScreenshot(cmd.Substring(5).Trim());
         }
     }
