@@ -650,9 +650,10 @@ function flyUpper {
     phase("Stage separation").
     rcs on.  // no gimbal while coasting
     lock steering to heading(90, max(0, 90 - vang(up:vector, ship:velocity:surface))).
-    // Coast until the booster has backed away 15 m: the exhaust destroys its interstage when the engine lights closer.
+    // FalconTools' stage pusher drives the stages apart (6 m/s). Light the engine once the booster is 30 m behind: its
+    // exhaust destroys the interstage when it is close.
     set ship:control:fore to 1.
-    until gapOpened() > 15 or time:seconds - sepTime > 15 { upperTick(). wait 0. }
+    until gapOpened() > 30 or time:seconds - sepTime > 25 { upperTick(). wait 0. }
     set ship:control:neutralize to true.
     say("S2 ignition, " + round(gapOpened()) + " m clear of the booster").
     ignite().
@@ -977,10 +978,10 @@ function flyBooster {
     brakes on.
     set stageText to "COAST".
     // Separation like the real thing: cold gas pushes the booster back and sideways out of the upper stage's exhaust
-    // line. The upper stage lights at 15 m; flip once it is 60 m away, so the turning booster cannot touch it.
+    // line. The upper stage lights at 30 m; flip once it is 60 m away, so the turning booster cannot touch it.
     set ship:control:fore to -1.
     set ship:control:starboard to 1.
-    waitFor({ return gapOpened() > 60 or time:seconds - sepTime > 20. }).
+    waitFor({ return gapOpened() > 60 or time:seconds - sepTime > 30. }).
     set ship:control:neutralize to true.
 
     if mode = "KSC pad" {
