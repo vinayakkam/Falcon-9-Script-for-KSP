@@ -495,11 +495,13 @@ function dropCore {
 function watchBooster {
     if not separated or time:seconds - lastBoosterCheck < 1 { return. }
     set lastBoosterCheck to time:seconds.
-    // Beyond 500 km from the active vessel KSP unloads the upper stage and its program stops: go back in time.
-    if not backToS2 and kuniverse:activevessel <> ship and kuniverse:activevessel:distance > 440000 {
+    // Far from the active vessel the upper stage coasts on rails (500 km) and is unloaded (900 km), which would stop its
+    // program: bring the camera back before that and before the orbit insertion burn.
+    local far is choose kuniverse:activevessel:distance if kuniverse:activevessel <> ship else 0.
+    if not backToS2 and (far > 850000 or (far > 400000 and eta:apoapsis < 60)) {
         set backToS2 to true.
         kuniverse:forcesetactivevessel(ship).
-        say("camera back on the upper stage (it gets too far away)").
+        say("camera back on the upper stage (needed there now)").
     }
     if coreTurn and boosterDownAt < 0 {
         local seen is open(dir + "events.txt"):readall:string.
@@ -819,8 +821,8 @@ function flyUpper {
 function extendPhysicsRange {
     for d in list(kuniverse:defaultloaddistance, ship:loaddistance) {
         for s in list(d:flying, d:suborbital, d:orbit, d:splashed, d:landed) {
-            set s:unload to 500000. set s:load to 499000. wait 0.
-            set s:pack to 499500. set s:unpack to 498000. wait 0.
+            set s:unload to 900000. set s:load to 899000. wait 0.
+            set s:pack to 500000. set s:unpack to 498000. wait 0.
         }
     }
 }
