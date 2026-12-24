@@ -77,3 +77,6 @@ Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper
 - `tools/make_falcon_crafts.py <Tundra Ships/VAB> <stock Ships/VAB> <out>`: builds the RF crafts from Tundra's example crafts: adds kOS cores, pins Tundra's erector platform to the ground with four stock launch clamps hidden in its base (on its own it can settle and let the rocket lean). Tundra's own joints and struts are kept: autostrutting to the heaviest part re-strutted mid-flight as S1 emptied and split the stack.
 - `tools/make_gfx.py <out>`: draws the setup window images (Pillow).
 - `tools/FalconTools`: KSP plugin. `CameraViews.cs` renders the small camera views; `Webcast.cs` draws the overlay (vector gauges and timeline with GL, Bahnschrift text) from `webcast.txt`/`events.txt` and the vessels tagged `core`/`upper`; `StagePusher.cs` pushes the stages apart; `AutoTest.cs` runs test flights; `FalconTools.cs` exports launch sites and building-roof pads in the Space Center.
+
+## License
+[MIT](LICENSE), copyright (c) 2026 Vinayak Kamath. The files in `craft/` are based on Tundra Exploration's example crafts; [Tundra's own license](https://github.com/TundraMods/TundraExploration#license) applies to its content.
