@@ -558,6 +558,9 @@ function flyUpper {
     controlWindow(c).
     say("target " + c["orbit"] + " km, reserve " + c["reserve"] + " %, booster " + c["coreMode"] + (choose ", sides " + c["sideMode"] if heavy else "")).
     phase("Countdown").
+    for tag in list("core", "side1", "side2") {  // all nine engines for liftoff
+        if ship:partstagged(tag):length > 0 { writeFile("enginecmd_" + tag + ".txt", "AllEngines"). }
+    }
     lock steering to heading(90, 90).
     lock throttle to 0.
     until time:seconds > t0 - 3 { upperTick(). wait 0. }
