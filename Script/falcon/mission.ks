@@ -999,7 +999,7 @@ function flyBooster {
 
     // RocketFailure test: a booster standing in the water should fall over and be destroyed by the mod.
     if c["tipTest"] and ship:status = "SPLASHED" {
-        set ts to time:seconds.
+        local ts is time:seconds.
         local pushed is false.
         until time:seconds - ts > 60 {
             if not pushed and time:seconds - ts > 15 and tilt() < 75 {
