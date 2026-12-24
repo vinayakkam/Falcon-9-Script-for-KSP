@@ -867,11 +867,13 @@ function boostback {
 function flyBooster {
     wait until not core:messages:empty.
     local c is core:messages:pop():content.
+    set t0 to c["t0"].
     local mode is choose c["sideMode"] if role:startswith("side") else c["coreMode"].
     local padName is c[role + "Pad"].
     if mode = "KSC pad" and not c["pads"]:haskey(padName) { set mode to "Ocean". }
     set myTank to core:part:parent.
     wait until ship:partstagged("upper"):length = 0.
+    set sepTime to time:seconds.
     wait 1.  // let KSP finish creating the new vessel
     extendPhysicsRange().  // this new vessel's own load distances
     writeFile("mjcmd_" + role + ".txt", "predict").  // MechJeb landing prediction as a helper (if installed)
@@ -879,7 +881,7 @@ function flyBooster {
 
     // Camera: switch to this booster (side booster 1 on the Heavy). Forced: KSP refuses a normal switch while
     // another vessel is under thrust in the atmosphere. Retry: the new vessel may not be ready right after separation.
-    local camera is choose "side1" if c["heavy"] and c["sideMode"] <> "Expend" else "core".
+    set camera to cameraBooster(c).
     set reportsTimeline to role = camera.
     if c["follow"] = "Booster" and role = camera {
         local tries is 0.
@@ -899,13 +901,11 @@ function flyBooster {
     brakes on.
     set stageText to "COAST".
     // Separation like the real thing: cold gas pushes the booster back and sideways out of the upper stage's exhaust
-    // line; the upper stage lights 6 s after separation. Flip only once it has pulled away (8 s).
+    // line; the upper stage lights 6 s after separation.
     set ship:control:fore to -1.
     set ship:control:starboard to 1.
-    local ts is time:seconds.
-    waitFor({ return time:seconds - ts > 4. }).
+    waitFor({ return time:seconds - sepTime > 4. }).
     set ship:control:neutralize to true.
-    waitFor({ return time:seconds - ts > 8. }).
 
     if mode = "KSC pad" {
         local p is c["pads"][padName].
@@ -918,77 +918,82 @@ function flyBooster {
     set aoaLimit to 15.
     lock steering to zoneSteer().
 
-    // Entry burn on 3 engines at 32.5 km until descending slower than 300 m/s, only for a real atmospheric entry
+    // Entry burn on 3 engines at 32.5 km until slower than 500 m/s, only for a real atmospheric entry
     // (the booster peaked above 45 km). A low-MECO RTLS flight skips it: it would cancel the boostback velocity.
     local peak is max(altitude, ship:obt:apoapsis).
     waitFor({ return ship:verticalspeed < 0 and altitude < 32500. }).
-    if peak > 45000 and ship:verticalspeed < -300 {
+    if peak > 45000 and ship:velocity:surface:mag > 600 {
         setEngines(1).
         if c["soot"] = "At entry burn" { toggleSoot(). }
         boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
         set aoaLimit to -3.
         lock throttle to 1.
-        waitFor({ return ship:verticalspeed > -300 or fuelFrac(myTank) < 0.03. }).
+        waitFor({ return ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.05. }).
         lock throttle to 0.
         set aoaLimit to 15.
     } else if c["soot"] = "At entry burn" { toggleSoot(). }
     set stageText to "AERODYNAMIC DESCENT".
 
-    // Landing burn on 3 engines: light when the height above the pad (bottom of the booster) reaches the vertical
-    // stopping distance, below 4 km. AoA limit shrinks with height below 10 km.
+    // Landing burn on 3 engines. It is planned with 65 % of the braking power, so there is room to correct, and lit
+    // 0.8 s early for the engine start. The AoA limit shrinks with height below 10 km.
     setEngines(1).
     if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
     set bnd to ship:bounds.
-    function stopDist { return ship:verticalspeed ^ 2 / (2 * max(0.5, brakeAccel() - gravity())). }
-    until altitude < 4000 and bottomHeight() <= stopDist() {
-        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
-        if altitude < 10000 { set aoaLimit to clamp(bottomHeight() / 100, 0, 15). }
-        if bottomHeight() < 1000 and not gear { gear on. }
+    function burnHeight { return ship:verticalspeed ^ 2 / (2 * 0.65 * max(0.5, brakeAccel() - gravity())) - ship:verticalspeed * 0.8. }
+    until altitude - landAlt < 5000 and bottomHeight() <= burnHeight() {
         boosterTick().
+        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+        if altitude < 10000 { set aoaLimit to clamp(bottomHeight() / 100, 3, 15). }
         wait 0.
     }
-    boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s").
-    gear on.
+    boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(padGeo:position):mag * (choose 1 if hasPad else 0)) + " m from the pad").
 
-    // Throttle = stopping distance / height (+0.3 early, +0.225 after switching to one engine at -40 m/s) under
-    // negative AoA steering toward the pad. Last 15 m: hold a gentle descent rate and kill drift over the pad.
+    // Thrust vector = braking (constant deceleration to 3 m/s at 12 m, then a gentle descent) + gravity + sideways
+    // acceleration that brings position and drift to zero over the pad at touchdown.
+    // One engine takes over once it can finish the stop alone with a margin.
     local thrCmd is 1.
-    local useZone is true.
     local aimVec is up:vector.
     lock throttle to thrCmd.
-    lock steering to choose zoneSteer() if useZone else lookdirup(aimVec, ship:facing:topvector).
+    lock steering to lookdirup(aimVec, ship:facing:topvector).
     local lastVS is 0.
-    local extra is 0.3.
-    until ship:status = "SPLASHED" or ship:status = "LANDED" {
-        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
-        local h is max(0.5, bottomHeight() - 0.5).
-        local vz is ship:verticalspeed.
-        if engMode = 1 and vz > -40 { setEngines(2). set extra to 0.225. }
-        if h > 15 {
-            set aoaLimit to -clamp(h / 100 + 0.25, 1, 4).
-            set useZone to true.
-            set thrCmd to clamp(stopDist() / h + extra, 0, 1).
-        } else {
-            local vh is horiz(ship:velocity:surface).
-            local target is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
-            local ah is (unit(target) * min(3, target:mag * 0.2) - vh) * 0.6.
-            if ah:mag > 0.25 * gravity() { set ah to unit(ah) * 0.25 * gravity(). }
-            local azUp is (-clamp(h / 4, 1.0, 3) - vz) * 2.5.
-            local a is up:vector * (azUp + gravity()) + ah.
-            set aimVec to a.
-            set useZone to false.
-            set thrCmd to clamp(a:mag / max(0.001, brakeAccel()), 0, 1).
-        }
-        set lastVS to vz.
-        if not gear { gear on. }
+    local lowTime is time:seconds.
+    until ship:status = "SPLASHED" or ship:status = "LANDED" or time:seconds - lowTime > 1.5 {
         boosterTick().
+        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+        local h is bottomHeight().
+        local vz is ship:verticalspeed.
+        local vh is horiz(ship:velocity:surface).
+        local toPad is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
+        local azUp is 0.
+        local ah is v(0, 0, 0).
+        local maxTilt is 15.
+        if h > 14 and vz < -3 {
+            set azUp to (vz ^ 2 - 9) / (2 * max(2, h - 12)).
+            local tgo is max(2, 2 * h / (3 - vz)).
+            set ah to choose toPad * (6 / tgo ^ 2) - vh * (4 / tgo) if hasPad else -vh * (2 / tgo).
+        } else {
+            set azUp to (-clamp(h / 5, 1, 3) - vz) * 2.
+            set ah to (unit(toPad) * min(3, toPad:mag * 0.2) - vh) * 0.6.
+            set maxTilt to 6.
+        }
+        local upThrust is max(0.2 * gravity(), azUp + gravity()).
+        if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
+        set aimVec to up:vector * upThrust + ah.
+        set thrCmd to clamp(aimVec:mag / max(0.001, brakeAccel()), 0.02, 1).
+        if engAsked = 1 and vz > -60 {
+            local one is modeThrust[2] * 0.9 / ship:mass - gravity().
+            if vz ^ 2 / (2 * 0.6 * one) - vz < h - 12 { setEngines(2). }
+        }
+        if h < 1000 and not gear { gear on. }
+        if h > 1 or vz < -0.5 { set lowTime to time:seconds. }  // standing still at the bottom also counts as landed
+        set lastVS to vz.
         wait 0.
     }
     set thrCmd to 0.
     lock throttle to 0.
     writeFile("mjcmd_" + role + ".txt", "stop").
-    boosterEvent("LANDING", (choose "landed" if ship:status = "LANDED" else "splashdown") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(padGeo:distance) + " m from pad" if hasPad else "")).
-    set stageText to choose "LANDED" if ship:status = "LANDED" else "SPLASHDOWN".
+    boosterEvent("LANDING", (choose "splashdown" if ship:status = "SPLASHED" else "landed") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(padGeo:distance) + " m from pad" if hasPad else "")).
+    set stageText to choose "SPLASHDOWN" if ship:status = "SPLASHED" else "LANDED".
     unlock steering.
     set ship:control:neutralize to true.
 
