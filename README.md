@@ -11,7 +11,7 @@ Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.co
 | From | To |
 |---|---|
 | `Script/*` | `<KSP>/Ships/Script/` (kOS archive `0:/`) |
-| `GameData/FalconTools/StrongParts.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage exhaust, landing legs are stronger; delete it for the original limits) |
+| `GameData/FalconTools/StrongParts.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage exhaust, landing legs are stronger, tanks carry 2000 units of battery so long coasts do not run flat; delete it for the original limits) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
 
@@ -30,9 +30,10 @@ LAUNCH starts the countdown. Engines light at T-3, the erector releases at T-0. 
 While the mission runs, FalconTools locks player staging from liftoff until the webcast ends, so Space cannot fire a stage behind the script (the script stages through part events, which the lock does not block). The overlay animates: gauges and readouts ease to new values, the next timeline event pulses, captions fade and slide in, the Stage 2 block slides in at separation, and an octaweb shows which engines are firing (9, 3 or 1), glowing with throttle.
 
 ## Flight profile
-- Ascent: gravity turn pitch = 90 - 90 (alt / 45 km)^0.6, throttle 75 % above 0.25 atm dynamic pressure. Heavy: center core at 55 % until the side boosters separate.
+- Ascent: gravity turn pitch = 90 - 90 (alt / 45 km)^0.6, throttle 75 % above 0.25 atm dynamic pressure. Heavy: steeper (60 km instead of 45 km), center core at 40 % until the side boosters separate.
 - MECO when the booster tank reaches the reserve, then stage separation. Tundra's decoupler only gives about 1 m/s, so FalconTools pushes the stages apart at 8 m/s until 40 m of gap has opened. The second stage lights at a gap of 14 m.
 - Second stage: burns until the apoapsis is at the target (SECO-1), coasts, then circularizes there (SES-2, SECO). Fairing above 55 km.
+- Heavy: target orbit 200 km by default (kept apart from the Falcon 9 setting). All three boosters can return: side boosters to Landing Zones 2 and 1, the core to the small pad next to them. A returning core shuts down early, when it has just enough fuel left to fly back plus a reserve. The camera follows a side booster, then the core, then the second stage.
 - Booster: flip, [boostback on 3 engines until the predicted impact is on the pad], grid fins, entry burn on 3 engines from 32.5 km when the booster peaked above 45 km and is faster than 600 m/s (down to 500 m/s; a flight that skips it drops it from the timeline), landing burn.
 - Landing burn: three engines slow the booster to 40 m/s at about 200 m, the center engine does the final stop (the three come back if one is not enough). Sideways drift is stopped by 8 m, below that the booster is locked vertical and touches down at 1 m/s; the thrust then fades out over 2 s so all legs settle together. While falling, the booster aims 80 m past the pad, because the burn can always fall a bit shorter but hardly fly further. Legs at 1 km.
 - A booster that separates below 2 km is not recovered. If a booster is lost, its remaining events and gauges leave the overlay and the camera returns to the second stage.
@@ -49,7 +50,7 @@ Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper
 |---|---|---|
 | `config.json` | setup window | last settings |
 | `pads.json` | "Save pad" | landing pads saved from a vessel standing on them |
-| `launchsites.txt` | FalconTools | all launch sites incl. Kerbal Konstructs pads (`name;body;lat;lon;alt`) |
+| `launchsites.txt` | FalconTools | all launch sites incl. Kerbal Konstructs pads plus landing zones that are only scenery, like Landing Zone 2 (`name;body;lat;lon;alt`) |
 | `webcast.txt` | upper core | overlay settings: active, T0, title, timeline, hide UI |
 | `events.txt` | all cores | `EVENT;UT` lines for the overlay timeline and captions |
 | `enginecmd_<tag>.txt` | booster core | wanted Tundra engine mode (`AllEngines`, `ThreeLanding`, `CenterOnly`) |
