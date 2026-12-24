@@ -191,6 +191,7 @@ function missionWindow {
             for n in padNames { if n:contains("Landing Zone") { set c[k] to n. break. } }
             if k = "side2Pad" and c[k] = c["side1Pad"] {
                 for n in padNames { if n <> c["side1Pad"] and not n:startswith("Fun:") { set c[k] to n. break. } }
+                for n in padNames { if n <> c["side1Pad"] and n:contains("Landing Zone") { set c[k] to n. break. } }
             }
         }
     }
