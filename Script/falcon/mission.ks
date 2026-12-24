@@ -395,6 +395,27 @@ function phase {
     say(t).
 }
 
+// One line per second in flight_<tag>.csv: what the guidance saw, for checking a flight afterwards.
+local lastData is 0.
+local dataNew is true.
+function flightData {
+    parameter tag, miss, limit.
+    if time:seconds - lastData < 1 { return. }
+    set lastData to time:seconds.
+    if not homeconnection:isconnected { return. }
+    local f is dir + "flight_" + tag + ".csv".
+    if dataNew {
+        set dataNew to false.
+        if exists(f) { deletepath(f). }
+        log "t,alt,vs,hs,lat,lon,miss,limit,offretro,tilt,throttle,thrust,mass,q,apo,peri,steererr" to f.
+    }
+    log list(round(time:seconds - t0, 1), round(altitude), round(ship:verticalspeed, 1), round(ship:groundspeed, 1),
+        round(ship:geoposition:lat, 4), round(ship:geoposition:lng, 4), round(miss), round(limit, 1),
+        round(vang(ship:facing:forevector, -ship:velocity:surface), 1), round(tilt(), 1), round(throttle, 2),
+        round(ship:availablethrust), round(ship:mass, 1), round(ship:q, 3), round(apoapsis), round(periapsis),
+        round(steeringmanager:angleerror, 1)):join(",") to f.
+}
+
 // ---------------------------------------------------------------- upper core: ascent and orbit
 local coreTank is 0.
 local sideTank is 0.
@@ -457,6 +478,8 @@ function upperTick {
         core:deactivate().
     }
     watchBooster().
+    flightData("upper", 0, 0).
+    if fairingOn and altitude > 55000 { dropFairing(). }
     if ship:q > maxQ { set maxQ to ship:q. }
     else if maxQ > 0.1 and ship:q < maxQ * 0.9 { mark("MAX-Q"). }
 }
@@ -749,6 +772,9 @@ function boosterEvent {
 
 local lastBeat is 0.
 function boosterTick {
+    updateImpact().
+    engineTick().
+    flightData(role, missVec():mag, aoaLimit).
     if time:seconds - lastBeat < 1 { return. }
     set lastBeat to time:seconds.
     if reportsTimeline { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
