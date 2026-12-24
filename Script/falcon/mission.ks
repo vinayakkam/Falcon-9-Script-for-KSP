@@ -570,6 +570,17 @@ function flyUpper {
     stage.
     mark("STARTUP").
     until time:seconds > t0 { upperTick(). wait 0. }
+    // Hold-down check: never release a rocket that cannot fly.
+    local twr is round(liftoffTWR(), 2).
+    if twr < 1.15 {
+        lock throttle to 0.
+        for e in ship:engines { if e:ignition { e:shutdown(). } }
+        phase("Launch scrubbed").
+        say("[!] thrust too low for liftoff (TWR " + twr + "). Check the engine mode, then revert to launch.").
+        webcast(c, false).
+        wait until false.
+    }
+    say("engines good, TWR " + twr).
     wait until stage:ready.
     stage.
     mark("LIFTOFF").
