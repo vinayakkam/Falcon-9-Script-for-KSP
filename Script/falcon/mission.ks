@@ -1085,13 +1085,13 @@ local aimPast is 400.
 // An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
 local entryLoss is 1400.
 local entryDv is 250.
-// The same for a droneship landing, which arrives faster and brakes more: 5400 m for 450 m/s.
-local shipLoss is 5400.
+// The same for a droneship landing, which arrives faster and flatter: 8500 m for 300 m/s.
+local shipLoss is 8500.
 // Range lost between the trim burn and the entry (engine shutdown and thruster puffs), measured in flight.
 local coastLoss is 2600.
-local shipDv is 450.
+local shipDv is 300.
 // Engine cut-off for the droneship: metres past it in vacuum. Air drag, the entry burn and the push at separation take that off.
-local mecoPast is 13300.
+local mecoPast is 25500.
 
 // Droneship: no boostback. A short burn of the center engine takes out what the engine cut-off left over.
 function trimBurn {
@@ -1248,7 +1248,7 @@ function flyBooster {
         return ship:verticalspeed < 0 and altitude < 32500.
     }).
     rcs on.
-    if peak > 45000 and ship:velocity:surface:mag > 600 {
+    if (peak > 45000 or mode = "Droneship") and ship:velocity:surface:mag > 600 {
         setEngines(1).
         if c["soot"] = "At entry burn" { toggleSoot(). }
         boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
