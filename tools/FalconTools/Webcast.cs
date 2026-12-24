@@ -78,6 +78,15 @@ namespace FalconTools
 
         void Start()
         {
+            // Requests left over from an earlier flight must never reach a new rocket: a stale "CenterOnly" would
+            // launch it on one engine.
+            try
+            {
+                if (Directory.Exists(Files.Dir))
+                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt" })
+                        foreach (string path in Directory.GetFiles(Files.Dir, pattern)) File.Delete(path);
+            }
+            catch (Exception e) { Debug.LogWarning("[FalconTools] stale requests: " + e.Message); }
             InvokeRepeating("Poll", 0.2f, 0.25f);
         }
 
@@ -168,7 +177,8 @@ namespace FalconTools
                     }
                     else
                     {
-                        if (!target.EngineIgnited) target.Activate();
+                        // on the pad only the mode is selected; the script's staging lights the engines
+                        if (!target.EngineIgnited && v.situation != Vessel.Situations.PRELAUNCH) target.Activate();
                         state = target.engineID + ";ok";
                     }
                 }
