@@ -429,15 +429,18 @@ local lastBoosterCheck is 0.
 
 // After stage separation the camera follows the booster. Once the booster is down (landed, splashed or destroyed),
 // wait 6 s so the touchdown is visible, then bring the camera back to the upper stage.
+local camera is "core".      // booster the camera follows: side1 on a Heavy that recovers its side boosters
+function cameraBooster { parameter c. return choose "side1" if c["heavy"] and c["sideMode"] <> "Expend" else "core". }
 function watchBooster {
     if backToS2 or not separated or kuniverse:activevessel = ship { return. }
     if time:seconds - lastBoosterCheck < 1 { return. }
     set lastBoosterCheck to time:seconds.
     if boosterDownAt < 0 {
-        // The booster writes heartbeat_core.txt every second; stale for 5 s = destroyed. (Inspecting other vessels'
+        // The booster writes heartbeat_<tag>.txt every second; stale for 5 s = destroyed. (Inspecting other vessels'
         // parts from here is not safe: kOS throws on PARTSTAGGED of some of them.)
         local landed is exists(dir + "events.txt") and open(dir + "events.txt"):readall:string:contains("LANDING;").
-        local beat is choose open(dir + "heartbeat_core.txt"):readall:string:tonumber(0) if exists(dir + "heartbeat_core.txt") else 0.
+        local hb is dir + "heartbeat_" + camera + ".txt".
+        local beat is choose open(hb):readall:string:tonumber(0) if exists(hb) else 0.
         local alive is time:seconds - beat < 5.
         if landed or (not alive and time:seconds - sepTime > 10) { set boosterDownAt to time:seconds. }
     } else if time:seconds - boosterDownAt > 6 {
