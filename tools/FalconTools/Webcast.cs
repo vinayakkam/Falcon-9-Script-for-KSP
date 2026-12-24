@@ -225,12 +225,14 @@ namespace FalconTools
             if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
             active = want;
             SetStagingLock(active && now > t0 + 1);
-            if (!active) { SetHideUI(false); return; }
+            if (!active) { ShowViews = false; SetHideUI(false); return; }
 
             title = Get(kv, "title", "");
             mission = Get(kv, "mission", "");
             timeline = Get(kv, "timeline", "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             hideUI = Get(kv, "hideui", "0") == "1";
+            ShowViews = Get(kv, "views", "1") == "1";
+            IsHeavy = Array.IndexOf(timeline, "BECO") >= 0;
             SetHideUI(hideUI);
 
             string ev = Path.Combine(Files.Dir, "events.txt");
@@ -321,6 +323,27 @@ namespace FalconTools
         }
 
         // ------------------------------------------------------------------ drawing
+        // Extra camera views (CameraViews.cs) on the right, under each other, with a thin frame and a label.
+        void DrawViews(float W)
+        {
+            float w = 520 * s, h = w * 9 / 16, x = W - w - 40 * s, y = 40 * s;
+            foreach (CameraViews.View v in CameraViews.Views)
+            {
+                if (!v.ready) continue;
+                float a = Mathf.Clamp01((Time.unscaledTime - v.since) * 1.5f);
+                GUI.color = new Color(1, 1, 1, 0.85f * a);
+                GUI.DrawTexture(new Rect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s), Texture2D.whiteTexture);
+                GUI.color = new Color(1, 1, 1, a);
+                GUI.DrawTexture(new Rect(x, y, w, h), v.tex, ScaleMode.StretchToFill, false);
+                GUI.color = Color.white;
+                Text(x + w / 2, y + h - 18 * s, v.label, 16, true, TextAnchor.MiddleCenter);
+                y += h + 18 * s;
+            }
+        }
+
+        public static bool ShowViews;   // the overlay is on and the mission asks for extra camera views
+        public static bool IsHeavy;
+
         void OnGUI()
         {
             if (!active || Event.current.type != EventType.Repaint) return;
@@ -377,6 +400,8 @@ namespace FalconTools
                 if (done) Disc(p.x, p.y, 3.5f * s, Color.white);
             }
             GL.PopMatrix();
+
+            DrawViews(W);
 
             // ---- text
             if (s1 != null)
