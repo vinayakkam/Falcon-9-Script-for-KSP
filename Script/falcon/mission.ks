@@ -1199,14 +1199,17 @@ function flyBooster {
     lock throttle to 0.
     unlock steering.
     rcs on.
-    brakes on.
+    // Side boosters start right next to the core: grid fins stay in until they are clear of it.
+    local fromSide is role:startswith("side").
+    if not fromSide { brakes on. }
     set stageText to "COAST".
     // Separation like the real thing: cold gas pushes the booster back and sideways out of the upper stage's exhaust
     // line. The upper stage lights at 14 m; flip once it is 60 m away, so the turning booster cannot touch it.
     set ship:control:fore to -1.
-    set ship:control:starboard to 1.
+    if not fromSide { set ship:control:starboard to 1. }
     waitFor({ return gapOpened() > 60 or time:seconds - sepTime > 30. }).
     set ship:control:neutralize to true.
+    brakes on.
 
     if mode = "KSC pad" or mode = "Droneship" {
         local p is c["pads"][padName].
