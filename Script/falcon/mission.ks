@@ -416,6 +416,24 @@ function flightData {
         round(steeringmanager:angleerror, 1)):join(",") to f.
 }
 
+// Gap that opened since stage separation: distance to the other stage now minus at the first call. The other stage is
+// the nearest heavy vessel right after separation.
+local otherStage is 0.
+local otherFound is false.
+local otherStart is 0.
+function gapOpened {
+    if not otherFound {
+        local ts is list().
+        list targets in ts.
+        local best is 200.
+        for v1 in ts { if v1:distance < best and v1:mass > 15 { set best to v1:distance. set otherStage to v1. set otherFound to true. } }
+        if not otherFound { return 0. }
+        set otherStart to best.
+    }
+    if otherStage:isdead { return 1000. }
+    return otherStage:distance - otherStart.
+}
+
 // ---------------------------------------------------------------- upper core: ascent and orbit
 local coreTank is 0.
 local sideTank is 0.
@@ -616,7 +634,11 @@ function flyUpper {
     phase("Stage separation").
     rcs on.  // no gimbal while coasting
     lock steering to heading(90, max(0, 90 - vang(up:vector, ship:velocity:surface))).
-    waitTicks(6).  // coast: the booster backs away with RCS before the S2 engine lights (its exhaust would cook it)
+    // Coast until the booster has backed away 15 m: the exhaust destroys its interstage when the engine lights closer.
+    set ship:control:fore to 1.
+    until gapOpened() > 15 or time:seconds - sepTime > 15 { upperTick(). wait 0. }
+    set ship:control:neutralize to true.
+    say("S2 ignition, " + round(gapOpened()) + " m clear of the booster").
     ignite().
     mark("SES-1").
     phase("Second stage burn").
@@ -874,7 +896,7 @@ function boostback {
     until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 {
         boosterTick().
         set burnDir to unit(aimMiss()) + up:vector * 0.05.
-        set thr to choose 0.12 if time:seconds - sepTime > 8 else 0.
+        set thr to 0.12.
         wait 0.
     }
     boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip, miss " + km(missVec():mag) + " (" + impactFrom + ")").
@@ -932,10 +954,10 @@ function flyBooster {
     brakes on.
     set stageText to "COAST".
     // Separation like the real thing: cold gas pushes the booster back and sideways out of the upper stage's exhaust
-    // line; the upper stage lights 6 s after separation.
+    // line. The upper stage lights at 15 m; flip once it is 60 m away, so the turning booster cannot touch it.
     set ship:control:fore to -1.
     set ship:control:starboard to 1.
-    waitFor({ return time:seconds - sepTime > 4. }).
+    waitFor({ return gapOpened() > 60 or time:seconds - sepTime > 20. }).
     set ship:control:neutralize to true.
 
     if mode = "KSC pad" {
