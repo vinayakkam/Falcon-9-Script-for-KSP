@@ -24,8 +24,8 @@ namespace FalconTools
         static readonly Dictionary<string, double> Nominal = new Dictionary<string, double>
         {
             { "STARTUP", -3 }, { "LIFTOFF", 0 }, { "MAX-Q", 60 }, { "BECO", 125 }, { "MECO", 140 },
-            { "STAGE SEP", 143 }, { "BOOSTBACK", 155 }, { "SES-1", 150 }, { "FAIRING", 190 },
-            { "ENTRY BURN", 330 }, { "LANDING BURN", 430 }, { "LANDING", 450 }, { "SECO", 480 },
+            { "STAGE SEP", 143 }, { "BOOSTBACK", 160 }, { "SES-1", 150 }, { "FAIRING", 190 }, { "SECO-1", 200 },
+            { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "SES-2", 380 }, { "SECO", 400 },
         };
 
         static readonly Dictionary<string, string> Caption = new Dictionary<string, string>
@@ -42,6 +42,8 @@ namespace FalconTools
             { "ENTRY BURN", "THE FIRST STAGE IS SLOWING DOWN FOR ATMOSPHERIC ENTRY" },
             { "LANDING BURN", "THE FIRST STAGE HAS STARTED ITS LANDING BURN" },
             { "LANDING", "THE FIRST STAGE HAS LANDED" },
+            { "SECO-1", "THE SECOND STAGE IS COASTING TO ITS TARGET ALTITUDE" },
+            { "SES-2", "THE SECOND STAGE ENGINE HAS RELIT TO CIRCULARIZE THE ORBIT" },
             { "SECO", "THE SECOND STAGE ENGINE HAS SHUT DOWN" },
         };
 
