@@ -489,7 +489,9 @@ function dropCore {
     set boosterLost to true.
     set boosterDownAt to time:seconds.
     mark("CORE LOST").
-    if timeline:contains("CORE TOUCHDOWN") { timeline:remove(timeline:find("CORE TOUCHDOWN")). }
+    for e in list("CORE ENTRY BURN", "CORE TOUCHDOWN") {
+        if timeline:contains(e) { timeline:remove(timeline:find(e)). }
+    }
     webcast(missionCfg, true).
     phase("Core lost, second stage continues").
 }
@@ -504,6 +506,13 @@ function watchBooster {
         set backToS2 to true.
         kuniverse:forcesetactivevessel(ship).
         say("camera back on the upper stage (needed there now)").
+    }
+    // The core has the main view and is lost while the side boosters still fly: do not stay on the wreck.
+    if not backToS2 and not coreTurn and boosterDownAt < 0 and missionCfg["views"] and timeline:contains("CORE TOUCHDOWN")
+        and exists(dir + "events.txt") and open(dir + "events.txt"):readall:string:contains("CORE LOST;")
+        and kuniverse:activevessel <> ship {
+        kuniverse:forcesetactivevessel(ship).
+        say("camera back on the upper stage").
     }
     if coreTurn and boosterDownAt < 0 {
         local seen is open(dir + "events.txt"):readall:string.
@@ -679,7 +688,7 @@ function flyUpper {
     if c["coreMode"] <> "Expend" or (heavy and c["sideMode"] <> "Expend") {
         timeline:add("ENTRY BURN"). timeline:add("LANDING BURN"). timeline:add("LANDING").
     }
-    if heavy and c["sideMode"] <> "Expend" and c["coreMode"] <> "Expend" { timeline:add("CORE TOUCHDOWN"). }
+    if heavy and c["sideMode"] <> "Expend" and c["coreMode"] <> "Expend" { timeline:add("CORE ENTRY BURN"). timeline:add("CORE TOUCHDOWN"). }
     timeline:add("SECO").
 
     for f in list("events.txt", "camera.txt") { if exists(dir + f) { deletepath(dir + f). } }
@@ -1019,6 +1028,7 @@ function boosterEvent {
     if not homeconnection:isconnected { return. }
     // A Heavy core next to recovered side boosters only reports its own touchdown or loss.
     if secondCore {
+        if e = "ENTRY BURN" { log "CORE ENTRY BURN;" + time:seconds to dir + "events.txt". }
         if e = "LANDING" { log "CORE TOUCHDOWN;" + time:seconds to dir + "events.txt". }
         if e = "BOOSTER LOST" { log "CORE LOST;" + time:seconds to dir + "events.txt". }
     } else if reportsTimeline { log e + ";" + time:seconds to dir + "events.txt". }
@@ -1170,7 +1180,11 @@ function flyBooster {
     set camera to cameraBooster(c).
     set reportsTimeline to role = camera.
     set secondCore to role = "core" and camera <> "core".
-    if c["follow"] = "Booster" and role = camera {
+    // The main view shows the center core of a Heavy; its side boosters are in the overlay's small camera views.
+    // Without those views it follows side booster 1 first and the core later (camera.txt).
+    local mainView is choose "core" if c["views"] and mode <> "Expend" and c["coreMode"] <> "Expend" else camera.
+    if c["follow"] = "Booster" and role = mainView {
+        if secondCore { set onCamera to true. }
         local tries is 0.
         until kuniverse:activevessel = ship or tries >= 10 {
             kuniverse:forcesetactivevessel(ship).
