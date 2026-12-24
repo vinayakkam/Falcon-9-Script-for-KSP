@@ -487,6 +487,21 @@ function upperTick {
     else if maxQ > 0.1 and ship:q < maxQ * 0.9 { mark("MAX-Q"). }
 }
 
+local fairingOn is false.  // true while the fairing waits to be dropped
+function dropFairing {
+    set fairingOn to false.
+    fire("TE.19.F9.Fairing", "ModuleDecouple").
+    mark("FAIRING").
+    say("fairing separation").
+}
+
+// Duration of the circularization burn at apoapsis (vis-viva).
+function circTime {
+    local ra is body:radius + apoapsis.
+    local va is sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))).
+    return (sqrt(body:mu / ra) - va) / maxAccel().
+}
+
 function waitTicks { parameter secs. local ts is time:seconds. until time:seconds - ts > secs { upperTick(). wait 0. } }
 
 function flyUpper {
@@ -498,7 +513,7 @@ function flyUpper {
     if heavy { timeline:add("BECO"). }
     timeline:add("MECO"). timeline:add("STAGE SEP").
     if c["coreMode"] = "KSC pad" or (heavy and c["sideMode"] = "KSC pad") { timeline:add("BOOSTBACK"). }
-    timeline:add("SES-1"). timeline:add("FAIRING").
+    timeline:add("SES-1"). timeline:add("FAIRING"). timeline:add("SECO-1"). timeline:add("SES-2").
     if c["coreMode"] <> "Expend" or (heavy and c["sideMode"] <> "Expend") {
         timeline:add("ENTRY BURN"). timeline:add("LANDING BURN"). timeline:add("LANDING").
     }
@@ -506,12 +521,9 @@ function flyUpper {
 
     if exists(dir + "events.txt") { deletepath(dir + "events.txt"). }
     for tag in list("core", "side1", "side2") {  // stale engine requests from an earlier flight
-        for f in list("enginecmd_", "enginestate_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
+        for f in list("enginecmd_", "enginestate_", "mjcmd_", "mjpred_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
     }
     when abort then { set aborted to true. }  // only when Abort is actually active (ON would fire on any change)
-    for tag in list("core", "side1", "side2") {
-        if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(c). }
-    }
     extendPhysicsRange().
     set coreTank to tankOf("core").
     set sideTank to choose tankOf("side1") if heavy else coreTank.
@@ -521,6 +533,12 @@ function flyUpper {
 
     // Countdown: telemetry on screen, KSP UI hidden, ignition at T-3, release at T-0.
     set t0 to time:seconds + countdown.
+    set camera to cameraBooster(c).
+    set c["t0"] to t0.  // boosters run on the same mission clock
+    for tag in list("core", "side1", "side2") {
+        if exists(dir + "heartbeat_" + tag + ".txt") { deletepath(dir + "heartbeat_" + tag + ".txt"). }
+        if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(c). }
+    }
     webcast(c, true).
     controlWindow(c).
     say("target " + c["orbit"] + " km, reserve " + c["reserve"] + " %, booster " + c["coreMode"] + (choose ", sides " + c["sideMode"] if heavy else "")).
@@ -566,34 +584,51 @@ function flyUpper {
     if c["follow"] <> "Booster" { set backToS2 to true. }
     mark("STAGE SEP").
     phase("Stage separation").
+    rcs on.  // no gimbal while coasting
     lock steering to heading(90, max(0, 90 - vang(up:vector, ship:velocity:surface))).
     waitTicks(6).  // coast: the booster backs away with RCS before the S2 engine lights (its exhaust would cook it)
     ignite().
     mark("SES-1").
     phase("Second stage burn").
 
-    // Direct ascent to a circular orbit: steer vertical speed to bring altitude to the target, burn until periapsis is up.
-    local fairing is false.
-    local pitchCmd is 90 - vang(up:vector, ship:velocity:surface).
-    local thrCmd is 1.
+    // Burn 1: climb on the ascent's pitch curve until the apoapsis is at the target. The throttle tapers off near the
+    // end so the cut-off is accurate.
+    set fairingOn to true.
+    lock steering to heading(90, clamp(90 - 90 * (altitude / 60000) ^ 0.6, 5, 60)).
+    lock throttle to clamp((tgt - apoapsis) / 8000, 0.05, 1).
+    until apoapsis >= tgt or ship:availablethrust = 0 { upperTick(). wait 0. }
+    lock throttle to 0.
+    mark("SECO-1").
+    phase("Coast to apoapsis").
+    lock steering to heading(90, 0).
+
+    // Coast until half of the circularization burn lies before the apoapsis.
+    until eta:apoapsis > ship:obt:period / 2 or eta:apoapsis < circTime() * 0.55 { upperTick(). wait 0. }
+    mark("SES-2").
+    phase("Orbit insertion burn").
+    local pitchCmd is 0.
+    local thrCmd is 0.05.
     lock steering to heading(90, pitchCmd).
     lock throttle to thrCmd.
-    until periapsis > tgt - 3000 or ship:availablethrust = 0 {
-        if not fairing and altitude > 55000 { fire("TE.19.F9.Fairing", "ModuleDecouple"). set fairing to true. mark("FAIRING"). say("fairing separation"). }
+    // Burn 2: horizontal, up to the local circular speed; the pitch holds the altitude on the target.
+    local missing is 1.
+    until missing <= 0.3 or periapsis > tgt - 300 or ship:availablethrust = 0 {
         local rad is body:radius + altitude.
         local vh is horiz(ship:velocity:orbit):mag.
-        local vzDes is clamp((tgt - altitude) / 60, -30, 120).
-        local az is (vzDes - ship:verticalspeed) / 10 + gravity() - vh ^ 2 / rad.
-        set pitchCmd to arcsin(clamp(az / maxAccel(), -0.4, 0.9)).
-        set thrCmd to clamp((sqrt(body:mu / rad) - vh) / (maxAccel() * 4), 0.05, 1).
+        set missing to sqrt(body:mu / rad) - vh.
+        local az is (clamp((tgt - altitude) / 20, -40, 40) - ship:verticalspeed) / 6 + gravity() - vh ^ 2 / rad.
+        set pitchCmd to arcsin(clamp(az / maxAccel(), -0.7, 0.7)).
+        set thrCmd to clamp(missing / (maxAccel() * 2), 0.02, 1).
         upperTick().
         wait 0.
     }
     lock throttle to 0.
-    if not fairing { fire("TE.19.F9.Fairing", "ModuleDecouple"). mark("FAIRING"). }
+    if fairingOn { dropFairing(). }
     mark("SECO").
-    phase(choose "Orbit " + km(apoapsis) + " x " + km(periapsis) if periapsis > 70000 else "SECO - out of fuel").
+    phase(choose "Orbit " + km(apoapsis) + " x " + km(periapsis) if periapsis > 70000 else "SECO - orbit not reached").
     unlock steering. unlock throttle.
+    set ship:control:pilotmainthrottle to 0.
+    rcs off.
     sas on.
 
     // Keep the webcast running until the boosters are down (or 10 minutes).
