@@ -1001,15 +1001,7 @@ function setupTrajectories {
 local aoaLimit is 0.
 function zoneSteer {
     local retro is -ship:velocity:surface:normalized.
-    local miss is missVec().
-    if aoaLimit > 0 {
-        // Falling short: a hard tilt brakes more than it lifts and makes it worse (flown: 260 m short became 1000 m).
-        // Tilt hard only against flying too far or sideways errors.
-        local fwd is unit(horiz(ship:velocity:surface)).
-        local short is vdot(miss, fwd).
-        set miss to miss - fwd * max(0, short - ship:velocity:surface:mag * tan(3)).
-    }
-    local lat is vxcl(retro, -miss).
+    local lat is vxcl(retro, -missVec()).
     local ang is min(abs(aoaLimit), arctan(lat:mag / max(1, ship:velocity:surface:mag))).
     local sgn is choose 1 if aoaLimit >= 0 else -1.
     return lookdirup(retro + unit(lat) * tan(ang) * sgn, ship:facing:topvector).
@@ -1061,8 +1053,8 @@ function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 //  - burn: the remaining speed change is miss / fall time, and the throttle follows it, so the burn ends gently on the
 //    aim point. Stops there, when the miss grows again, or at the 10 % fuel floor that the landing burn needs.
 //  - the aim point is slightly past the pad: the landing burn shortens the glide
-// Metres past the pad: turning the booster around with its thrusters costs 300-650 m, and too far is easy to correct.
-local aimPast is 750.
+// Metres past the pad: real flights fall a little shorter than predicted.
+local aimPast is 400.
 // An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
 local entryLoss is 1400.
 local entryDv is 250.
