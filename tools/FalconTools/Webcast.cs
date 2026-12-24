@@ -25,7 +25,7 @@ namespace FalconTools
         {
             { "STARTUP", -3 }, { "LIFTOFF", 0 }, { "MAX-Q", 60 }, { "BECO", 125 }, { "MECO", 140 },
             { "STAGE SEP", 143 }, { "BOOSTBACK", 160 }, { "SES-1", 150 }, { "FAIRING", 190 }, { "SECO-1", 200 },
-            { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "SES-2", 380 }, { "SECO", 400 },
+            { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "CORE TOUCHDOWN", 365 }, { "SES-2", 380 }, { "SECO", 400 },
         };
 
         static readonly Dictionary<string, string> Caption = new Dictionary<string, string>
@@ -42,6 +42,8 @@ namespace FalconTools
             { "ENTRY BURN", "THE FIRST STAGE IS SLOWING DOWN FOR ATMOSPHERIC ENTRY" },
             { "LANDING BURN", "THE FIRST STAGE HAS STARTED ITS LANDING BURN" },
             { "LANDING", "THE FIRST STAGE HAS LANDED" },
+            { "CORE TOUCHDOWN", "THE CENTER CORE HAS LANDED" },
+            { "CORE LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
             { "BOOSTER LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
             { "SECO-1", "THE SECOND STAGE IS COASTING TO ITS TARGET ALTITUDE" },
             { "SES-2", "THE SECOND STAGE ENGINE HAS RELIT TO CIRCULARIZE THE ORBIT" },
@@ -61,6 +63,7 @@ namespace FalconTools
         string lastEvent;
         double lastEventUT;
         Vessel stage1, stage2;
+        Vessel onScreen;   // the booster the camera follows (a Heavy has three), null while it follows the upper stage
         readonly bool[] engines1 = new bool[9];   // octaweb: 0..7 outer ring clockwise from the top, 8 = centre
         bool engine2;
 
@@ -132,7 +135,8 @@ namespace FalconTools
         // The stage 1 block shows the whole rocket until separation and disappears when the booster is lost.
         Vessel FirstStage()
         {
-            if (happened.ContainsKey("BOOSTER LOST")) return null;
+            if (onScreen != null) return onScreen;
+            if (happened.ContainsKey("BOOSTER LOST") || happened.ContainsKey("CORE LOST")) return null;
             return stage1 != null ? stage1 : (everSeparated ? null : stage2);
         }
 
@@ -246,6 +250,8 @@ namespace FalconTools
             }
             stage1 = FindTagged("core");
             stage2 = FindTagged("upper");
+            Vessel cam = FlightGlobals.ActiveVessel;
+            onScreen = cam != null && cam != stage2 && (cam == stage1 || cam == FindTagged("side1") || cam == FindTagged("side2")) ? cam : null;
             if (!everSeparated && stage1 != null && stage2 != null && stage1 != stage2)
             {
                 everSeparated = true;
