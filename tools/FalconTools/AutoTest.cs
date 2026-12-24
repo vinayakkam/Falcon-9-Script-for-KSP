@@ -5,6 +5,10 @@
 //   plus mission settings for the kOS setup window, e.g. coreMode=KSC pad, corePad=Landing Zone 1, reserve=30, orbit=100
 // At the main menu the save is loaded; in the Space Center the craft is launched from that site. The file is then
 // renamed to autotest.active, which the kOS setup window reads to fill in the settings and press LAUNCH by itself.
+// Several tests in one KSP session: during a flight, write one of these words to Ships/Script/falcon/autotest.cmd:
+//   next              load the save again and go to the Space Center, where a new autotest.txt is picked up
+//   shot <file.png>   screenshot to that path
+//   quit              close KSP
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -39,14 +43,18 @@ namespace FalconTools
     {
         void Start()
         {
-            Invoke("Load", 2f);
+            Invoke("Load", 0.3f);
         }
 
         void Load()
         {
             Dictionary<string, string> kv = AutoTestConfig.Read();
             if (kv == null) return;
-            string save = AutoTestConfig.Get(kv, "save", "default");
+            LoadSave(AutoTestConfig.Get(kv, "save", "default"));
+        }
+
+        public static void LoadSave(string save)
+        {
             Game game = GamePersistence.LoadGame("persistent", save, true, false);
             if (game == null) { Debug.LogWarning("[FalconTools] autotest: cannot load save " + save); return; }
             Debug.Log("[FalconTools] autotest: loading save " + save);
@@ -61,7 +69,14 @@ namespace FalconTools
     {
         void Start()
         {
-            if (File.Exists(AutoTestConfig.Path)) Invoke("Launch", 8f); // after the launch site export
+            InvokeRepeating("Check", 8f, 2f); // after the launch site export
+        }
+
+        void Check()
+        {
+            if (!File.Exists(AutoTestConfig.Path)) return;
+            CancelInvoke("Check");
+            Launch();
         }
 
         void Launch()
@@ -77,6 +92,27 @@ namespace FalconTools
             VesselCrewManifest manifest = VesselCrewManifest.FromConfigNode(ConfigNode.Load(craft));
             Debug.Log("[FalconTools] autotest: launching " + craft);
             FlightDriver.StartWithNewLaunch(craft, HighLogic.CurrentGame.flagURL, AutoTestConfig.Get(kv, "site", "LaunchPad"), manifest);
+        }
+    }
+
+    [KSPAddon(KSPAddon.Startup.Flight, false)]
+    public class AutoTestCommands : MonoBehaviour
+    {
+        void Start()
+        {
+            InvokeRepeating("Check", 1f, 1f);
+        }
+
+        void Check()
+        {
+            string path = System.IO.Path.Combine(Files.Dir, "autotest.cmd");
+            if (!File.Exists(path)) return;
+            string cmd = File.ReadAllText(path).Trim();
+            File.Delete(path);
+            Debug.Log("[FalconTools] autotest command: " + cmd);
+            if (cmd == "next") AutoTestLoad.LoadSave(HighLogic.SaveFolder);
+            else if (cmd == "quit") Application.Quit();
+            else if (cmd.StartsWith("shot ")) ScreenCapture.CaptureScreenshot(cmd.Substring(5).Trim());
         }
     }
 }
