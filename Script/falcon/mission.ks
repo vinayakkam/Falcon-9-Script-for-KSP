@@ -445,26 +445,41 @@ local backToS2 is false.    // camera already returned to the upper stage
 local boosterDownAt is -1.
 local lastBoosterCheck is 0.
 
-// After stage separation the camera follows the booster. Once the booster is down (landed, splashed or destroyed),
-// wait 6 s so the touchdown is visible, then bring the camera back to the upper stage.
 local camera is "core".      // booster the camera follows: side1 on a Heavy that recovers its side boosters
 function cameraBooster { parameter c. return choose "side1" if c["heavy"] and c["sideMode"] <> "Expend" else "core". }
+
+local missionCfg is lexicon().
+local boosterLost is false.
+
+// After stage separation: once the booster is down, wait 6 s so the touchdown is visible, then bring the camera back to
+// the upper stage. If the booster is lost, drop its remaining events from the timeline and follow the upper stage.
+// The booster writes heartbeat_<tag>.txt every second; stale for 5 s = destroyed. (Inspecting other vessels' parts from
+// here is not safe: kOS throws on PARTSTAGGED of some of them.)
 function watchBooster {
-    if backToS2 or not separated or kuniverse:activevessel = ship { return. }
-    if time:seconds - lastBoosterCheck < 1 { return. }
+    if not separated or time:seconds - lastBoosterCheck < 1 { return. }
     set lastBoosterCheck to time:seconds.
-    if boosterDownAt < 0 {
-        // The booster writes heartbeat_<tag>.txt every second; stale for 5 s = destroyed. (Inspecting other vessels'
-        // parts from here is not safe: kOS throws on PARTSTAGGED of some of them.)
-        local landed is exists(dir + "events.txt") and open(dir + "events.txt"):readall:string:contains("LANDING;").
+    if boosterDownAt < 0 and timeline:contains("LANDING") {
+        local seen is choose open(dir + "events.txt"):readall:string if exists(dir + "events.txt") else "".
         local hb is dir + "heartbeat_" + camera + ".txt".
         local beat is choose open(hb):readall:string:tonumber(0) if exists(hb) else 0.
-        local alive is time:seconds - beat < 5.
-        if landed or (not alive and time:seconds - sepTime > 10) { set boosterDownAt to time:seconds. }
-    } else if time:seconds - boosterDownAt > 6 {
-        kuniverse:forcesetactivevessel(ship).
+        if seen:contains("LANDING;") { set boosterDownAt to time:seconds. }
+        else if seen:contains("BOOSTER LOST;") or (time:seconds - sepTime > 12 and time:seconds - beat > 5) {
+            set boosterLost to true.
+            set boosterDownAt to time:seconds.
+            if not seen:contains("BOOSTER LOST;") { mark("BOOSTER LOST"). }
+            for e in list("BOOSTBACK", "ENTRY BURN", "LANDING BURN", "LANDING") {
+                if timeline:contains(e) and not seen:contains(e + ";") { timeline:remove(timeline:find(e)). }
+            }
+            webcast(missionCfg, true).
+            phase("Booster lost, second stage continues").
+        }
+    }
+    if boosterDownAt >= 0 and not backToS2 and time:seconds - boosterDownAt > (choose 2 if boosterLost else 6) {
         set backToS2 to true.
-        say("camera back on the upper stage").
+        if kuniverse:activevessel <> ship {
+            kuniverse:forcesetactivevessel(ship).
+            say("camera back on the upper stage").
+        }
     }
 }
 
@@ -567,6 +582,7 @@ function flyUpper {
     // Countdown: telemetry on screen, KSP UI hidden, ignition at T-3, release at T-0.
     set t0 to time:seconds + countdown.
     set camera to cameraBooster(c).
+    set missionCfg to c.
     set c["t0"] to t0.  // boosters run on the same mission clock
     for tag in list("core", "side1", "side2") {
         if exists(dir + "heartbeat_" + tag + ".txt") { deletepath(dir + "heartbeat_" + tag + ".txt"). }
@@ -867,6 +883,13 @@ function boosterTick {
     flightData(role, missVec():mag, aoaLimit).
     if time:seconds - lastBeat < 1 { return. }
     set lastBeat to time:seconds.
+    // Without its control unit (interstage or nose cone) or its engines the booster cannot be flown any more.
+    if ship:modulesnamed("ModuleCommand"):length = 0 or ship:modulesnamed("ModuleTundraEngineSwitch"):length = 0 {
+        boosterEvent("BOOSTER LOST", "[!] booster broke up at " + km(altitude) + ", recovery abandoned").
+        lock throttle to 0.
+        unlock steering.
+        wait until false.
+    }
     if reportsTimeline { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
 }
 
