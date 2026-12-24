@@ -1067,6 +1067,7 @@ function flyBooster {
     local lowTime is time:seconds.
     local handover is 40.  // m/s, speed at which one engine takes over
     local rescued is false.
+    local lockH is 8.      // m, below this the booster is locked vertical
     until ship:status = "SPLASHED" or ship:status = "LANDED" or time:seconds - lowTime > 1.5 {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
@@ -1111,10 +1112,11 @@ function flyBooster {
             set aoaLimit to ang.
         } else {
             // wanted drift: 2 x distance / time left, but never more than can be stopped again
-            local want is unit(toPad) * min(2 * toPad:mag / tgo, min(2.5 * tgo, 0.5 + h / 10)).
+            local want is unit(toPad) * min(2 * toPad:mag / tgo, min(2.5 * tgo, max(0, (h - lockH) / 8))).
             local ah is (want - vh) * min(1, 3 / tgo) - vh / tgo.
-            if h < 12 { set ah to -0.6 * vh. }      // last metres: only stop the drift, touch down upright
-            local maxTilt is choose min(20, 5 + h / 8) if h >= 12 else 1 + h / 6.
+            if h < 40 { set ah to (want - vh) * 0.7. }  // stop the drift before the vertical lock
+            local maxTilt is choose min(20, 5 + h / 8) if h > lockH else 0.
+            if h <= lockH { set ah to v(0, 0, 0). }
             if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
             set aimVec to up:vector * upThrust + ah.
             set thrCmd to clamp(aimVec:mag / max(0.001, brakeAccel()), 0.02, 1).
