@@ -787,6 +787,11 @@ function brakeAccel {
     return (choose ship:availablethrust if ship:availablethrust > 100 else modeThrust[engMode] * 0.9) / ship:mass.
 }
 
+// Air drag of the falling booster (m/s^2) and the side force of its body per degree of tilt and atm of dynamic pressure
+// (kN), both measured on Ghidorah 9 test flights.
+local sideForce is 200.
+function dragAccel { return 1030 * ship:q / ship:mass. }
+
 function toggleSoot {
     local n is 0.
     for m in ship:modulesnamed("ModuleTundraSoot") {
