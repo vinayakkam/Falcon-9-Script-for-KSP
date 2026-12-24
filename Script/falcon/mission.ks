@@ -793,8 +793,8 @@ function brakeAccel {
 
 // Air drag of the falling booster (m/s^2) and the side force of its body per degree of tilt and atm of dynamic pressure
 // (kN), both measured on Ghidorah 9 test flights.
-local sideForce is 200.
-function dragAccel { return 1030 * ship:q / ship:mass. }
+function sideForce { return 50 + 100 * clamp((ship:velocity:surface:mag - 200) / 130, 0, 1). }
+function dragAccel { return 1500 * ship:q / ship:mass. }
 
 function toggleSoot {
     local n is 0.
@@ -856,9 +856,12 @@ function fallTime {
 }
 
 // Horizontal vector from the predicted touchdown point to the pad (what still has to be corrected).
+// aimLong: metres past the pad (along the flight path) to aim at while falling. The landing burn can always fall a bit
+// shorter, but hardly fly further.
+local aimLong is 0.
 function missVec {
     if not hasPad { return v(0, 0, 0). }
-    return horiz(padGeo:position - impactGeo:position).
+    return horiz(padGeo:position - impactGeo:position) + unit(horiz(ship:velocity:surface)) * aimLong.
 }
 
 // Trajectories setup for the active booster: the pad as target and an engine-first (retrograde, 0 deg AoA)
@@ -1030,6 +1033,7 @@ function flyBooster {
         if reportsTimeline and homeconnection:isconnected { log "SKIP ENTRY BURN;" + time:seconds to dir + "events.txt". }
     }
     set stageText to "AERODYNAMIC DESCENT".
+    set aimLong to 80.
 
     // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
     // fades with speed, so half of it counts), and lit 0.5 s early for the engine start. An early burn falls short. The AoA limit shrinks with height below 10 km.
