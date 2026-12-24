@@ -17,6 +17,14 @@ namespace FalconTools
         const float SafeDistance = 40f;     // m of opened gap after which the push ends
         const float MaxSeconds = 12f;
 
+        // Side boosters of a Heavy: pushed straight outwards, away from the center core.
+        const float SideSpeed = 5f;         // m/s, held while pushing
+        const float SideDistance = 15f;     // m of opened gap after which the push ends
+        class SidePush { public string tag; public Vessel vessel; public float start, time; }
+        readonly System.Collections.Generic.List<SidePush> sides = new System.Collections.Generic.List<SidePush>();
+        readonly System.Collections.Generic.HashSet<string> sidesDone = new System.Collections.Generic.HashSet<string>();
+        float lookUntil;
+
         static Vessel booster, upper;
         static float pushed, startDistance, nextLog;
 
@@ -35,15 +43,58 @@ namespace FalconTools
         {
             booster = upper = null;
             GameEvents.onPartExplode.Add(OnExplode);
+            GameEvents.onPartDeCoupleNewVesselComplete.Add(OnDecoupled);
         }
 
         void OnDestroy()
         {
             GameEvents.onPartExplode.Remove(OnExplode);
+            GameEvents.onPartDeCoupleNewVesselComplete.Remove(OnDecoupled);
+        }
+
+        void OnDecoupled(Vessel from, Vessel created) { lookUntil = Time.time + 1; }
+
+        static float SideGap(Vessel side, Vessel core, out Vector3 outwards)
+        {
+            Vector3 d = Vector3.ProjectOnPlane(side.CoM - core.CoM, core.ReferenceTransform.up);
+            outwards = d.normalized;
+            return d.magnitude;
+        }
+
+        void PushSides()
+        {
+            if (Time.time > lookUntil && sides.Count == 0) return;
+            Vessel core = Webcast.FindTagged("core");
+            if (core == null) { sides.Clear(); return; }
+            Vector3 outwards;
+            if (Time.time <= lookUntil)
+                foreach (string tag in new[] { "side1", "side2" })
+                {
+                    Vessel v = sidesDone.Contains(tag) ? null : Webcast.FindTagged(tag);
+                    if (v == null || v == core || (v.CoM - core.CoM).magnitude > 60) continue;
+                    sidesDone.Add(tag);
+                    sides.Add(new SidePush { tag = tag, vessel = v, start = SideGap(v, core, out outwards) });
+                }
+            for (int i = sides.Count - 1; i >= 0; i--)
+            {
+                SidePush s = sides[i];
+                if (s.vessel == null || s.vessel.packed) { sides.RemoveAt(i); continue; }
+                float gap = SideGap(s.vessel, core, out outwards) - s.start;
+                float speed = (float)Vector3d.Dot(s.vessel.obt_velocity - core.obt_velocity, outwards);
+                if (gap > SideDistance || s.time > 6)
+                {
+                    Debug.Log("[FalconTools] " + s.tag + " is " + gap.ToString("F1") + " m clear after " + s.time.ToString("F1") + " s, " + speed.ToString("F1") + " m/s");
+                    sides.RemoveAt(i);
+                    continue;
+                }
+                s.time += Time.fixedDeltaTime;
+                Accelerate(s.vessel, outwards * Mathf.Clamp((SideSpeed - speed) / 0.1f, 0, MaxAcceleration));
+            }
         }
 
         void FixedUpdate()
         {
+            PushSides();
             if (booster == null || upper == null) return;
             if (booster.packed || upper.packed) return;
             float gap = (float)(booster.CoM - upper.CoM).magnitude - startDistance;
