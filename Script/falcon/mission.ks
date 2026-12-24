@@ -1111,7 +1111,7 @@ function flyBooster {
             set aoaLimit to ang.
         } else {
             // wanted drift: 2 x distance / time left, but never more than can be stopped again
-            local want is unit(toPad) * min(2 * toPad:mag / tgo, 2.5 * tgo).
+            local want is unit(toPad) * min(2 * toPad:mag / tgo, min(2.5 * tgo, 0.5 + h / 10)).
             local ah is (want - vh) * min(1, 3 / tgo) - vh / tgo.
             if h < 12 { set ah to -0.6 * vh. }      // last metres: only stop the drift, touch down upright
             local maxTilt is choose min(20, 5 + h / 8) if h >= 12 else 1 + h / 6.
