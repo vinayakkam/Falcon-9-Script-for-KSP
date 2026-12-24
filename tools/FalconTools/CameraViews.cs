@@ -1,4 +1,4 @@
-// Extra live camera views, like the SpaceX webcasts: while the main camera follows one stage, up to two panels on the
+// Extra live camera views, like the SpaceX webcasts: while the main camera follows one stage, up to three panels on the
 // right show the other stages of the mission. Drawn by Webcast.OnGUI.
 //
 // KSP draws a frame with three cameras (stars, scaled-down planets, local scenery). Each panel repeats that stack from
@@ -24,7 +24,8 @@ namespace FalconTools
         static readonly string[] Tags = { "upper", "core", "side1", "side2" };
         readonly Dictionary<string, float> landedAt = new Dictionary<string, float>();
         Camera stars, planets, local;
-        float nextPick, nextFrame;
+        float nextPick, nextFrame, nextReport;
+        int frames;
         int turn;
         bool failed;
 
@@ -58,7 +59,7 @@ namespace FalconTools
                     else landedAt.Remove(tag);
                     want.Add(new KeyValuePair<Vessel, string>(v,
                         tag == "upper" ? "SECOND STAGE" : tag == "core" ? (heavy ? "CENTER CORE" : "FIRST STAGE") : "SIDE BOOSTER"));
-                    if (want.Count == 2) break;
+                    if (want.Count == 3) break;
                 }
             }
             for (int i = Views.Count - 1; i >= 0; i--)
@@ -79,6 +80,13 @@ namespace FalconTools
             while (!failed)
             {
                 yield return end;
+                frames++;
+                if (Time.unscaledTime >= nextReport)
+                {
+                    if (nextReport > 0) Debug.Log("[FalconTools] " + (frames / 15f).ToString("F0") + " frames/s with " + Views.Count + " extra views");
+                    frames = 0;
+                    nextReport = Time.unscaledTime + 15;
+                }
                 try
                 {
                     if (Time.unscaledTime >= nextPick) { nextPick = Time.unscaledTime + 0.5f; Pick(); }
