@@ -1126,7 +1126,7 @@ function flyBooster {
     set thrCmd to 0.
     lock throttle to 0.
     writeFile("mjcmd_" + role + ".txt", "stop").
-    boosterEvent("LANDING", (choose "splashdown" if ship:status = "SPLASHED" else "landed") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(padGeo:distance) + " m from pad" if hasPad else "")).
+    boosterEvent("LANDING", (choose "splashdown" if ship:status = "SPLASHED" else "landed") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(horiz(padGeo:position):mag, 1) + " m from the pad center" if hasPad else "")).
     set stageText to choose "SPLASHDOWN" if ship:status = "SPLASHED" else "LANDED".
     if ship:status <> "SPLASHED" {  // RCS keeps it upright while the legs settle
         lock steering to lookdirup(up:vector, ship:facing:topvector).
