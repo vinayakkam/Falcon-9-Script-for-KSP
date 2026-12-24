@@ -1079,7 +1079,7 @@ function flyBooster {
         local overH is clamp(handover ^ 2 / oneNet + 29, 120, 400).
         if engAsked = 1 and not rescued and vz > -handover - 2 { setEngines(2). }
         local tgo is max(2.5, h / 2).           // time to touchdown
-        local azUp is (-2 - vz) * 2.            // wanted vertical acceleration
+        local azUp is (-clamp(h / 3, 1, 2) - vz) * 2.  // wanted vertical acceleration
         if h > overH and vz < -handover {
             set azUp to (vz ^ 2 - handover ^ 2) / (2 * max(5, h - overH * 0.93)).
             set tgo to 2 * (h - overH) / (handover - vz) + 2 * overH / (handover + 3).
@@ -1113,7 +1113,8 @@ function flyBooster {
             // wanted drift: 2 x distance / time left, but never more than can be stopped again
             local want is unit(toPad) * min(2 * toPad:mag / tgo, 2.5 * tgo).
             local ah is (want - vh) * min(1, 3 / tgo) - vh / tgo.
-            local maxTilt is min(20, 5 + h / 8).
+            if h < 12 { set ah to -0.6 * vh. }      // last metres: only stop the drift, touch down upright
+            local maxTilt is choose min(20, 5 + h / 8) if h >= 12 else 1 + h / 6.
             if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
             set aimVec to up:vector * upThrust + ah.
             set thrCmd to clamp(aimVec:mag / max(0.001, brakeAccel()), 0.02, 1).
@@ -1123,14 +1124,27 @@ function flyBooster {
         set lastVS to vz.
         wait 0.
     }
-    set thrCmd to 0.
+    // On land the engine holds part of the weight for 2 s more and the booster is steered upright, so all legs come
+    // down gently. Cutting it at the first contact dropped the booster on one leg and broke it.
+    if ship:status = "SPLASHED" { set thrCmd to 0. }
+    else {
+        set aimVec to up:vector.
+        local touchTime is time:seconds.
+        local hold is 0.7 * gravity() / max(0.001, brakeAccel()).
+        until time:seconds - touchTime > 2 {
+            set thrCmd to hold * (1 - (time:seconds - touchTime) / 2).
+            wait 0.
+        }
+        set thrCmd to 0.
+    }
     lock throttle to 0.
     writeFile("mjcmd_" + role + ".txt", "stop").
     boosterEvent("LANDING", (choose "splashdown" if ship:status = "SPLASHED" else "landed") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(horiz(padGeo:position):mag, 1) + " m from the pad center" if hasPad else "")).
     set stageText to choose "SPLASHDOWN" if ship:status = "SPLASHED" else "LANDED".
     if ship:status <> "SPLASHED" {  // RCS keeps it upright while the legs settle
-        lock steering to lookdirup(up:vector, ship:facing:topvector).
-        wait 5.
+        local settle is time:seconds.
+        wait until time:seconds - settle > 5.
+        say("standing at " + round(tilt(), 1) + " deg, " + ship:modulesnamed("ModuleWheelDeployment"):length + " legs").
     }
     unlock steering.
     set ship:control:neutralize to true.
