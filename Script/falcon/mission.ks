@@ -821,41 +821,42 @@ function boosterTick {
 function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 
 // Boostback on 3 engines (RTLS):
-//  - fast flip: loosened steering limits + RCS so the booster turns quickly, thrust only within 30 deg of the burn
-//    direction (full within 10 deg), never burning the wrong way
-//  - aim 1.5 km past the pad: the atmosphere shortens the fall, the grid fins bring it back
-//  - full throttle, 50 % inside 10 km of the aim point, 20 % inside 1 km; stop at the aim point, at the smallest
-//    miss, or at the 10 % fuel floor that the landing burn needs
+//  - flip: loosened steering limits, RCS and a little thrust for the engine gimbals. The nose swings up and over, so
+//    this thrust only adds height.
+//  - burn: the remaining speed change is miss / fall time, and the throttle follows it, so the burn ends gently on the
+//    aim point. Stops there, when the miss grows again, or at the 10 % fuel floor that the landing burn needs.
+//  - the aim point is slightly past the pad: the landing burn shortens the glide
+local aimPast is 300.
 function boostback {
-    local tr is setupTrajectories().
-    say("boostback guidance: " + (choose "Trajectories (drag-aware)" if tr else (choose "MechJeb prediction" if mechjebImpact():length > 0 else "ballistic estimate"))).
+    setupTrajectories().
     setEngines(1).
+    boosterTick().
     local m0 is missVec().
-    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * 1500).
-    function aimMiss { return horiz(aimGeo:position - impactPos()). }
+    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * aimPast).
+    function aimMiss { return horiz(aimGeo:position - impactGeo:position). }
     local thr is 0.
-    local burnDir is unit(aimMiss()) + up:vector * 0.05.
+    local burnDir is unit(m0) + up:vector * 0.05.
     set steeringmanager:maxstoppingtime to 6.
     lock throttle to thr.
     lock steering to lookdirup(burnDir, ship:facing:topvector).
     local tf is time:seconds.
     set stageText to "FLIP".
     until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 {
-        set burnDir to unit(aimMiss()) + up:vector * 0.05.
         boosterTick().
+        set burnDir to unit(aimMiss()) + up:vector * 0.05.
+        set thr to choose 0.12 if time:seconds - sepTime > 8 else 0.
         wait 0.
     }
-    boosterEvent("BOOSTBACK", "boostback burn, miss " + km(m0:mag) + " (aiming 1.5 km past the pad)").
+    boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip, miss " + km(missVec():mag) + " (" + impactFrom + ")").
     local best is aimMiss():mag.
     until false {
+        boosterTick().
         local m is aimMiss().
         if m:mag < best { set best to m:mag. }
-        if m:mag < 100 or m:mag > best + 150 or fuelFrac(myTank) < 0.10 { break. }
-        set burnDir to unit(m) + up:vector * 0.05.
+        if m:mag < 50 or (m:mag > best + 200 and best < 5000) or fuelFrac(myTank) < 0.10 { break. }
+        if m:mag > 500 { set burnDir to unit(m) + up:vector * 0.05. }  // hold the direction for the last bit
         local align is clamp((30 - vang(ship:facing:forevector, burnDir)) / 20, 0, 1).
-        local level is choose 1 if m:mag > 10000 else (choose 0.5 if m:mag > 1000 else 0.2).
-        set thr to level * align.
-        boosterTick().
+        set thr to align * clamp(m:mag / max(20, fallTime()) / maxAccel(), 0.03, 1).
         wait 0.
     }
     set thr to 0.
