@@ -679,13 +679,15 @@ function flyUpper {
     local thrCmd is 0.05.
     lock steering to heading(90, pitchCmd).
     lock throttle to thrCmd.
-    // Burn 2: horizontal, up to the local circular speed; the pitch holds the altitude on the target.
+    // Burn 2: horizontal, up to the local circular speed; the pitch keeps the flight level at the target altitude.
     local missing is 1.
     until missing <= 0.3 or periapsis > tgt - 300 or ship:availablethrust = 0 {
         local rad is body:radius + altitude.
         local vh is horiz(ship:velocity:orbit):mag.
         set missing to sqrt(body:mu / rad) - vh.
-        local az is (clamp((tgt - altitude) / 20, -40, 40) - ship:verticalspeed) / 2 + gravity() - vh ^ 2 / rad.
+        // Close to the target altitude only cancel the vertical speed: 1 m/s left at cut-off costs 300 m of roundness.
+        local climb is choose 0 if abs(tgt - altitude) < 3000 else clamp((tgt - altitude) / 40, -40, 40).
+        local az is (climb - ship:verticalspeed) / 2 + gravity() - vh ^ 2 / rad.
         set pitchCmd to arcsin(clamp(az / maxAccel(), -0.7, 0.7)).
         set thrCmd to clamp(missing / (maxAccel() * 2), 0.02, 1).
         upperTick().
