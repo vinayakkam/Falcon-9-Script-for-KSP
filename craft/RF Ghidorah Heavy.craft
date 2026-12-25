@@ -45,6 +45,7 @@ PART
 	attN = fairing2,TE.19.F9.Fairing_4293448662_0|3.38000011|1.31500006_0|1|0_0|3.38000011|1.31500006_0|1|0
 	attN = fairing1,TE.19.F9.Fairing_4293447312_0|3.38000011|-1.31500006_0|1|0_0|3.38000011|-1.31500006_0|1|0
 	attN = bottom,TE.19.F9.S2.Tank_4293213084_0|-0.381999999|0_0|-1|0_0|-0.381999999|0_0|-1|0
+	link = hc.navcam_4294600004
 	EVENTS
 	{
 	}
@@ -673,6 +674,7 @@ PART
 	attN = node_down,TE.19.F9.S2.Engine_4293198162_0|-3.08599997|0_0|-1.00000024|-2.38418579E-07_0|-3.08599997|0_0|-1.00000024|-2.38418579E-07
 	attN = node_down2,TE.19.F9.S1.Interstage_4293202092_0|-2.7140007|0_0|-1.00000024|-2.38418579E-07_0|-2.7140007|0_0|-1.00000024|-2.38418579E-07
 	link = kOSMachineRad_4294800000
+	link = hc.booster_4294600000
 	EVENTS
 	{
 	}
@@ -2022,6 +2024,7 @@ PART
 	attN = node_top,TE.19.F9.S1.Interstage_4293202092_0|12.9499998|0_0|1.00000024|-2.38418579E-07_0|12.9499998|0_0|1.00000024|-2.38418579E-07
 	attN = node_down,TE.19.F9.S1.Engine_4293186206_0|-12.9499998|0_0|-1.00000024|-2.38418579E-07_0|-12.9499998|0_0|-1.00000024|-2.38418579E-07
 	link = kOSMachineRad_4294800001
+	link = hc.booster_4294600001
 	EVENTS
 	{
 	}
@@ -3941,6 +3944,7 @@ PART
 	attN = node_top,TE.19.FH.NoseCone_4292749204_0|12.9499998|0_0|1.00000024|-2.38418579E-07_0|12.9499998|0_0|1.00000024|-2.38418579E-07
 	attN = node_down,TE.19.F9.S1.Engine_4292737706_0|-12.9499998|0_0|-1.00000024|-2.38418579E-07_0|-12.9499998|0_0|-1.00000024|-2.38418579E-07
 	link = kOSMachineRad_4294800002
+	link = hc.booster_4294600002
 	EVENTS
 	{
 	}
@@ -4152,6 +4156,7 @@ PART
 	attN = node_top,TE.19.FH.NoseCone_4292749614_0|12.9499998|0_0|1.00000024|-2.38418579E-07_0|12.9499998|0_0|1.00000024|-2.38418579E-07
 	attN = node_down,TE.19.F9.S1.Engine_4292744824_0|-12.9499998|0_0|-1.00000024|-2.38418579E-07_0|-12.9499998|0_0|-1.00000024|-2.38418579E-07
 	link = kOSMachineRad_4294800003
+	link = hc.booster_4294600003
 	EVENTS
 	{
 	}
@@ -11853,5 +11858,175 @@ PART
 		hideFlow = False
 		isVisible = True
 		flowMode = Both
+	}
+}
+PART
+{
+	part = hc.booster_4294600000
+	partName = Part
+	persistentId = 1999300
+	pos = -1.280039,33.97876,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,-2.45,1.28
+	rot = -0.1564345,0.9876883,9.578848e-18,6.047847e-17
+	attRot = 0,0,0,1
+	attRot0 = -0.1106159,0.6984012,0.1106159,-0.6984012
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.19.F9.S2.Tank_4293213084
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = cam_engine
+	}
+}
+PART
+{
+	part = hc.booster_4294600001
+	partName = Part
+	persistentId = 1999301
+	pos = -1.280039,27.37604,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,11,1.28
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = 0,0.7071068,0,-0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.19.F9.S1.Tank_4293215820
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = cam_core
+	}
+}
+PART
+{
+	part = hc.booster_4294600002
+	partName = Part
+	persistentId = 1999302
+	pos = -1.280039,27.37978,2.75672
+	attPos = 0,0,0
+	attPos0 = 2.572779e-07,11,-1.28
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = -1.345589e-09,-0.7071068,1.345589e-09,-0.7071069
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.19.F9.S1.Tank_4292762930
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = cam_side1
+	}
+}
+PART
+{
+	part = hc.booster_4294600003
+	partName = Part
+	persistentId = 1999303
+	pos = -1.280038,27.37978,-2.757987
+	attPos = 0,0,0
+	attPos0 = 4.186492e-08,11,1.28
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = -1.345589e-09,-0.7071068,-1.345589e-09,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.19.F9.S1.Tank_4292750322
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = cam_side2
+	}
+}
+PART
+{
+	part = hc.navcam_4294600004
+	partName = Part
+	persistentId = 1999304
+	pos = -1.000039,39.73024,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,0,1
+	rot = 0,0,-0.1045285,0.9945219
+	attRot = 0,0,0,1
+	attRot0 = -0.07391279,0.7032332,-0.07391279,0.7032332
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = cam_payload
 	}
 }
