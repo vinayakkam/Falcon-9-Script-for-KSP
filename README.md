@@ -7,6 +7,10 @@ Both side boosters of a Jaguar Heavy standing on their landing zones:
 
 ![Both side boosters landed](docs/screenshots/heavy-side-boosters-landed.jpg)
 
+Two Jaguar Heavy side boosters in the webcast, with a camera at each landing zone:
+
+![Both side boosters on their landing zones, seen by the landing zone cameras](docs/screenshots/heavy-side-boosters-cameras.jpg)
+
 Center core of a Jaguar Heavy on the droneship, with the deck camera's view at the top right:
 
 ![Heavy core on the droneship](docs/screenshots/heavy-core-droneship.jpg)
