@@ -1177,7 +1177,17 @@ function setupTrajectories {
 local aoaLimit is 0.
 function zoneSteer {
     local retro is -ship:velocity:surface:normalized.
-    local lat is vxcl(retro, -missVec()).
+    // Steer the error out over 3 s, not at once: with full tilt for every 130 m the booster turned from one limit to the
+    // other, swung more each time and flipped over.
+    local miss is missVec() / 3.
+    if aoaLimit > 0 {
+        // Falling short: tilting brakes more than it lifts, so a hard tilt makes it fall even shorter (flown: 100 m became
+        // 1000 m). Tilt hard only against flying too far and against sideways errors.
+        local fwd is unit(horiz(ship:velocity:surface)).
+        local short is vdot(miss, fwd).
+        set miss to miss - fwd * max(0, short - ship:velocity:surface:mag * tan(4)).
+    }
+    local lat is vxcl(retro, -miss).
     local ang is min(abs(aoaLimit), arctan(lat:mag / max(1, ship:velocity:surface:mag))).
     local sgn is choose 1 if aoaLimit >= 0 else -1.
     return lookdirup(retro + unit(lat) * tan(ang) * sgn, ship:facing:topvector).
@@ -1375,7 +1385,6 @@ function flyBooster {
     }
     set stageText to "AERODYNAMIC DESCENT".
     set aoaLimit to 4.
-    set aimLong to 80.
 
     // Landing burn on 3 engines, as late as is safe: planned with 75 % of the braking power plus the air drag (which
     // fades with speed, so a third of it counts), and lit 0.5 s early for the engine start. An early burn falls short. The AoA limit shrinks with height below 10 km.
@@ -1389,8 +1398,13 @@ function flyBooster {
     until altitude - landAlt < 5000 and bottomHeight() <= burnHeight() {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
-        // Fast in thick air a tilted booster can flip over: 15 deg up to 700 m/s, 4 deg from 1000 m/s.
-        set aoaLimit to clamp(15 - (ship:velocity:surface:mag - 700) * 0.037, 4, 15).
+        // Come in from the far side: boosters that got short on the way down could not make it up again.
+        set aimLong to 80 + 200 * clamp((altitude - 5000) / 12000, 0, 1).
+        // Fast in thick air a tilted booster can flip over: flown, 9 deg at 850 m/s could not be steered back.
+        // 15 deg up to 500 m/s, 5 deg from 750 m/s.
+        set aoaLimit to clamp(15 - (ship:velocity:surface:mag - 500) * 0.04, 5, 15).
+        // In thin air a tilt hardly moves the landing point, and the fins cannot stop the turn.
+        set aoaLimit to min(aoaLimit, clamp(3 + ship:q * 100, 3, 10)).
         if altitude < 10000 { set aoaLimit to min(aoaLimit, clamp(bottomHeight() / 100, 3, 15)). }
         wait 0.
     }
