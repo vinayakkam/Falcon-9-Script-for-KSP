@@ -762,31 +762,52 @@ function flyPayload {
 }
 
 // Satellite core: sleeps on the way up, wakes up when it flies on its own.
+// Extends every part of one kind, returns how many.
+function openAll {
+    parameter kind.
+    local n is 0.
+    for m in ship:modulesnamed(kind) {
+        for e in m:alleventnames { if e:contains("extend") and m:hasevent(e) { m:doevent(e). set n to n + 1. break. } }
+    }
+    return n.
+}
 function flySatellite {
     until ship:partstagged("upper"):length = 0 {
         if not core:messages:empty { set t0 to core:messages:pop():content["t0"]. }
         wait 0.5.
     }
+    local released is time:seconds.
+    local hold is ship:facing.
+    sas off.
+    lock steering to hold.  // drift away exactly as released
     wait 1.  // let KSP finish creating the new vessel
     set ship:name to satNames[role].
     set ship:type to "Relay".
-    if altitude < 70000 { say("[!] separated below space"). return. }
+    if altitude < 70000 { unlock steering. say("[!] separated below space"). return. }
     set ship:control:pilotmainthrottle to 0.
-    sas off.
-    say("flying on its own").
-    // Dish to Kerbin; the panels turn about an axis at a right angle to the sun, so they catch full light.
-    lock steering to lookdirup(body:position, vcrs(sun:position, body:position)).
-    wait 12.  // clear of the second stage before the wings open
+    say("flying on its own, holding the release direction").
+    wait until time:seconds > released + 20.  // clear of the second stage before the wings open
     panels on.
-    wait 3.
-    local n is 0.
-    for m in ship:modulesnamed("ModuleDeployableAntenna") {
-        if m:hasevent("extend antenna") { m:doevent("extend antenna"). set n to n + 1. }
-    }
-    say("solar panels opening, " + n + " antennas extending").
-    wait 40.
+    say("solar panels opening").
+    wait 6.
+    local n is openAll("ModuleDeployableAntenna").
+    say(n + " antennas extending").
+    wait 6.
+    if openAll("ModuleDeployablePart") > 0 { say("magnetometer boom extending"). }
+    wait until time:seconds > released + 50.
+    // Relay dish to Kerbin, turning slowly. The panels turn about an axis at a right angle to the sun: full light.
+    local f0 is hold:forevector.
+    local top0 is hold:topvector.
+    local turnTime is 45.
+    local t1 is time:seconds.
+    lock turned to clamp((time:seconds - t1) / turnTime, 0, 1).
+    lock eased to turned * turned * (3 - 2 * turned).
+    lock wingUp to vcrs(sun:position, body:position):normalized * (choose 1 if vdot(vcrs(sun:position, body:position), top0) >= 0 else -1).
+    lock steering to lookdirup(angleaxis(eased * vang(f0, body:position), vcrs(f0, body:position)) * f0, top0 * (1 - eased) + wingUp * eased).
+    say("turning the dish to Kerbin").
+    wait turnTime + 10.
     say("on station in a " + km(apoapsis) + " x " + km(periapsis) + " orbit, charge " + round(ship:electriccharge)
-        + ", solar panels " + (choose "open" if panels else "[!] closed")).
+        + ", solar panels " + (choose "open" if panels else "[!] closed") + ", " + ship:parts:length + " parts").
     wait 120.
     unlock steering.
     sas on.
