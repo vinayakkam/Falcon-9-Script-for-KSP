@@ -1230,11 +1230,10 @@ function zoneSteer {
     // other, swung more each time and flipped over.
     local miss is missVec() / 3.
     if aoaLimit > 0 {
-        // Falling short: tilting brakes more than it lifts, so a hard tilt makes it fall even shorter (flown: 100 m became
-        // 1000 m). Tilt hard only against flying too far and against sideways errors.
+        // Falling short: tilting brakes more than it lifts, so the harder the tilt, the shorter it falls (flown: 180 m
+        // became 880 m at 5 deg). Tilt only against flying too far and against sideways errors.
         local fwd is unit(horiz(ship:velocity:surface)).
-        local short is vdot(miss, fwd).
-        set miss to miss - fwd * max(0, short - ship:velocity:surface:mag * tan(4)).
+        set miss to miss - fwd * max(0, vdot(miss, fwd)).
     }
     local lat is vxcl(retro, -miss).
     local ang is min(abs(aoaLimit), arctan(lat:mag / max(1, ship:velocity:surface:mag))).
