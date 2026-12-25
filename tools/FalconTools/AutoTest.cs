@@ -9,6 +9,7 @@
 //   next              load the save again and go to the Space Center, where a new autotest.txt is picked up
 //   shot <file.png>   screenshot to that path
 //   lose <tag>        blow up the control unit of that booster (core, side1, side2) to test the lost-booster handling
+//   sound <file.wav>  record the game sound (SoundRecorder.cs), "sound stop" ends it
 //   quit              close KSP
 using System.Collections.Generic;
 using System.IO;
@@ -104,8 +105,11 @@ namespace FalconTools
             InvokeRepeating("Check", 1f, 1f);
         }
 
+        void OnDestroy() { SoundRecorder.End(); }
+
         void Check()
         {
+            SoundRecorder.Attach();
             string path = System.IO.Path.Combine(Files.Dir, "autotest.cmd");
             if (!File.Exists(path)) return;
             string cmd = File.ReadAllText(path).Trim();
@@ -119,6 +123,8 @@ namespace FalconTools
                 Part top = v != null ? v.parts.Find(p => p.FindModuleImplementing<ModuleCommand>() != null) : null;
                 if (top != null) top.explode();
             }
+            else if (cmd == "sound stop") SoundRecorder.End();
+            else if (cmd.StartsWith("sound ")) SoundRecorder.Begin(cmd.Substring(6).Trim());
             else if (cmd.StartsWith("shot ")) ScreenCapture.CaptureScreenshot(cmd.Substring(5).Trim());
         }
     }
