@@ -1004,6 +1004,10 @@ function flyUpper {
     lock throttle to 0.
     if burn1 { mark("SECO-1"). }
     phase("Coast to apoapsis").
+    // Steer softly from here on: quick corrections made the satellites on top of the stage swing like a whip.
+    set steeringmanager:maxstoppingtime to 1.
+    set steeringmanager:pitchts to 5.
+    set steeringmanager:yawts to 5.
     lock steering to heading(90, 0).
 
     // Coast until half of the circularization burn lies before the apoapsis.
