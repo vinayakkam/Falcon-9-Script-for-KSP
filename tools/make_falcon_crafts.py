@@ -4,6 +4,10 @@
   S1 booster tank (tag "core", plus "side1"/"side2" on the Heavy).
 - Pins Tundra's 1000 t erector platform to the ground with four stock launch clamps hidden in its base (on its own
   the erector can settle and let the rocket lean). The clamps release on the erector's stage.
+- Adds HullcamVDS cameras: one on every booster looking down (tags "cam_core", "cam_side1", "cam_side2"), one on the S2
+  tank looking at the engine ("cam_engine") and one on the payload adapter looking up at the payload ("cam_payload").
+- Writes a second version of each rocket with satellites under the fairing: one on the Ghidorah 9, two on the Heavy. Each
+  has its own kOS core (tags "sat1", "sat2"), which opens the solar panels and antennas after the release.
 
 usage: python make_falcon_crafts.py <Tundra Ships/VAB dir> <stock Ships/VAB dir> <output dir>
 """
@@ -54,31 +58,87 @@ def link(parent, child_pid):
     k = max(i for i, l in enumerate(parent) if l.startswith(("\tlink = ", "\tattN = ", "\tsrfN = ")))
     parent.insert(k + 1, "\tlink = " + child_pid)
 
-def header_lines(pid, n, pos, rot, parent, istg, sidx):
+def header_lines(pid, n, pos, rot, parent, istg, sidx, stacked=False):
     ppos, prot = vec(field(parent, "pos")), vec(field(parent, "rot"))
     rel = qrot(qinv(prot), sub(pos, ppos))
     return [
         "PART", "{", "\tpart = " + pid, "\tpartName = Part", "\tpersistentId = %d" % (1999100 + n),
         "\tpos = " + fmt(pos), "\tattPos = 0,0,0", "\tattPos0 = " + fmt(rel),
         "\trot = " + fmt(rot), "\tattRot = 0,0,0,1", "\tattRot0 = " + fmt(qmul(qinv(prot), rot)), "\tmir = 1,1,1",
-        "\tsymMethod = Radial", "\tautostrutMode = Off", "\trigidAttachment = False",
+        "\tsymMethod = Radial", "\tautostrutMode = Off", "\trigidAttachment = %s" % stacked,
         "\tistg = %d" % istg, "\tresPri = 0", "\tdstg = 0", "\tsidx = %d" % sidx, "\tsqor = %d" % istg,
-        "\tsepI = 0", "\tattm = 1",
+        "\tsepI = 0", "\tattm = %d" % (0 if stacked else 1),
         "\tsameVesselCollision = False", "\tmodCost = 0", "\tmodMass = 0", "\tmodSize = 0,0,0",
-        "\tsrfN = srfAttach," + pid_of(parent),
-    ]
+    ] + ([] if stacked else ["\tsrfN = srfAttach," + pid_of(parent)])
 
-def kos_part(n, tag, parent):
-    ppos = vec(field(parent, "pos"))
-    dy = 1.0 if ".S2." in pid_of(parent) else 8.0
-    pos = (ppos[0] + 1.30, ppos[1] + dy, ppos[2])  # +X side of the tank, outward-facing (identity rotation)
+def kos_part(n, tag, parent, offset=None, rot=(0.0, 0.0, 0.0, 1.0)):
+    if offset is None:  # +X side of the tank, outward-facing (identity rotation)
+        offset = (1.30, 1.0 if ".S2." in pid_of(parent) else 8.0, 0.0)
+    pos = add(vec(field(parent, "pos")), offset)
     pid = "kOSMachineRad_%d" % (4294800000 + n)
-    return pid, header_lines(pid, n, pos, (0.0, 0.0, 0.0, 1.0), parent, 0, -1) + [
+    return pid, header_lines(pid, n, pos, rot, parent, 0, -1) + [
         "\tMODULE", "\t{", "\t\tname = kOSProcessor", "\t\tisEnabled = True", "\t\tbootFile = /boot/falcon.ks", "\t}",
         "\tMODULE", "\t{", "\t\tname = KOSNameTag", "\t\tisEnabled = True", "\t\tnameTag = " + tag, "\t}",
         "\tRESOURCE", "\t{", "\t\tname = ElectricCharge", "\t\tamount = 5", "\t\tmaxAmount = 5", "\t\tflowState = True",
         "\t\tisTweakable = True", "\t\thideFlow = False", "\t\tisVisible = True", "\t\tflowMode = Both", "\t}", "}",
     ]
+
+def resource(name, units, most=None):
+    return ["\tRESOURCE", "\t{", "\t\tname = " + name, "\t\tamount = %d" % units, "\t\tmaxAmount = %d" % (most or units),
+            "\t\tflowState = True", "\t\tisTweakable = True", "\t\thideFlow = False", "\t\tisVisible = True",
+            "\t\tflowMode = Both", "\t}"]
+
+def name_tag(tag):
+    return ["\tMODULE", "\t{", "\t\tname = KOSNameTag", "\t\tisEnabled = True", "\t\tnameTag = " + tag, "\t}"] if tag else []
+
+def surface_part(part, n, parent, offset, rot, tag=""):
+    pid = "%s_%d" % (part, 4294600000 + n)
+    pos = add(vec(field(parent, "pos")), offset)
+    return pid, header_lines(pid, 200 + n, pos, rot, parent, 0, -1) + name_tag(tag) + ["}"]
+
+# Part stacked on top of `parent`: `top` is the parent's node (name, height), `bottom` the height of the part's own node.
+def stack_part(part, n, parent, top, bottom, resources=(), own_top=None):
+    pid = "%s_%d" % (part, 4294600000 + n)
+    pos = add(vec(field(parent, "pos")), (0.0, top[1] - bottom, 0.0))
+    node = lambda name, other, y, d: "\tattN = %s,%s_0|%.7g|0_0|%d|0_0|%.7g|0_0|%d|0" % (name, other, y, d, y, d)
+    body = [node("bottom", pid_of(parent), bottom, -1)] + ([node("top", "Null_0", own_top, 1)] if own_top else [])
+    old = [i for i, l in enumerate(parent) if l.startswith("\tattN = %s,Null_0" % top[0])]
+    for i in old: parent[i] = node(top[0], pid, top[1], 1)
+    if not old: raise SystemExit("no free node %s on %s" % (top[0], pid_of(parent)))
+    link(parent, pid)
+    return header_lines(pid, 200 + n, pos, (0.0, 0.0, 0.0, 1.0), parent, 0, -1, True) + body + list(resources) + ["}"]
+
+# Communications satellite: HECS2 bus (hexagonal, flat sides 0.71 m from the axis, facing +-Z and 30 degrees off +-X) with a
+# xenon tank on top, solar wings, two folding dishes, a kOS core and a relay dish. A satellite flying alone is the `big` one:
+# 7 m Gigantor wings (2.3 m tall when folded, too tall for a stack of two) and a 2 m dish. In a stack each has four small
+# wings, and only the topmost has room for a relay dish.
+def satellite(k, tag, base, top, last, big):
+    n = 10 + 20 * k
+    bus = stack_part("HECS2.ProbeCore", n, base, top, -0.5, resource("ElectricCharge", 1000), 0.5)
+    tank = stack_part("xenonTankLarge", n + 7, bus, ("top", 0.5), -0.295, resource("XenonGas", 600, 5700), 0.295)
+    parts = [bus, tank]
+    def side(angle, r=0.71):  # outward direction, degrees from +X towards +Z
+        a = math.radians(angle); return (math.cos(a) * r, 0.0, math.sin(a) * r)
+    wings = [("largeSolarPanel", bus, 0.5)] if big else [("solarPanels4", bus, 0.0), ("solarPanels4", tank, 0.0)]
+    for j, (panel, on, up) in enumerate(wings):  # panels: their +X side is the base
+        for i, a in enumerate((90, 270)):
+            pid, p = surface_part(panel, n + 1 + i + 8 * j, on, add(side(a), (0.0, up, 0.0)), yaw(180 - a)); link(on, pid); parts.append(p)
+    for i, a in enumerate((150, 210)):           # dishes: their -Y side is the base
+        d = side(a, 1.0); h = math.sqrt(0.5)
+        pid, p = surface_part("HighGainAntenna5.v2", n + 3 + i, bus, side(a), (d[2] * h, 0.0, -d[0] * h, h)); link(bus, pid); parts.append(p)
+    kid, p = kos_part(10 + k, tag, bus, side(30, 0.76), yaw(-30)); link(bus, kid); parts.append(p)
+    if last: parts.append(stack_part("RelayAntenna50" if big else "RelayAntenna5", n + 6, tank, ("top", 0.295), 0.0))
+    return bus, tank, parts
+
+def satellites(count, adapter):
+    parts, base, top = [], adapter, ("top", 0.386)   # the adapter's own decoupler releases the lowest satellite
+    for k in range(count):
+        if k:
+            ring = stack_part("Decoupler.1", 10 + 20 * k + 8, base, ("top", 0.295), -0.05, (), 0.05)
+            parts.append(ring); base, top = ring, ("top", 0.05)
+        bus, base, more = satellite(k, "sat%d" % (k + 1), base, top, k == count - 1, count == 1)
+        parts += more
+    return parts
 
 # Stock TT18-A launch clamp: attach node (0, 1.354437, 0.8069194) pointing -Z, which ends up facing away from the parent.
 CLAMP_NODE = (0.0, 1.354437, 0.8069194)
@@ -106,7 +166,7 @@ def find_template(stock_vab):
             if name_of(b) == "launchClamp1": return b
     raise SystemExit("no launchClamp1 in stock crafts")
 
-def make(src, clamp_template, dst, name):
+def make(src, clamp_template, dst, name, sats=0):
     header, blocks = split(open(src, encoding="utf-8-sig").read().splitlines())
 
     # Anchor Tundra's erector platform to the ground with small stock clamps hidden in its base; they release with it.
@@ -128,6 +188,20 @@ def make(src, clamp_template, dst, name):
         kid, part = kos_part(k, tag, parent)
         link(parent, kid); extra.append(part)
 
+    # Hullcam cameras. Booster and engine cameras (base on their -X side) sit on the -X side of the tanks, turned around.
+    n = 0
+    for tag, parent in cores:
+        up = tag == "upper"
+        a = math.radians(18 if up else 0) / 2          # the engine camera leans in towards the nozzle
+        rot = qmul((0.0, 0.0, math.sin(a), math.cos(a)), yaw(180))
+        cid, part = surface_part("hc.booster", n, parent, (-1.28, -2.45 if up else 11.0, 0.0), rot, "cam_engine" if up else "cam_" + tag)
+        link(parent, cid); extra.append(part); n += 1
+    adapter = next(b for b in blocks if name_of(b) == "TE.F9.Fairing.Adapter")
+    a = math.radians(12) / 2                           # leaning in towards the payload
+    cid, part = surface_part("hc.navcam", n, adapter, (-1.0, 0.0, 0.0), (0.0, 0.0, -math.sin(a), math.cos(a)), "cam_payload")
+    link(adapter, cid); extra.append(part)
+    extra += satellites(sats, adapter)
+
     out = []
     for l in header:
         if l.startswith("ship = "): l = "ship = " + name
@@ -142,5 +216,7 @@ def make(src, clamp_template, dst, name):
 if __name__ == "__main__":
     tundra, stock, out = sys.argv[1], sys.argv[2], sys.argv[3]
     tpl = find_template(stock)
-    make(os.path.join(tundra, "Ghidorah 9 - Fairing.craft"), tpl, os.path.join(out, "RF Ghidorah 9.craft"), "RF Ghidorah 9")
-    make(os.path.join(tundra, "Ghidorah Heavy - Fairing.craft"), tpl, os.path.join(out, "RF Ghidorah Heavy.craft"), "RF Ghidorah Heavy")
+    for src, name, sats in (("Ghidorah 9 - Fairing", "RF Ghidorah 9", 1), ("Ghidorah Heavy - Fairing", "RF Ghidorah Heavy", 2)):
+        src = os.path.join(tundra, src + ".craft")
+        make(src, tpl, os.path.join(out, name + ".craft"), name)
+        make(src, tpl, os.path.join(out, name + " ComSat.craft"), name + " ComSat", sats)
