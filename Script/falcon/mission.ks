@@ -3,6 +3,8 @@
 //   upper          : S2 core. Mission setup window, countdown, ascent, staging, S2 to orbit, drives the webcast overlay.
 //   core/side1/2   : booster cores. Get settings from "upper" at launch, take over after separation and land
 //                    in the ocean downrange or back on a landing pad (RTLS), or are expended.
+//   sat1/sat2      : satellite cores (ComSat crafts). After the release in orbit: open the solar panels and antennas,
+//                    point the dish at Kerbin.
 // Files in the archive (0:/falcon/):
 //   config.json       last mission settings          pads.json       landing pads saved with "Save pad"
 //   launchsites.txt   written by the FalconTools plugin (Kerbal Konstructs pads included)
@@ -24,6 +26,7 @@ local shipName is "Droneship".  // Kerbal Konstructs barge at a fixed spot in th
 local sootTimes is list("At entry burn", "At separation", "Off").
 local textSizes is lexicon("Normal", 14, "Large", 17, "Extra large", 21).
 local engineNames is list("9 engines", "3 engines", "1 engine").
+local satNames is lexicon("sat1", "RF ComSat 1", "sat2", "RF ComSat 2").
 local countdown is 15.
 local nl is char(10).
 
@@ -122,7 +125,7 @@ function loadPads {
 function defaults {
     local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "coreModeHeavy", "Expend", "reserve", 12, "tipTest", true, "follow", "Booster",
         "coreMode", "Droneship", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
-        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true).
+        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true, "deorbit", true).
     if exists(dir + "config.json") {
         local saved is readjson(dir + "config.json").
         for k in saved:keys { if c:haskey(k) { set c[k] to saved[k]. } }
@@ -277,6 +280,15 @@ function missionWindow {
     heading2(g, "Orbit").
     local fOrbit is field("Target orbit (km)", c["orbit"], "Circular orbit for the upper stage. At least 71 km.").
 
+    local sats is satsOnBoard().
+    local cDeorbit is 0.
+    if sats:length > 0 {
+        heading2(g, "Payload").
+        g:addlabel(sats:length + (choose " satellite" if sats:length = 1 else " satellites") + " on board, released in the target orbit.").
+        set cDeorbit to g:addcheckbox("Deorbit the second stage afterwards", c["deorbit"]).
+        set cDeorbit:tooltip to "Retrograde burn after the last satellite is clear, so the empty stage burns up.".
+    }
+
     heading2(g, "Booster recovery").
     local fReserve is field("Fuel kept for landing (%)", c["reserve"], "MECO when the booster tank is down to this. Ocean ~10-15 %, RTLS ~25-35 %.").
     local rCore is boosterRow(choose "Center core" if heavy else "Booster", "coreMode", list("corePad"), choose modes:sublist(1, 3) if heavy else modes).
@@ -364,6 +376,7 @@ function missionWindow {
     set c["textSize"] to pSize:value.
     set c["cleanUI"] to cClean:pressed.
     set c["views"] to cViews:pressed.
+    if sats:length > 0 { set c["deorbit"] to cDeorbit:pressed. }
     local orbitNow is c["orbit"].
     local padNow9 is c["corePad"].
     local modeNow is c["coreMode"].
@@ -618,6 +631,134 @@ function circTime {
     return (sqrt(body:mu / ra) - va) / maxAccel().
 }
 
+// ---------------------------------------------------------------- payload: release the satellites, deorbit the stage
+function satsOnBoard {
+    local out is list().
+    for tag in satNames:keys { if ship:partstagged(tag):length > 0 { out:add(tag). } }
+    return out.
+}
+
+function satEvent { parameter tag, count. return choose "SAT DEPLOY" if count = 1 else "SAT " + tag[3] + " DEPLOY". }
+
+// Fire the decoupler that holds a satellite: the ring or payload adapter below its bus (the kOS core sits on the bus).
+function releaseSat {
+    parameter tag.
+    local holder is ship:partstagged(tag)[0]:parent:parent.
+    if not holder:hasmodule("ModuleDecouple") { return false. }
+    local m is holder:getmodule("ModuleDecouple").
+    if m:hasevent("decouple") { m:doevent("decouple"). } else { m:doaction("decouple", true). }
+    return true.
+}
+
+// Turn to an attitude and wait until the stage points there and is steady, at most `limit` seconds.
+function holdSteady {
+    parameter limit.
+    local ts is time:seconds.
+    wait 0.1.
+    until (steeringmanager:angleerror < 1.5 and ship:angularvel:mag < 0.01) or time:seconds - ts > limit { upperTick(). wait 0. }
+}
+
+function flyPayload {
+    parameter c.
+    local sats is satsOnBoard().
+    local count is sats:length.
+    if count = 0 { return. }
+    if periapsis < 70000 { say("[!] orbit too low, satellites stay on board"). return. }
+    set backToS2 to true.  // the boosters are done, the camera stays with the payload
+    sas off.
+    rcs on.
+    lock throttle to 0.
+    phase("Payload deployment attitude").
+    lock steering to lookdirup(ship:velocity:orbit, up:vector).
+    holdSteady(60).
+    waitTicks(8).  // the webcast camera moves to the side for the deployment
+    local lastSat is ship.
+    from { local i is count - 1. } until i < 0 step { set i to i - 1. } do {  // topmost satellite first
+        local tag is sats[i].
+        local before is ship:mass.
+        rcs off.  // no thruster firing next to the satellite
+        if releaseSat(tag) {
+            local ts is time:seconds.
+            wait until ship:partstagged(tag):length = 0 or time:seconds - ts > 3.
+        }
+        if ship:partstagged(tag):length > 0 { say("[!] " + satNames[tag] + " did not separate"). }
+        else {
+            mark(satEvent(tag, count)).
+            phase(satNames[tag] + " deployed").
+            say("released " + round((before - ship:mass) * 1000) + " kg in a " + km(apoapsis) + " x " + km(periapsis) + " orbit").
+        }
+        waitTicks(20).
+        rcs on.
+        holdSteady(30).
+    }
+    // The nearest vessel in front is the satellite released last: watch it at the end.
+    local ts is list().
+    list targets in ts.
+    local best is 5000.
+    for v1 in ts { if v1:distance < best and v1:name:contains("ComSat") { set best to v1:distance. set lastSat to v1. } }
+
+    if c["deorbit"] {
+        phase("Second stage backs away").
+        set ship:control:fore to -1.
+        waitTicks(8).
+        set ship:control:neutralize to true.
+        lock steering to lookdirup(-ship:velocity:orbit, up:vector).
+        holdSteady(60).
+        // The nozzle now points towards the satellites: burn only when they are well away.
+        local tw is time:seconds.
+        until lastSat = ship or lastSat:isdead or lastSat:distance > 150 or time:seconds - tw > 90 { upperTick(). wait 0. }
+        say("closest satellite " + round(choose lastSat:distance if lastSat <> ship and not lastSat:isdead else 0) + " m away").
+        ignite().
+        mark("DEORBIT BURN").
+        phase("Deorbit burn").
+        lock throttle to clamp((periapsis - 15000) / 40000, 0.05, 0.6).
+        until periapsis < 20000 or ship:availablethrust = 0 { upperTick(). wait 0. }
+        lock throttle to 0.
+        phase("Deorbit burn complete, periapsis " + km(periapsis)).
+        waitTicks(6).
+    }
+    unlock steering. unlock throttle.
+    set ship:control:pilotmainthrottle to 0.
+    rcs off.
+    // Closing shot: the satellite with its wings open.
+    if lastSat <> ship and not lastSat:isdead and kuniverse:activevessel = ship {
+        kuniverse:forcesetactivevessel(lastSat).
+        say("camera on " + lastSat:name).
+    }
+    phase("Mission complete").
+}
+
+// Satellite core: sleeps on the way up, wakes up when it flies on its own.
+function flySatellite {
+    until ship:partstagged("upper"):length = 0 {
+        if not core:messages:empty { set t0 to core:messages:pop():content["t0"]. }
+        wait 0.5.
+    }
+    wait 1.  // let KSP finish creating the new vessel
+    set ship:name to satNames[role].
+    set ship:type to "Relay".
+    if altitude < 70000 { say("[!] separated below space"). return. }
+    set ship:control:pilotmainthrottle to 0.
+    sas off.
+    say("flying on its own").
+    // Dish to Kerbin; the panels turn about an axis at a right angle to the sun, so they catch full light.
+    lock steering to lookdirup(body:position, vcrs(sun:position, body:position)).
+    wait 12.  // clear of the second stage before the wings open
+    panels on.
+    wait 3.
+    local n is 0.
+    for m in ship:modulesnamed("ModuleDeployableAntenna") {
+        if m:hasevent("extend antenna") { m:doevent("extend antenna"). set n to n + 1. }
+    }
+    say("solar panels opening, " + n + " antennas extending").
+    wait 40.
+    say("on station in a " + km(apoapsis) + " x " + km(periapsis) + " orbit, charge " + round(ship:electriccharge)
+        + ", solar panels " + (choose "open" if panels else "[!] closed")).
+    wait 120.
+    unlock steering.
+    sas on.
+}
+
 function waitTicks { parameter secs. local ts is time:seconds. until time:seconds - ts > secs { upperTick(). wait 0. } }
 
 // Engine and MechJeb requests of an earlier flight: a stale "CenterOnly" would launch this rocket on one engine.
@@ -671,6 +812,9 @@ function flyUpper {
     }
     if heavy and c["sideMode"] <> "Expend" and c["coreMode"] <> "Expend" { timeline:add("CORE ENTRY BURN"). timeline:add("CORE TOUCHDOWN"). }
     timeline:add("SECO").
+    local satTags is satsOnBoard().
+    from { local i is satTags:length - 1. } until i < 0 step { set i to i - 1. } do { timeline:add(satEvent(satTags[i], satTags:length)). }
+    if satTags:length > 0 and c["deorbit"] { timeline:add("DEORBIT BURN"). }
 
     for f in list("events.txt", "camera.txt") { if exists(dir + f) { deletepath(dir + f). } }
     clearRequests().
@@ -691,6 +835,7 @@ function flyUpper {
         if exists(dir + "heartbeat_" + tag + ".txt") { deletepath(dir + "heartbeat_" + tag + ".txt"). }
         if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(c). }
     }
+    for tag in satTags { processor(tag):connection:sendmessage(c). }
     webcast(c, true).
     controlWindow(c).
     say("target " + c["orbit"] + " km, reserve " + c["reserve"] + " %, booster " + c["coreMode"] + (choose ", sides " + c["sideMode"] if heavy else "")).
@@ -823,7 +968,7 @@ function flyUpper {
     rcs off.
     sas on.
 
-    // Keep the webcast running until the boosters are down (or 10 minutes).
+    // Wait until the boosters are down (or 10 minutes), then deploy the payload.
     local tEnd is time:seconds.
     function allDown {
         if kuniverse:activevessel <> ship { return false. }
@@ -834,6 +979,7 @@ function flyUpper {
     until time:seconds - tEnd > 600 or allDown() {
         upperTick(). wait 1.
     }
+    flyPayload(c).
     waitTicks(20).
     webcast(c, false).
     clearguis().
@@ -1348,6 +1494,8 @@ if ship:status <> "PRELAUNCH" {
     flyUpper().
 } else if role = "core" or role = "side1" or role = "side2" {
     flyBooster().
+} else if satNames:haskey(role) {
+    flySatellite().
 } else {
     print "falcon mission: unknown core tag '" + role + "'.".
 }
