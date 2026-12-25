@@ -1247,7 +1247,8 @@ function boostback {
     function aimMiss { return horiz(aimGeo:position - impactGeo:position). }
     local thr is 0.
     local burnDir is unit(m0) + up:vector * 0.05.
-    set steeringmanager:maxstoppingtime to 6.
+    // Turn over calmly: at 6 s it turned faster than it could stop and swung past the direction again and again.
+    set steeringmanager:maxstoppingtime to 3.
     lock throttle to thr.
     lock steering to lookdirup(burnDir, ship:facing:topvector).
     local tf is time:seconds.
@@ -1258,7 +1259,7 @@ function boostback {
         set thr to 0.12.
         wait 0.
     }
-    boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip, miss " + km(missVec():mag) + " (" + impactFrom + ")").
+    boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip (roll " + round(vdot(ship:angularvel, ship:facing:forevector) * constant:radtodeg) + " deg/s), miss " + km(missVec():mag) + " (" + impactFrom + ")").
     local best is aimMiss():mag.
     until false {
         boosterTick().
