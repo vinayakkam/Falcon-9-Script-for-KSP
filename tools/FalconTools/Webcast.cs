@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using KSP.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -26,6 +27,7 @@ namespace FalconTools
             { "STARTUP", -3 }, { "LIFTOFF", 0 }, { "MAX-Q", 60 }, { "BECO", 125 }, { "MECO", 140 },
             { "STAGE SEP", 143 }, { "BOOSTBACK", 160 }, { "SES-1", 150 }, { "FAIRING", 190 }, { "SECO-1", 200 },
             { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "CORE ENTRY BURN", 360 }, { "CORE TOUCHDOWN", 365 }, { "SES-2", 380 }, { "SECO", 400 },
+            { "SAT DEPLOY", 440 }, { "SAT 2 DEPLOY", 440 }, { "SAT 1 DEPLOY", 470 }, { "DEORBIT BURN", 520 },
         };
 
         static readonly Dictionary<string, string> Caption = new Dictionary<string, string>
@@ -49,6 +51,10 @@ namespace FalconTools
             { "SECO-1", "THE SECOND STAGE IS COASTING TO ITS TARGET ALTITUDE" },
             { "SES-2", "THE SECOND STAGE ENGINE HAS RELIT TO CIRCULARIZE THE ORBIT" },
             { "SECO", "THE SECOND STAGE ENGINE HAS SHUT DOWN" },
+            { "SAT DEPLOY", "THE SATELLITE HAS SEPARATED FROM THE SECOND STAGE" },
+            { "SAT 2 DEPLOY", "THE FIRST SATELLITE HAS SEPARATED FROM THE SECOND STAGE" },
+            { "SAT 1 DEPLOY", "THE LAST SATELLITE HAS SEPARATED FROM THE SECOND STAGE" },
+            { "DEORBIT BURN", "THE SECOND STAGE IS LEAVING ORBIT TO BURN UP IN THE ATMOSPHERE" },
         };
 
         const float ArcDegPerSecond = 0.11f;   // timeline arc rotation speed
@@ -133,11 +139,32 @@ namespace FalconTools
             Debug.Log("[FalconTools] player staging " + (on ? "locked" : "unlocked"));
         }
 
+        // An expended core flies without landing legs and grid fins, like the real one. They go during the countdown, so the
+        // same craft still has them when its core is to be recovered. The core's legs sit on its tank, its fins on the
+        // interstage (those of the side boosters on their nose cones).
+        static void StripCore()
+        {
+            Vessel v = FlightGlobals.ActiveVessel;
+            Part cpu = v == null || !v.LandedOrSplashed ? null : FindTagged(v, "core");
+            if (cpu == null || cpu.parent == null) return;
+            foreach (Part p in v.parts.ToArray())
+            {
+                string name = p.partInfo.name;
+                bool leg = name.Contains("FalconLeg") && p.parent == cpu.parent;
+                bool fin = name.StartsWith("Grid") && p.parent != null && p.parent.partInfo.name.Contains("Interstage");
+                if (!leg && !fin || p.children.Count > 0) continue;
+                Debug.Log("[FalconTools] expended core: removed " + name);
+                p.Die();
+            }
+        }
+
         // The stage 1 block shows the whole rocket until separation and disappears when the booster is lost.
         Vessel FirstStage()
         {
             if (onScreen != null) return onScreen;
+            if (PayloadPhase) return null;   // the boosters are done, only the second stage matters now
             if (happened.ContainsKey("BOOSTER LOST") || happened.ContainsKey("CORE LOST")) return null;
+            if (everSeparated && CoreExpended) return null;
             return stage1 != null ? stage1 : (everSeparated ? null : stage2);
         }
 
@@ -224,7 +251,9 @@ namespace FalconTools
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
             if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
-            active = want;
+            active = Active = want;
+            CoreExpended = active && Get(kv, "core", "") == "expended";
+            if (CoreExpended && now < t0) StripCore();
             SetStagingLock(active && now > t0 + 1);
             if (!active) { ShowViews = false; SetHideUI(false); return; }
 
@@ -251,6 +280,9 @@ namespace FalconTools
                     }
                 }
             }
+            InOrbit = happened.ContainsKey("SECO");
+            PayloadPhase = happened.ContainsKey("SAT DEPLOY") || happened.ContainsKey("SAT 2 DEPLOY");
+            Deorbiting = happened.ContainsKey("DEORBIT BURN");
             stage1 = FindTagged("core");
             stage2 = FindTagged("upper");
             Vessel cam = FlightGlobals.ActiveVessel;
@@ -301,10 +333,16 @@ namespace FalconTools
         public static Vessel FindTagged(string tag)
         {
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
-                foreach (Part p in v.parts)
-                    foreach (PartModule m in p.Modules)
-                        if (m.moduleName == "KOSNameTag" && (m.Fields.GetValue("nameTag") as string) == tag)
-                            return v;
+                if (FindTagged(v, tag) != null) return v;
+            return null;
+        }
+
+        public static Part FindTagged(Vessel v, string tag)
+        {
+            foreach (Part p in v.parts)
+                foreach (PartModule m in p.Modules)
+                    if (m.moduleName == "KOSNameTag" && (m.Fields.GetValue("nameTag") as string) == tag)
+                        return p;
             return null;
         }
 
@@ -343,7 +381,10 @@ namespace FalconTools
         }
 
         public static bool ShowViews;   // the overlay is on and the mission asks for extra camera views
+        public static bool Active;
         public static bool IsHeavy;
+        public static bool CoreExpended;                          // the core is not recovered: no legs, no grid fins, no views of it after separation
+        public static bool InOrbit, PayloadPhase, Deorbiting;   // mission phase after SECO, for the camera views
 
         void OnGUI()
         {
@@ -477,7 +518,7 @@ namespace FalconTools
                     ut = Math.Max(t0 + (Nominal.TryGetValue(e, out nom) ? nom : 0), now + 6 + times.Count * 0.001);
                 times.Add(new KeyValuePair<string, double>(e, ut));
             }
-            times.Sort((a, b) => a.Value.CompareTo(b.Value));
+            times = times.OrderBy(t => t.Value).ToList();   // stable: events of the same moment stay in the planned order
             List<KeyValuePair<string, float>> res = new List<KeyValuePair<string, float>>();
             double prev = double.MinValue;
             foreach (KeyValuePair<string, double> t in times)
