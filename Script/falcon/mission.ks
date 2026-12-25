@@ -1427,6 +1427,9 @@ function flyBooster {
     local handover is 40.  // m/s, speed at which one engine takes over
     local rescued is false.
     local lockH is 8.      // m, below this the booster is locked vertical
+    // Not over the pad yet when the center engine has taken over: stay at 45 m, move over and stop there, then go down.
+    local holdH is 45.
+    local overPad is not hasPad.
     until ship:status = "SPLASHED" or ship:status = "LANDED" or time:seconds - lowTime > 1.5 {
         boosterTick().
         if not hasPad { set landAlt to max(0, ship:geoposition:terrainheight). }
@@ -1435,7 +1438,7 @@ function flyBooster {
         local vh is horiz(ship:velocity:surface).
         local toPad is choose horiz(padGeo:position) if hasPad else v(0, 0, 0).
         // Pad out of reach: do not chase it sideways into the ground, land straight down here.
-        if hasPad and toPad:mag > 150 + h {
+        if hasPad and toPad:mag > 450 + h {
             say("[!] pad out of reach (" + round(toPad:mag) + " m), landing here").
             set hasPad to false.
             set landAlt to max(0, ship:geoposition:terrainheight).
@@ -1445,15 +1448,25 @@ function flyBooster {
         local oneNet is max(2, modeThrust[2] * 0.9 / ship:mass - gravity()).
         local overH is clamp(handover ^ 2 / oneNet + 29, 120, 400).
         if engAsked = 1 and not rescued and vz > -handover - 2 { setEngines(2). }
+        local hold is false.
+        if not overPad and engMode = 2 and not engWaiting and h < overH {
+            if not hasPad or fuelFrac(myTank) < 0.02 or (toPad:mag < 4 and vh:mag < 1 and tilt() < 4) { set overPad to true. }
+            else { set hold to toPad:mag > 4 or h < 80. }
+        }
+        local left is choose h - holdH if hold else h.  // height to stop in
+        local need is (vz ^ 2 - (choose 0 if hold else 6)) / (2 * max(1, left - 4)).  // braking for that
         local tgo is max(2.5, h / 2).           // time to touchdown
-        local azUp is (-clamp(h / 3, 1, 2) - vz) * 2.  // wanted vertical acceleration
+        // wanted vertical acceleration
+        local azUp is choose (clamp(-left * 0.4, -7, 3) - vz) * 1.5 if hold
+            else (-max(clamp(h / 3, 1, 2), min(7, sqrt(2.4 * max(0, h - 6)))) - vz) * 1.5.
         if h > overH and vz < -handover {
             set azUp to (vz ^ 2 - handover ^ 2) / (2 * max(5, h - overH * 0.93)).
             set tgo to 2 * (h - overH) / (handover - vz) + 2 * overH / (handover + 3).
-        } else if h > 5 and vz < -2.5 {
-            set azUp to (vz ^ 2 - 6) / (2 * max(1, h - 4)).
+        } else if left > 5 and vz < -2.5 and need > 1 {
+            set azUp to need.
             set tgo to max(2.5, 2 * h / (2.5 - vz)).
         }
+        if hold { set azUp to min(azUp, 0.95 * brakeAccel() - gravity()). }  // no need to call the other engines back
         local retro is -ship:velocity:surface:normalized.
         local upThrust is max(0.2 * gravity(), azUp + gravity() - dragAccel() * vdot(retro, up:vector)).
         if engMode = 2 and not engWaiting and h > 15 and upThrust > 1.05 * brakeAccel() {
