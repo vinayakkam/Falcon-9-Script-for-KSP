@@ -47,6 +47,10 @@ PART
 	attN = bottom,TE.19.F9.S2.Tank_4293213084_0|-0.381999999|0_0|-1|0_0|-0.381999999|0_0|-1|0
 	link = hc.navcam_4294600002
 	link = ionEngine_4294600010
+	link = strutConnector_4294600400
+	link = strutConnector_4294600401
+	link = strutConnector_4294600402
+	link = strutConnector_4294600403
 	EVENTS
 	{
 	}
@@ -653,7 +657,7 @@ PART
 	mir = 1,1,1
 	symMethod = Radial
 	autostrutMode = Off
-	rigidAttachment = False
+	rigidAttachment = True
 	istg = 0
 	resPri = 0
 	dstg = 0
@@ -5452,7 +5456,7 @@ PART
 	attRot0 = 0,0.7071068,0,0.7071068
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = True
 	istg = 0
 	resPri = 0
@@ -5482,7 +5486,7 @@ PART
 	attRot0 = 0,0,0,1
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = True
 	istg = 0
 	resPri = 0
@@ -5547,7 +5551,7 @@ PART
 	attRot0 = 0,0.7071068,0,0.7071068
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = True
 	istg = 0
 	resPri = 0
@@ -5612,7 +5616,7 @@ PART
 	attRot0 = 0,1,0,6.123234e-17
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5640,7 +5644,7 @@ PART
 	attRot0 = 0.7071068,0,-4.32978e-17,0.7071068
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5668,7 +5672,7 @@ PART
 	attRot0 = 0,1,0,6.123234e-17
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5696,7 +5700,7 @@ PART
 	attRot0 = 0,-0.7933533,0,0.6087614
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5724,7 +5728,7 @@ PART
 	attRot0 = 0,-0.1305262,0,0.9914449
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5752,7 +5756,7 @@ PART
 	attRot0 = 0,1,0,0
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5780,7 +5784,7 @@ PART
 	attRot0 = 0,0,0,1
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5808,7 +5812,7 @@ PART
 	attRot0 = 0.7071068,0,-4.32978e-17,0.7071068
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5836,7 +5840,7 @@ PART
 	attRot0 = 0,1,0,6.123234e-17
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5864,7 +5868,7 @@ PART
 	attRot0 = 0,-0.6087614,0,0.7933533
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5892,7 +5896,7 @@ PART
 	attRot0 = 0,0.1305262,0,0.9914449
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5920,7 +5924,7 @@ PART
 	attRot0 = 0,0,0,1
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5948,7 +5952,7 @@ PART
 	attRot0 = 0.7071068,0,-4.32978e-17,0.7071068
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -5976,7 +5980,7 @@ PART
 	attRot0 = 0,1,0,6.123234e-17
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = False
 	istg = 0
 	resPri = 0
@@ -6044,6 +6048,186 @@ PART
 }
 PART
 {
+	part = strutConnector_4294600400
+	partName = CompoundPart
+	persistentId = 1999700
+	pos = 0.714139,39.73024,0.7135446
+	attPos = 0,0,0
+	attPos0 = 0.7141779,0,-0.7141779
+	rot = 0,0.9238795,0,0.3826834
+	attRot = 0,0,0,1
+	attRot0 = 0,0.9238796,0,-0.3826835
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = 0.33,1.016604,1.279864e-11
+		rot = 0,0,0,1
+		dir = 0.3087507,0.951143,1.197451e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = strutConnector_4294600401
+	partName = CompoundPart
+	persistentId = 1999701
+	pos = -0.7142167,39.73024,0.7135446
+	attPos = 0,0,0
+	attPos0 = 0.7141779,0,0.7141779
+	rot = 0,0.3826834,0,0.9238795
+	attRot = 0,0,0,1
+	attRot0 = 0,0.9238796,0,0.3826835
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = 0.33,1.016604,-1.831406e-11
+		rot = 0,0,0,1
+		dir = 0.3087507,0.951143,-1.713478e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = strutConnector_4294600402
+	partName = CompoundPart
+	persistentId = 1999702
+	pos = -0.7142167,39.73024,-0.7148111
+	attPos = 0,0,0
+	attPos0 = -0.7141779,0,0.7141779
+	rot = 0,-0.3826834,0,0.9238795
+	attRot = 0,0,0,1
+	attRot0 = 0,0.3826835,0,0.9238796
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = -0.02,1.016604,-1.279861e-11
+		rot = 0,0,0,1
+		dir = -0.01966954,0.9998065,-1.258714e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = strutConnector_4294600403
+	partName = CompoundPart
+	persistentId = 1999703
+	pos = 0.714139,39.73024,-0.7148111
+	attPos = 0,0,0
+	attPos0 = -0.7141779,0,-0.7141779
+	rot = 0,-0.9238795,0,0.3826834
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.3826835,0,0.9238796
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = -0.02,1.016604,1.831403e-11
+		rot = 0,0,0,1
+		dir = -0.01966954,0.9998065,1.801142e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
 	part = RelayAntenna50_4294600039
 	partName = Part
 	persistentId = 1999339
@@ -6055,7 +6239,7 @@ PART
 	attRot0 = 0,-0.7071068,0,0.7071068
 	mir = 1,1,1
 	symMethod = Radial
-	autostrutMode = Off
+	autostrutMode = Grandparent
 	rigidAttachment = True
 	istg = 0
 	resPri = 0
