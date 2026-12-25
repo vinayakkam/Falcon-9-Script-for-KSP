@@ -1554,7 +1554,8 @@ function flyBooster {
         local speed is ship:velocity:surface:mag.
         local oneNet is max(2, modeThrust[2] * 0.9 / ship:mass - gravity()).
         local overH is clamp(handover ^ 2 / oneNet + 29, 120, 400).
-        if engAsked = 1 and not rescued and vz > -handover - 2 { setEngines(2). }
+        // Only when the center engine can still stop it in the height that is left.
+        if engAsked = 1 and not rescued and vz > -handover - 2 and vz ^ 2 / (2 * oneNet) + 12 < h { setEngines(2). }
         local hold is false.
         if not overPad and engMode = 2 and not engWaiting and h < overH {
             if not hasPad or fuelFrac(myTank) < 0.02 or (toPad:mag < 4 and vh:mag < 1 and tilt() < 4) { set overPad to true. }
