@@ -3,23 +3,23 @@
 Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 countdown, ascent, staging, second stage to orbit, booster recovery (droneship, ocean landing or return to a landing pad), satellite deployment and second stage deorbit, and a SpaceX-webcast-style telemetry overlay.
 
 ## Screenshots
-Both side boosters of a Ghidorah Heavy standing on their landing zones:
+Both side boosters of a Jaguar Heavy standing on their landing zones:
 
 ![Both side boosters landed](docs/screenshots/heavy-side-boosters-landed.jpg)
 
-Center core of a Ghidorah Heavy on the droneship, with the deck camera's view at the top right:
+Center core of a Jaguar Heavy on the droneship, with the deck camera's view at the top right:
 
 ![Heavy core on the droneship](docs/screenshots/heavy-core-droneship.jpg)
 
-Ghidorah 9 booster on its landing pad:
+Jaguar 9 booster on its landing pad:
 
 ![Booster on the landing pad](docs/screenshots/booster-landed.jpg)
 
-Ghidorah 9 booster on the VAB roof helipad:
+Jaguar 9 booster on the VAB roof helipad:
 
 ![Booster on the VAB roof](docs/screenshots/vab-roof-landing.jpg)
 
-Ghidorah 9 booster on the droneship, 3 km off the KSC coast:
+Jaguar 9 booster on the droneship, 3 km off the KSC coast:
 
 ![Booster on the droneship](docs/screenshots/droneship-landing.jpg)
 
@@ -39,6 +39,7 @@ The communications satellite on station in a 100 km orbit:
 | `Script/*` | `<KSP>/Ships/Script/` (kOS archive `0:/`) |
 | `GameData/FalconTools/StrongParts.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage exhaust, landing legs are stronger, tanks carry 2000 units of battery so long coasts do not run flat; delete it for the original limits) |
 | `GameData/FalconTools/DroneShip.cfg` | `<KSP>/GameData/FalconTools/` (Kerbal Konstructs places Tundra Space Center's barge at a fixed spot in the sea; change its latitude/longitude here to move it) |
+| `GameData/FalconTools/Skins/`, `GameData/FalconTools/Flags/` | `<KSP>/GameData/FalconTools/` (the Jaguar skin and mission flag) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
 
@@ -49,10 +50,12 @@ Load one of these in the VAB and launch. Do not press Space; the script stages.
 
 | Craft | Payload |
 |---|---|
-| **RF Ghidorah 9** | none |
-| **RF Ghidorah Heavy** | none |
-| **RF Ghidorah 9 ComSat** | one communications satellite of 19 parts: ion engine, propulsion module, payload module with a pointing dish, 2 m relay dish, two 7 m solar wings, two folding antennas, magnetometer boom, gold foil tanks, radiators, batteries, sensors and lights |
-| **RF Ghidorah Heavy ComSat** | two of these satellites stacked, the relay dish on the upper one |
+| **Jaguar 9** | none |
+| **Jaguar Heavy** | none |
+| **Jaguar 9 ComSat** | one communications satellite of 19 parts: ion engine, propulsion module, payload module with a pointing dish, 2 m relay dish, two 7 m solar wings, two folding antennas, magnetometer boom, gold foil tanks, radiators, batteries, sensors and lights |
+| **Jaguar Heavy ComSat** | two of these satellites stacked, the relay dish on the upper one |
+
+The boosters carry the Jaguar skin: JAGUAR down the side of the tank and the full name on the interstage. Tundra's soot shader draws it, so *Booster soot* in the setup window and *Toggle Soot* in a part's right-click menu darken it together with the paint. `tools/make_skins.py` draws the textures. Give it your own logo (dark on a transparent background) and it also goes on the top of the tanks, the interstage and the flag: `python make_skins.py <KSP>/GameData/FalconTools logo.png`. Only the Jaguar crafts point to these textures; Tundra's own files and every other ship stay unchanged.
 
 The setup window opens on the pad:
 - **Orbit**: target circular orbit (>= 71 km).
