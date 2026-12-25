@@ -1,6 +1,10 @@
 // Extra live camera views, like the SpaceX webcasts: while the main camera follows one stage, up to three panels on the
 // right show the other stages of the mission. Drawn by Webcast.OnGUI.
 //
+// Onboard views use the HullcamVDS cameras on the rocket, found by their kOS name tags: cam_core / cam_side1 / cam_side2
+// (booster, looking down), cam_engine (second stage engine) and cam_payload (payload deck, looking up). Position,
+// direction and field of view come from the Hullcam part. Without such a part the stage is shown from outside.
+//
 // KSP draws a frame with three cameras (stars, scaled-down planets, local scenery). Each panel repeats that stack from
 // its own viewpoint into a texture. The panels take turns, one per rendered frame at most, so the cost stays small.
 // Limit: KSP only builds detailed ground around the active vessel, so far away from it the ground is the coarse planet.
@@ -14,14 +18,15 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class CameraViews : MonoBehaviour
     {
-        public class View { public Vessel vessel; public string label; public RenderTexture tex; public float since; public bool ready; }
+        public class View { public Vessel vessel; public Part cam; public string label; public RenderTexture tex; public float since; public bool ready; }
 
         const int Width = 640, Height = 360;
         const float FramesPerSecond = 24;      // per panel
         const float LandedSeconds = 12;        // a landed booster stays on screen this long
 
         public static readonly List<View> Views = new List<View>();
-        static readonly string[] Tags = { "upper", "core", "side1", "side2" };
+        static readonly string[] Tags = { "sat2", "sat1", "upper", "core", "side1", "side2" };
+        const int MaxViews = 3;
         readonly Dictionary<string, float> landedAt = new Dictionary<string, float>();
         Camera stars, planets, local;
         float nextPick, nextFrame, nextReport;
@@ -39,17 +44,50 @@ namespace FalconTools
         }
 
         // Which stages to show: every mission stage that is flying on its own and is not on the main camera.
+        Vessel framed;
+        float frameAt;
+
+        // Moves the main camera twice: beside the second stage before it releases the satellites, so that they don't drift
+        // through the picture, and back from the satellite in the closing shot until its wings fit. After that it's the player's.
+        void FrameMainView()
+        {
+            Vessel v = FlightGlobals.ActiveVessel;
+            if (!Webcast.Active || !Webcast.InOrbit || v == null || MapView.MapIsEnabled) { framed = null; return; }
+            bool sat = Webcast.FindTagged(v, "sat1") != null || Webcast.FindTagged(v, "sat2") != null;
+            if (v == framed || !sat) return;
+            if (frameAt == 0) { frameAt = Time.unscaledTime + 1; return; }   // let KSP finish switching the vessel
+            if (Time.unscaledTime < frameAt) return;
+            frameAt = 0;
+            framed = v;
+            // From the sunlit side, a little above, with Kerbin behind, and from where the flight goes to the left:
+            // the small views are on the right.
+            Vector3 sun = (Planetarium.fetch.Sun.position - v.CoMD).normalized, up = v.upAxis, along = v.transform.up;
+            bool stage = Webcast.FindTagged(v, "upper") != null;
+            Vector3 side = Vector3.Cross(along, up).normalized;
+            float far = stage ? 20 : v.parts.Exists(p => p.partInfo.name == "largeSolarPanel") ? 24 : 13;
+            FlightCamera cam = FlightCamera.fetch;
+            for (int i = 0; i < 2; i++, side = -side)   // which way is left depends on KSP's camera mode: look, then mirror
+            {
+                Vector3 dir = stage ? 0.8f * side + 0.6f * Vector3.ProjectOnPlane(sun, along).normalized + 0.2f * up : sun + 0.5f * side + 0.25f * up;
+                cam.SetCamCoordsFromPosition(cam.GetPivot().position + dir.normalized * far);
+                if (Vector3.Dot(cam.GetPivot().right, along) < 0) break;
+            }
+            Debug.Log("[FalconTools] main view framed for " + v.vesselName);
+        }
+
         void Pick()
         {
-            List<KeyValuePair<Vessel, string>> want = new List<KeyValuePair<Vessel, string>>();
+            FrameMainView();
+            List<View> want = new List<View>();
             Vessel main = FlightGlobals.ActiveVessel;
             if (Webcast.ShowViews && main != null && !MapView.MapIsEnabled)
             {
                 bool heavy = Webcast.IsHeavy;
                 foreach (string tag in Tags)
                 {
+                    if (tag == "core" && Webcast.CoreExpended) continue;
                     Vessel v = Webcast.FindTagged(tag);
-                    if (v == null || v == main || v.packed && !v.loaded || want.Exists(w => w.Key == v)) continue;
+                    if (v == null || v == main || v.packed && !v.loaded || want.Exists(w => w.vessel == v)) continue;
                     if (v.LandedOrSplashed)
                     {
                         float at;
@@ -57,21 +95,79 @@ namespace FalconTools
                         if (Time.time - at > LandedSeconds) continue;
                     }
                     else landedAt.Remove(tag);
-                    want.Add(new KeyValuePair<Vessel, string>(v,
-                        tag == "upper" ? "SECOND STAGE" : tag == "core" ? (heavy ? "CENTER CORE" : "FIRST STAGE") : "SIDE BOOSTER"));
-                    if (want.Count == 3) break;
+                    // Once the payload is out, the landed or lost boosters are no longer part of the show.
+                    bool sat = tag.StartsWith("sat"), upper = tag == "upper";
+                    if (sat && Webcast.FindTagged(v, "upper") != null) continue;   // still on the second stage
+                    if (Webcast.PayloadPhase && !sat && !upper) continue;
+                    View w0 = new View { vessel = v };
+                    if (upper) w0.cam = UpperCam(v);
+                    w0.label = sat ? v.vesselName.ToUpperInvariant() : upper ? (w0.cam != null ? "SECOND STAGE ONBOARD" : "SECOND STAGE")
+                        : tag == "core" ? (heavy ? "CENTER CORE" : "FIRST STAGE") : "SIDE BOOSTER";
+                    want.Add(w0);
+                    if (want.Count == MaxViews) break;
                 }
+                // Onboard camera of the vessel on the main view.
+                Part cam = want.Count < MaxViews ? MainCam(main) : null;
+                if (cam != null) want.Add(new View { vessel = main, cam = cam, label = "ONBOARD CAMERA" });
             }
             for (int i = Views.Count - 1; i >= 0; i--)
-                if (Views[i].vessel == null || !want.Exists(w => w.Key == Views[i].vessel))
+                if (Views[i].vessel == null || !want.Exists(w => Same(w, Views[i])))
                 {
                     if (Views[i].tex != null) { Views[i].tex.Release(); Destroy(Views[i].tex); }
                     Views.RemoveAt(i);
                 }
-            foreach (KeyValuePair<Vessel, string> w in want)
-                if (!Views.Exists(x => x.vessel == w.Key))
-                    Views.Add(new View { vessel = w.Key, label = w.Value, since = Time.unscaledTime,
-                                         tex = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) });
+            foreach (View w in want)
+            {
+                View old = Views.Find(x => Same(x, w));
+                if (old != null) { old.label = w.label; continue; }
+                w.since = Time.unscaledTime;
+                w.tex = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
+                Views.Add(w);
+            }
+        }
+
+        static bool Same(View a, View b) { return a.vessel == b.vessel && a.cam == b.cam; }
+
+        // Second stage: the engine while it is flying to orbit and leaving it, the payload in between.
+        static Part UpperCam(Vessel v)
+        {
+            return Webcast.FindTagged(v, Webcast.InOrbit && !Webcast.Deorbiting ? "cam_payload" : "cam_engine");
+        }
+
+        static Part MainCam(Vessel v)
+        {
+            if (v.LandedOrSplashed && v.situation != Vessel.Situations.PRELAUNCH) return null;
+            foreach (string tag in new[] { "core", "side1", "side2" })   // the whole rocket on the way up, or a booster
+                if (Webcast.FindTagged(v, tag) != null) return Webcast.FindTagged(v, "cam_" + tag);
+            return Webcast.FindTagged(v, "upper") != null ? UpperCam(v) : null;
+        }
+
+        // Camera of a Hullcam part. A part with two cameras (the booster camera looks up and down) has one module for each:
+        // take the one looking down the rocket, on the payload deck the one looking up.
+        static bool HullCamera(Part p, out Vector3 pos, out Quaternion rot, out float fov)
+        {
+            pos = Vector3.zero; rot = Quaternion.identity; fov = 0;
+            bool lookUp = Webcast.FindTagged(p.vessel, "cam_payload") == p;
+            float best = float.MinValue;
+            foreach (PartModule m in p.Modules)
+            {
+                if (!m.moduleName.StartsWith("MuMechModuleHullCamera")) continue;
+                Vector3 dir = p.transform.TransformDirection(Field(m, "cameraForward", Vector3.forward));
+                float score = Vector3.Dot(dir, p.vessel.ReferenceTransform.up) * (lookUp ? 1 : -1);
+                if (score <= best) continue;
+                best = score;
+                pos = p.transform.TransformPoint(Field(m, "cameraPosition", Vector3.zero)) + p.transform.right * (p.partInfo.name.StartsWith("hc") && !lookUp ? 0.12f : 0);
+                rot = Quaternion.LookRotation(dir, p.transform.TransformDirection(Field(m, "cameraUp", Vector3.up)));
+                object max = m.Fields.GetValue("cameraFoVMax");
+                fov = Mathf.Clamp(max is float ? (float)max : 60, 20, 90);
+            }
+            return fov > 0;
+        }
+
+        static Vector3 Field(PartModule m, string name, Vector3 other)
+        {
+            object v = m.Fields.GetValue(name);
+            return v is Vector3 ? (Vector3)v : other;
         }
 
         IEnumerator RenderLoop()
@@ -136,9 +232,18 @@ namespace FalconTools
             Vector3 north = Vector3.ProjectOnPlane(v.vessel.mainBody.transform.up, up).normalized;
             Vector3 east = Vector3.Cross(up, north);
             float size = 12;
+            bool small = v.vessel.GetTotalMass() < 5;   // a satellite: go closer
+            if (small) size = 6.5f;                     // its wings reach 8 m
             foreach (Part p in v.vessel.parts) size = Mathf.Max(size, (p.transform.position - center).magnitude + 3);
-            Vector3 pos = center + (-north * 0.9f - east * 0.35f + up * 0.25f).normalized * size * 3.2f;
+            Vector3 pos = center + (-north * 0.9f - east * 0.35f + up * 0.25f).normalized * size * (small ? 1.7f : 3.2f);
             Quaternion rot = Quaternion.LookRotation(center - pos, up);
+            float fov = 45;
+            bool onboard = false;
+            if (v.cam != null)
+            {
+                Vector3 hullPos; Quaternion hullRot; float hullFov;
+                if (onboard = HullCamera(v.cam, out hullPos, out hullRot, out hullFov)) { pos = hullPos; rot = hullRot; fov = hullFov; }
+            }
 
             stars.transform.position = ScaledCamera.Instance.galaxyCamera.transform.position;
             stars.transform.rotation = rot;
@@ -146,7 +251,8 @@ namespace FalconTools
             planets.transform.rotation = rot;
             local.transform.position = pos;
             local.transform.rotation = rot;
-            local.nearClipPlane = 0.5f;
+            local.nearClipPlane = onboard ? 0.05f : 0.5f;
+            stars.fieldOfView = planets.fieldOfView = local.fieldOfView = fov;
 
             // KSP hides the scaled planet while the active vessel is low. A stage high above still has to see it.
             ScaledSpaceFader fader = v.vessel.altitude > 30000 && v.vessel.mainBody.scaledBody != null
@@ -161,12 +267,18 @@ namespace FalconTools
                 planet.enabled = true;
                 planet.material.SetFloat(fader.floatName, 1);
             }
+            // The lens sits inside the camera's housing: leave the housing out of its own picture.
+            List<Renderer> housing = new List<Renderer>();
+            if (onboard)
+                foreach (Renderer r in v.cam.FindModelComponents<Renderer>())
+                    if (r.enabled) { housing.Add(r); r.enabled = false; }
             try
             {
                 foreach (Camera c in new[] { stars, planets, local }) { c.targetTexture = v.tex; c.Render(); c.targetTexture = null; }
             }
             finally
             {
+                foreach (Renderer r in housing) r.enabled = true;
                 if (planet != null) { planet.enabled = wasOn; planet.material.SetFloat(fader.floatName, wasFade); }
             }
         }
