@@ -919,6 +919,8 @@ function flyUpper {
     // An expended core could reach the target on its own; it stops at 85 % and the second stage does the exact rest.
     local mecoApo is choose 0.85 * tgt if heavy and c["coreMode"] = "Expend" else tgt.
     until fuelFrac(coreTank) <= coreReserve or apoapsis > mecoApo or (coreReturns and returnMargin(c["pads"][corePlace]) < 1150) {
+        // About 10 s before the engine cutoff FalconTools switches on the interstage camera.
+        if fuelFrac(coreTank) < coreReserve + 0.08 or apoapsis > 0.7 * mecoApo { mark("SEP VIEW"). }
         upperTick(). wait 0.
     }
     if coreReturns { say("core shuts down with " + round(fuelFrac(coreTank) * 100) + " % fuel for the flight back"). }
