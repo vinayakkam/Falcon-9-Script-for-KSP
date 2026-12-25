@@ -624,7 +624,9 @@ function fire {
 
 function ignite {
     local n is 0.
-    for e in ship:engines { if not e:ignition { e:activate(). set n to n + 1. } }
+    for e in ship:engines {
+        if not e:ignition and e:name <> "ionEngine" { e:activate(). set n to n + 1. }  // the satellites' own engines stay off
+    }
     if n = 0 and kuniverse:activevessel = ship { wait until stage:ready. stage. }
 }
 
