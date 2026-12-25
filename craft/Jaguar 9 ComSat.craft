@@ -1,12 +1,12 @@
-ship = RF Ghidorah 9
+ship = Jaguar 9 ComSat
 version = 1.12.5
-description = RF Ghidorah 9 with kOS mission computers (boot /boot/falcon.ks). Set up the mission in the kOS window on the pad.
+description = Jaguar 9 ComSat with kOS mission computers (boot /boot/falcon.ks). Set up the mission in the kOS window on the pad.
 type = VAB
 size = 9.71933746,47.7447929,14.5349178
 steamPublishedFileId = 0
 persistentId = 877107822
 rot = 0,0,0,0
-missionFlag = TundraExploration/Flags/TELogo
+missionFlag = FalconTools/Flags/Jaguar
 vesselType = Debris
 OverrideDefault = False,False,False,False
 OverrideActionControl = 0,0,0,0
@@ -41,11 +41,16 @@ PART
 	link = TE.19.F9.Fairing_4293448662
 	link = TE.19.F9.Fairing_4293447312
 	link = TE.19.F9.S2.Tank_4293213084
-	attN = top,Null_0_0|0.386000007|0_0|1|0_0|0.386000007|0_0|1|0
+	attN = top,ionEngine_4294600010_0|0.386|0_0|1|0_0|0.386|0_0|1|0
 	attN = fairing2,TE.19.F9.Fairing_4293448662_0|3.38000011|1.31500006_0|1|0_0|3.38000011|1.31500006_0|1|0
 	attN = fairing1,TE.19.F9.Fairing_4293447312_0|3.38000011|-1.31500006_0|1|0_0|3.38000011|-1.31500006_0|1|0
 	attN = bottom,TE.19.F9.S2.Tank_4293213084_0|-0.381999999|0_0|-1|0_0|-0.381999999|0_0|-1|0
 	link = hc.navcam_4294600002
+	link = ionEngine_4294600010
+	link = strutConnector_4294600400
+	link = strutConnector_4294600401
+	link = strutConnector_4294600402
+	link = strutConnector_4294600403
 	EVENTS
 	{
 	}
@@ -652,7 +657,7 @@ PART
 	mir = 1,1,1
 	symMethod = Radial
 	autostrutMode = Off
-	rigidAttachment = False
+	rigidAttachment = True
 	istg = 0
 	resPri = 0
 	dstg = 0
@@ -1860,6 +1865,12 @@ PART
 		isEnabled = True
 		selectedIndex = 0
 		toggleSoot = False
+		Flag1Active = True
+		Flag1TexturePath = FalconTools/Skins/Jaguar_9
+		Flag2Active = False
+		Flag2TexturePath = FalconTools/Skins/Emblem
+		Flag3Active = False
+		Flag3TexturePath = FalconTools/Skins/Emblem
 		stagingEnabled = True
 		EVENTS
 		{
@@ -2055,6 +2066,12 @@ PART
 		isEnabled = True
 		selectedIndex = 0
 		toggleSoot = False
+		Flag1Active = True
+		Flag1TexturePath = FalconTools/Skins/Emblem
+		Flag2Active = True
+		Flag2TexturePath = FalconTools/Skins/Jaguar_Vertical
+		Flag3Active = False
+		Flag3TexturePath = FalconTools/Skins/Emblem
 		stagingEnabled = True
 		EVENTS
 		{
@@ -5437,4 +5454,815 @@ PART
 		isEnabled = True
 		nameTag = cam_payload
 	}
+}
+PART
+{
+	part = ionEngine_4294600010
+	partName = Part
+	persistentId = 1999310
+	pos = -3.884879e-05,40.30324,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,0.5730001,0
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0.7071068,0,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = True
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = bottom,TE.F9.Fairing.Adapter_4293452858_0|-0.187|0_0|-1|0_0|-0.187|0_0|-1|0
+	attN = top,MtmStage_4294600011_0|0.2136|0_0|1|0_0|0.2136|0_0|1|0
+	link = MtmStage_4294600011
+}
+PART
+{
+	part = MtmStage_4294600011
+	partName = Part
+	persistentId = 1999311
+	pos = -3.884879e-05,41.46684,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,1.1636,0
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = True
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = top,ionEngine_4294600010_0|-0.95|0_0|-1|0_0|-0.95|0_0|-1|0
+	attN = bottom,MpoProbe_4294600012_0|0|0_0|1|0_0|0|0_0|1|0
+	link = MpoProbe_4294600012
+	link = largeSolarPanel_4294600016
+	link = HighGainAntenna5.v2_4294600017
+	link = batteryPack_4294600018
+	link = externalTankRound_4294600019
+	link = radPanelSm_4294600020
+	link = largeSolarPanel_4294600022
+	link = HighGainAntenna5.v2_4294600023
+	link = batteryPack_4294600024
+	link = externalTankRound_4294600025
+	link = radPanelSm_4294600026
+	link = Magnetometer_4294600028
+	link = sensorThermometer_4294600029
+	link = kOSMachineRad_4294800010
+	RESOURCE
+	{
+		name = ElectricCharge
+		amount = 4000
+		maxAmount = 4000
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+	RESOURCE
+	{
+		name = XenonGas
+		amount = 1500
+		maxAmount = 3800
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+}
+PART
+{
+	part = MpoProbe_4294600012
+	partName = Part
+	persistentId = 1999312
+	pos = -3.884879e-05,41.96684,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,0.5,0
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0.7071068,0,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = True
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = bottom,MtmStage_4294600011_0|-0.5|0_0|-1|0_0|-0.5|0_0|-1|0
+	attN = top,RelayAntenna50_4294600039_0|0.5|0_0|1|0_0|0.5|0_0|1|0
+	link = navLight1_4294600021
+	link = navLight1_4294600027
+	link = RelayAntenna50_4294600039
+	RESOURCE
+	{
+		name = LiquidFuel
+		amount = 18
+		maxAmount = 45
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+	RESOURCE
+	{
+		name = Oxidizer
+		amount = 22
+		maxAmount = 55
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+	RESOURCE
+	{
+		name = ElectricCharge
+		amount = 1000
+		maxAmount = 1000
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+}
+PART
+{
+	part = largeSolarPanel_4294600016
+	partName = Part
+	persistentId = 1999316
+	pos = 0.6699612,41.41684,0.04936671
+	attPos = 0,0,0
+	attPos0 = 0.67,-0.05,0.05
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = 0,1,0,6.123234e-17
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = HighGainAntenna5.v2_4294600017
+	partName = Part
+	persistentId = 1999317
+	pos = 0.2799612,41.34684,0.7393667
+	attPos = 0,0,0
+	attPos0 = 0.28,-0.12,0.74
+	rot = 0.7071068,0,-4.32978e-17,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0.7071068,0,-4.32978e-17,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = batteryPack_4294600018
+	partName = Part
+	persistentId = 1999318
+	pos = 0.2999612,40.84684,0.7393667
+	attPos = 0,0,0
+	attPos0 = 0.3,-0.62,0.74
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = 0,1,0,6.123234e-17
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = externalTankRound_4294600019
+	partName = Part
+	persistentId = 1999319
+	pos = 0.4199612,40.54684,-1.030633
+	attPos = 0,0,0
+	attPos0 = 0.42,-0.92,-1.03
+	rot = 0,-0.7933533,0,0.6087614
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.7933533,0,0.6087614
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = radPanelSm_4294600020
+	partName = Part
+	persistentId = 1999320
+	pos = 0.3599612,40.98684,-0.7206333
+	attPos = 0,0,0
+	attPos0 = 0.36,-0.48,-0.72
+	rot = 0,-0.1305262,0,0.9914449
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.1305262,0,0.9914449
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = navLight1_4294600021
+	partName = Part
+	persistentId = 1999321
+	pos = 0.7199612,42.40684,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,0.44,0.72
+	rot = 0,0.7071068,0,-0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,1,0,0
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MpoProbe_4294600012
+}
+PART
+{
+	part = largeSolarPanel_4294600022
+	partName = Part
+	persistentId = 1999322
+	pos = -0.6700388,41.41684,0.04936671
+	attPos = 0,0,0
+	attPos0 = -0.67,-0.05,0.05
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = HighGainAntenna5.v2_4294600023
+	partName = Part
+	persistentId = 1999323
+	pos = -0.2800388,41.34684,0.7393667
+	attPos = 0,0,0
+	attPos0 = -0.28,-0.12,0.74
+	rot = 0.7071068,0,-4.32978e-17,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0.7071068,0,-4.32978e-17,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = batteryPack_4294600024
+	partName = Part
+	persistentId = 1999324
+	pos = -0.3000388,40.84684,0.7393667
+	attPos = 0,0,0
+	attPos0 = -0.3,-0.62,0.74
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = 0,1,0,6.123234e-17
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = externalTankRound_4294600025
+	partName = Part
+	persistentId = 1999325
+	pos = -0.4200388,40.54684,-1.030633
+	attPos = 0,0,0
+	attPos0 = -0.42,-0.92,-1.03
+	rot = 0,-0.6087614,0,0.7933533
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.6087614,0,0.7933533
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = radPanelSm_4294600026
+	partName = Part
+	persistentId = 1999326
+	pos = -0.3600388,40.98684,-0.7206333
+	attPos = 0,0,0
+	attPos0 = -0.36,-0.48,-0.72
+	rot = 0,0.1305262,0,0.9914449
+	attRot = 0,0,0,1
+	attRot0 = 0,0.1305262,0,0.9914449
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = navLight1_4294600027
+	partName = Part
+	persistentId = 1999327
+	pos = -0.7200388,42.40684,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,0.44,-0.72
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MpoProbe_4294600012
+}
+PART
+{
+	part = Magnetometer_4294600028
+	partName = Part
+	persistentId = 1999328
+	pos = -3.884879e-05,40.86684,0.7393667
+	attPos = 0,0,0
+	attPos0 = 0,-0.6,0.74
+	rot = 0.7071068,0,-4.32978e-17,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0.7071068,0,-4.32978e-17,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = sensorThermometer_4294600029
+	partName = Part
+	persistentId = 1999329
+	pos = -3.884879e-05,41.16684,0.7393667
+	attPos = 0,0,0
+	attPos0 = 0,-0.3,0.74
+	rot = 0,1,0,6.123234e-17
+	attRot = 0,0,0,1
+	attRot0 = 0,1,0,6.123234e-17
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+}
+PART
+{
+	part = kOSMachineRad_4294800010
+	partName = Part
+	persistentId = 1999110
+	pos = 0.6799612,41.16684,-0.3306333
+	attPos = 0,0,0
+	attPos0 = 0.68,-0.3,-0.33
+	rot = 0,-0.1305262,0,0.9914449
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.1305262,0,0.9914449
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,MtmStage_4294600011
+	MODULE
+	{
+		name = kOSProcessor
+		isEnabled = True
+		bootFile = /boot/falcon.ks
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = sat1
+	}
+	RESOURCE
+	{
+		name = ElectricCharge
+		amount = 5
+		maxAmount = 5
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+}
+PART
+{
+	part = strutConnector_4294600400
+	partName = CompoundPart
+	persistentId = 1999700
+	pos = 0.714139,39.73024,0.7135446
+	attPos = 0,0,0
+	attPos0 = 0.7141779,0,-0.7141779
+	rot = 0,0.9238795,0,0.3826834
+	attRot = 0,0,0,1
+	attRot0 = 0,0.9238796,0,-0.3826835
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = 0.33,1.016604,1.279864e-11
+		rot = 0,0,0,1
+		dir = 0.3087507,0.951143,1.197451e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = strutConnector_4294600401
+	partName = CompoundPart
+	persistentId = 1999701
+	pos = -0.7142167,39.73024,0.7135446
+	attPos = 0,0,0
+	attPos0 = 0.7141779,0,0.7141779
+	rot = 0,0.3826834,0,0.9238795
+	attRot = 0,0,0,1
+	attRot0 = 0,0.9238796,0,0.3826835
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = 0.33,1.016604,-1.831406e-11
+		rot = 0,0,0,1
+		dir = 0.3087507,0.951143,-1.713478e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = strutConnector_4294600402
+	partName = CompoundPart
+	persistentId = 1999702
+	pos = -0.7142167,39.73024,-0.7148111
+	attPos = 0,0,0
+	attPos0 = -0.7141779,0,0.7141779
+	rot = 0,-0.3826834,0,0.9238795
+	attRot = 0,0,0,1
+	attRot0 = 0,0.3826835,0,0.9238796
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = -0.02,1.016604,-1.279861e-11
+		rot = 0,0,0,1
+		dir = -0.01966954,0.9998065,-1.258714e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = strutConnector_4294600403
+	partName = CompoundPart
+	persistentId = 1999703
+	pos = 0.714139,39.73024,-0.7148111
+	attPos = 0,0,0
+	attPos0 = -0.7141779,0,-0.7141779
+	rot = 0,-0.9238795,0,0.3826834
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.3826835,0,0.9238796
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 1
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	srfN = srfAttach,TE.F9.Fairing.Adapter_4293452858
+	PARTDATA
+	{
+		tgt = 4294600011
+		pos = -0.02,1.016604,1.831403e-11
+		rot = 0,0,0,1
+		dir = -0.01966954,0.9998065,1.801142e-11
+	}
+	MODULE
+	{
+		name = CModuleLinkedMesh
+		isEnabled = True
+	}
+	MODULE
+	{
+		name = CModuleStrut
+		isEnabled = True
+	}
+}
+PART
+{
+	part = RelayAntenna50_4294600039
+	partName = Part
+	persistentId = 1999339
+	pos = -3.884879e-05,42.46684,-0.0006332907
+	attPos = 0,0,0
+	attPos0 = 0,0.5,0
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.7071068,0,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Grandparent
+	rigidAttachment = True
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = bottom,MpoProbe_4294600012_0|0|0_0|-1|0_0|0|0_0|-1|0
 }

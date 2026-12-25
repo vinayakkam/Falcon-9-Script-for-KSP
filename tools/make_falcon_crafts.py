@@ -1,4 +1,4 @@
-"""Make kOS-equipped Ghidorah 9 / Ghidorah Heavy crafts from Tundra Exploration's example crafts.
+"""Make the kOS-equipped Jaguar 9 / Jaguar Heavy crafts from Tundra Exploration's example crafts.
 
 - Adds a radial kOS core (CX-4181 radial, boot /boot/falcon.ks) to the S2 tank (tag "upper") and to every
   S1 booster tank (tag "core", plus "side1"/"side2" on the Heavy).
@@ -6,8 +6,9 @@
   the erector can settle and let the rocket lean). The clamps release on the erector's stage.
 - Adds HullcamVDS cameras: one on every booster looking down (tags "cam_core", "cam_side1", "cam_side2"), one on the S2
   tank looking at the engine ("cam_engine") and one on the payload adapter looking up at the payload ("cam_payload").
-- Writes a second version of each rocket with satellites under the fairing: one on the Ghidorah 9, two on the Heavy. Each
+- Writes a second version of each rocket with satellites under the fairing: one on the Jaguar 9, two on the Heavy. Each
   has its own kOS core (tags "sat1", "sat2"), which opens the solar panels and antennas after the release.
+- Puts the Jaguar skin (make_skins.py) on the boosters: the emblem at the top of the tank, the name below it.
 
 usage: python make_falcon_crafts.py <Tundra Ships/VAB dir> <stock Ships/VAB dir> <output dir>
 """
@@ -210,6 +211,15 @@ def find_template(stock_vab):
             if name_of(b) == "launchClamp1": return b
     raise SystemExit("no launchClamp1 in stock crafts")
 
+def skin(block, decals):
+    """Set the decals of a part's soot shader: {1: texture, 2: ..., 3: ...}, None switches one off."""
+    at = block.index("\t\tname = ModuleTundraSoot")
+    end = block.index("\t}", at)
+    block[at:end] = [l for l in block[at:end] if not l.startswith("\t\tFlag")]
+    at += next(k for k, l in enumerate(block[at:end]) if l.startswith("\t\ttoggleSoot")) + 1
+    block[at:at] = [l for n, tex in decals.items() for l in ("\t\tFlag%dActive = %s" % (n, tex is not None),
+                                                          "\t\tFlag%dTexturePath = %s" % (n, "FalconTools/" + (tex or "Skins/Emblem")))]
+
 def make(src, clamp_template, dst, name, sats=0):
     header, blocks = split(open(src, encoding="utf-8-sig").read().splitlines())
 
@@ -249,8 +259,15 @@ def make(src, clamp_template, dst, name, sats=0):
         tank = next(b for b in blocks if name_of(b) == "TE.19.F9.S2.Tank")
         tank[tank.index("\trigidAttachment = False")] = "\trigidAttachment = True"
 
+    heavy = "Heavy" in name
+    for b in blocks:
+        if name_of(b) == "TE.19.F9.S1.Tank": skin(b, {1: "Skins/Emblem", 2: "Skins/Jaguar_Vertical", 3: None})
+        if name_of(b) == "TE.19.F9.S1.Interstage":
+            skin(b, {1: None if heavy else "Skins/Jaguar_9", 2: "Skins/Jaguar_Heavy" if heavy else None, 3: None})
+
     out = []
     for l in header:
+        if l.startswith("missionFlag = "): l = "missionFlag = FalconTools/Flags/Jaguar"
         if l.startswith("ship = "): l = "ship = " + name
         elif l.startswith("description = "):
             l = "description = " + name + " with kOS mission computers (boot /boot/falcon.ks). Set up the mission in the kOS window on the pad."
@@ -263,7 +280,7 @@ def make(src, clamp_template, dst, name, sats=0):
 if __name__ == "__main__":
     tundra, stock, out = sys.argv[1], sys.argv[2], sys.argv[3]
     tpl = find_template(stock)
-    for src, name, sats in (("Ghidorah 9 - Fairing", "RF Ghidorah 9", 1), ("Ghidorah Heavy - Fairing", "RF Ghidorah Heavy", 2)):
+    for src, name, sats in (("Ghidorah 9 - Fairing", "Jaguar 9", 1), ("Ghidorah Heavy - Fairing", "Jaguar Heavy", 2)):
         src = os.path.join(tundra, src + ".craft")
         make(src, tpl, os.path.join(out, name + ".craft"), name)
         make(src, tpl, os.path.join(out, name + " ComSat.craft"), name + " ComSat", sats)
