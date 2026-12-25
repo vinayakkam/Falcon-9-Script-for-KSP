@@ -407,10 +407,20 @@ function webcast {
     parameter c, on.
     local nlist is "".
     for e in timeline { set nlist to nlist + (choose "," if nlist:length > 0 else "") + e. }
+    // Where the boosters land: FalconTools puts a camera there.
+    local padLines is "".
+    for who in list("core", "side1", "side2") {
+        local m is choose c["coreMode"] if who = "core" else c["sideMode"].
+        local p is choose shipName if m = "Droneship" else c[who + "Pad"].
+        if (m = "KSC pad" or m = "Droneship") and (who = "core" or c["heavy"]) and c["pads"]:haskey(p) {
+            local g is c["pads"][p].
+            set padLines to padLines + nl + "pad_" + who + "=" + p + ";" + g[0] + ";" + g[1] + ";" + g[2].
+        }
+    }
     writeFile("webcast.txt", "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl
         + "title=" + ship:name:toupper + nl + "mission=" + c["orbit"] + " KM ORBIT" + nl
         + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "views=" + (choose "1" if c["views"] else "0") + nl
-        + "core=" + (choose "expended" if c["coreMode"] = "Expend" else "recovered") + nl + "timeline=" + nlist).
+        + "core=" + (choose "expended" if c["coreMode"] = "Expend" else "recovered") + nl + "timeline=" + nlist + padLines).
 }
 
 // Control window during flight: phase, recent events, abort.
