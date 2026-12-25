@@ -7,6 +7,10 @@ Both side boosters of a Ghidorah Heavy standing on their landing zones:
 
 ![Both side boosters landed](docs/screenshots/heavy-side-boosters-landed.jpg)
 
+Center core of a Ghidorah Heavy on the droneship, with the deck camera's view at the top right:
+
+![Heavy core on the droneship](docs/screenshots/heavy-core-droneship.jpg)
+
 Ghidorah 9 booster on its landing pad:
 
 ![Booster on the landing pad](docs/screenshots/booster-landed.jpg)
