@@ -15,7 +15,10 @@ namespace FalconTools
         const int Ticks = 12;
         readonly Queue<string> record = new Queue<string>();
         int reported;
-        float quietUntil, nextLine, worstSince;
+        float quietUntil, nextLine, worstSince, nextBlow;
+        Vessel lastVessel;
+        Vector3 lastSpin;
+        int lastParts;
 
         void Start() { GameEvents.onPartJointBreak.Add(OnBreak); }
         void OnDestroy() { GameEvents.onPartJointBreak.Remove(OnBreak); }
@@ -41,12 +44,32 @@ namespace FalconTools
                 + " m/s, spin " + N(spin.magnitude) + ", loosest " + who + " " + N(worst) + " m/s, control " + N(c.pitch) + "/" + N(c.yaw) + "/" + N(c.roll)
                 + ", dt " + N(Time.fixedDeltaTime) + ", q " + N(v.dynamicPressurekPa) + " kPa");
             while (record.Count > Ticks) record.Dequeue();
+            // A jump of the spin from one tick to the next is a blow, no engine or thruster can do that.
+            if (v == lastVessel && v.parts.Count == lastParts && (spin - lastSpin).magnitude > 0.4f && Time.time > nextBlow)
+            {
+                nextBlow = Time.time + 5;
+                Debug.Log("[FalconTools] blow: spin from " + N(lastSpin.magnitude) + " to " + N(spin.magnitude) + " rad/s in one tick" + Around(v)
+                    + "\n" + string.Join("\n", record.ToArray()));
+            }
+            lastVessel = v; lastSpin = spin; lastParts = v.parts.Count;
             if (Time.unscaledTime < nextLine) return;
             nextLine = Time.unscaledTime + 5;
             Debug.Log("[FalconTools] motion of " + v.vesselName + ": origin " + N(v.transform.position.magnitude) + " m, frame "
                 + N(Krakensbane.GetFrameVelocityV3f().magnitude) + " m/s, spin " + N(spin.magnitude) + " rad/s, loosest part in 5 s "
                 + N(worstSince) + " m/s (now " + who + ")" + Holding(v));
             worstSince = 0;
+        }
+
+        // What touches the vessel and what is close to it.
+        static string Around(Vessel v)
+        {
+            string s = "";
+            foreach (Part p in v.parts)
+                foreach (Collider c in p.currentCollisions.Keys)
+                    if (c != null) s += "\n  " + p.partInfo.name + " touches " + c.name + " of " + (c.attachedRigidbody != null ? c.attachedRigidbody.name : "the scenery");
+            foreach (Vessel o in FlightGlobals.VesselsLoaded)
+                if (o != v) s += "\n  " + o.vesselName + " is " + N((o.CoM - v.CoM).magnitude) + " m away";
+            return s;
         }
 
         // Vessels that keep KSP from moving its origin along (see DebrisRange), if it is far away.
