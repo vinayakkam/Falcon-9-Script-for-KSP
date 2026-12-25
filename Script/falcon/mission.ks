@@ -672,8 +672,12 @@ function satEvent { parameter tag, count. return choose "SAT DEPLOY" if count = 
 // Fire the decoupler that holds a satellite: the ring or payload adapter below its bus (the kOS core sits on the bus).
 function releaseSat {
     parameter tag.
-    local holder is ship:partstagged(tag)[0]:parent:parent.
-    if not holder:hasmodule("ModuleDecouple") { return false. }
+    // The satellite hangs on the first decoupler below its computer.
+    local holder is ship:partstagged(tag)[0].
+    until holder:hasmodule("ModuleDecouple") {
+        if not holder:hasparent { return false. }
+        set holder to holder:parent.
+    }
     local m is holder:getmodule("ModuleDecouple").
     if m:hasevent("decouple") { m:doevent("decouple"). } else { m:doaction("decouple", true). }
     return true.
