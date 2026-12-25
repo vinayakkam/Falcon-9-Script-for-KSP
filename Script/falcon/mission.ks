@@ -925,19 +925,28 @@ function flyUpper {
     set ship:control:fore to 1.
     until gapOpened() > 14 or time:seconds - sepTime > 20 { upperTick(). wait 0. }
     set ship:control:neutralize to true.
-    say("S2 ignition, " + round(gapOpened()) + " m clear of the booster").
-    ignite().
-    mark("SES-1").
-    phase("Second stage burn").
+    // Low target orbits: the first stage can reach the apoapsis alone, no first burn then.
+    local burn1 is apoapsis < tgt - 1000.
+    if burn1 {
+        say("S2 ignition, " + round(gapOpened()) + " m clear of the booster").
+        ignite().
+        mark("SES-1").
+        phase("Second stage burn").
+    } else {
+        for e in list("SES-1", "SECO-1") { if timeline:contains(e) { timeline:remove(timeline:find(e)). } }
+        webcast(c, true).
+        lock throttle to 0.
+        ignite().  // ready for the insertion burn
+    }
 
     // Burn 1: climb on the ascent's pitch curve until the apoapsis is at the target. The throttle tapers off near the
     // end so the cut-off is accurate.
     set fairingOn to true.
     lock steering to heading(90, clamp(90 - 90 * (altitude / max(60000, 0.6 * tgt)) ^ 0.6, 5, 60)).
     lock throttle to clamp((tgt - apoapsis) / 8000, 0.05, 1).
-    until apoapsis >= tgt or ship:availablethrust = 0 { upperTick(). wait 0. }
+    until not burn1 or apoapsis >= tgt or ship:availablethrust = 0 { upperTick(). wait 0. }
     lock throttle to 0.
-    mark("SECO-1").
+    if burn1 { mark("SECO-1"). }
     phase("Coast to apoapsis").
     lock steering to heading(90, 0).
 
