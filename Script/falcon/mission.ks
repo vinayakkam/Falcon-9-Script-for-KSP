@@ -516,8 +516,9 @@ function dropCore {
     set boosterLost to true.
     set boosterDownAt to time:seconds.
     mark("CORE LOST").
-    for e in list("CORE ENTRY BURN", "CORE TOUCHDOWN") {
-        if timeline:contains(e) { timeline:remove(timeline:find(e)). }
+    local seen is choose open(dir + "events.txt"):readall:string if exists(dir + "events.txt") else "".
+    for e in list("CORE BOOSTBACK", "CORE ENTRY BURN", "CORE LANDING BURN", "CORE TOUCHDOWN") {
+        if timeline:contains(e) and not seen:contains(e + ";") { timeline:remove(timeline:find(e)). }
     }
     webcast(missionCfg, true).
     phase("Core lost, second stage continues").
@@ -864,7 +865,9 @@ function flyUpper {
     if c["coreMode"] <> "Expend" or (heavy and c["sideMode"] <> "Expend") {
         timeline:add("ENTRY BURN"). timeline:add("LANDING BURN"). timeline:add("LANDING").
     }
-    if heavy and c["sideMode"] <> "Expend" and c["coreMode"] <> "Expend" { timeline:add("CORE ENTRY BURN"). timeline:add("CORE TOUCHDOWN"). }
+    if heavy and c["sideMode"] <> "Expend" and c["coreMode"] <> "Expend" {
+        timeline:add("CORE BOOSTBACK"). timeline:add("CORE ENTRY BURN"). timeline:add("CORE LANDING BURN"). timeline:add("CORE TOUCHDOWN").
+    }
     timeline:add("SECO").
     local satTags is satsOnBoard().
     from { local i is satTags:length - 1. } until i < 0 step { set i to i - 1. } do { timeline:add(satEvent(satTags[i], satTags:length)). }
@@ -1273,9 +1276,9 @@ function boosterEvent {
     say(text).
     set stageText to e.
     if not homeconnection:isconnected { return. }
-    // A Heavy core next to recovered side boosters only reports its own touchdown or loss.
+    // A Heavy core next to recovered side boosters reports under its own names.
     if secondCore {
-        if e = "ENTRY BURN" { log "CORE ENTRY BURN;" + time:seconds to dir + "events.txt". }
+        if e = "BOOSTBACK" or e = "ENTRY BURN" or e = "LANDING BURN" { log "CORE " + e + ";" + time:seconds to dir + "events.txt". }
         if e = "LANDING" { log "CORE TOUCHDOWN;" + time:seconds to dir + "events.txt". }
         if e = "BOOSTER LOST" { log "CORE LOST;" + time:seconds to dir + "events.txt". }
     } else if reportsTimeline { log e + ";" + time:seconds to dir + "events.txt". }

@@ -128,7 +128,7 @@ namespace FalconTools
                     View w0 = new View { vessel = v };
                     if (upper) w0.cam = UpperCam(v);
                     w0.label = sat ? v.vesselName.ToUpperInvariant() : upper ? (w0.cam != null ? "SECOND STAGE ONBOARD" : "SECOND STAGE")
-                        : tag == "core" ? (heavy ? "CENTER CORE" : "FIRST STAGE") : "SIDE BOOSTER";
+                        : tag == "core" ? (heavy ? "CENTER CORE" : "FIRST STAGE") : "BOOSTER";
                     want.Add(w0);
                 }
                 // Onboard camera of the vessel on the main view.

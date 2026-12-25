@@ -1,7 +1,7 @@
 // SpaceX-style webcast overlay for the kOS Falcon mission.
 //
 // The upper stage kOS core writes Ships/Script/falcon/webcast.txt at launch (key=value lines):
-//   title=RF GHIDORAH 9   mission=100 KM ORBIT   t0=<UT of liftoff>   hideui=1
+//   title=JAGUAR 9   mission=100 KM ORBIT   t0=<UT of liftoff>   hideui=1
 //   timeline=STARTUP,LIFTOFF,MAX-Q,...           active=1 (0 ends the webcast)
 // All cores append "NAME;UT" lines to events.txt when a timeline event happens.
 // Stage 1 / stage 2 vessels are found by their kOS name tags ("core" / "upper").
@@ -35,7 +35,7 @@ namespace FalconTools
             { "STARTUP", "ENGINE IGNITION SEQUENCE HAS STARTED" },
             { "LIFTOFF", "THE HOLDDOWN CLAMPS HAVE RELEASED AND WE HAVE BEGUN OUR FLIGHT" },
             { "MAX-Q", "THE VEHICLE IS PASSING THROUGH MAXIMUM AERODYNAMIC PRESSURE" },
-            { "BECO", "THE SIDE BOOSTERS HAVE SHUT DOWN AND SEPARATED" },
+            { "BECO", "THE BOOSTERS HAVE SHUT DOWN AND SEPARATED" },
             { "MECO", "THE FIRST STAGE ENGINES HAVE SHUT DOWN" },
             { "STAGE SEP", "THE FIRST AND SECOND STAGES HAVE SEPARATED" },
             { "BOOSTBACK", "THE FIRST STAGE IS BURNING BACK TOWARDS THE LANDING ZONE" },
@@ -57,6 +57,22 @@ namespace FalconTools
             { "DEORBIT BURN", "THE SECOND STAGE IS LEAVING ORBIT TO BURN UP IN THE ATMOSPHERE" },
         };
 
+        // A Heavy lands its side boosters first: their events, the core's and the expected times differ from a single booster's.
+        static readonly Dictionary<string, double> HeavyNominal = new Dictionary<string, double>
+        {
+            { "BECO", 92 }, { "BOOSTBACK", 112 }, { "MECO", 132 }, { "STAGE SEP", 133 }, { "SES-1", 136 }, { "CORE BOOSTBACK", 153 },
+            { "FAIRING", 165 }, { "ENTRY BURN", 170 }, { "SECO-1", 197 }, { "LANDING BURN", 218 }, { "LANDING", 270 }, { "CORE ENTRY BURN", 307 },
+            { "CORE LANDING BURN", 339 }, { "CORE TOUCHDOWN", 400 }, { "SES-2", 511 }, { "SECO", 541 }, { "SAT 2 DEPLOY", 580 }, { "SAT 1 DEPLOY", 620 }, { "DEORBIT BURN", 680 },
+        };
+
+        static readonly Dictionary<string, string> HeavyCaption = new Dictionary<string, string>
+        {
+            { "MECO", "THE CENTER CORE ENGINES HAVE SHUT DOWN" },
+            { "STAGE SEP", "THE CENTER CORE AND THE SECOND STAGE HAVE SEPARATED" },
+            { "CORE BOOSTBACK", "THE CENTER CORE IS BURNING BACK TOWARDS ITS LANDING SPOT" },
+            { "CORE LANDING BURN", "THE CENTER CORE HAS STARTED ITS LANDING BURN" },
+        };
+
         const float ArcDegPerSecond = 0.11f;   // timeline arc rotation speed
         const float ArcHalfAngle = 34f;        // visible part of the arc, degrees each side of the top
         const float Unlit = 0.3f;              // brightness of the timeline where the events are still to come
@@ -71,6 +87,7 @@ namespace FalconTools
         string lastEvent;
         double lastEventUT;
         Vessel stage1, stage2;
+        bool sidesLand;    // Heavy: the side boosters are recovered, the plain booster events are theirs
         Vessel onScreen;   // the booster the camera follows (a Heavy has three), null while it follows the upper stage
         readonly bool[] engines1 = new bool[9];   // octaweb: 0..7 outer ring clockwise from the top, 8 = centre
         bool engine2;
@@ -171,6 +188,31 @@ namespace FalconTools
 
         bool Separated() { return stage2 != null && (everSeparated || happened.ContainsKey("BOOSTER LOST")); }
 
+        // On a Heavy the plain names (BOOSTBACK, LANDING, ...) come from the side boosters if those land, otherwise from the core.
+        static bool BoosterEvent(string e) { return e == "BOOSTBACK" || e == "ENTRY BURN" || e == "LANDING BURN" || e == "LANDING"; }
+
+        string EventName(string e) { return IsHeavy && BoosterEvent(e) ? (sidesLand ? "BOOSTER " : "CORE ") + e : e; }
+
+        string EventCaption(string e)
+        {
+            string text;
+            if (IsHeavy && HeavyCaption.TryGetValue(e, out text)) return text;
+            if (!Caption.TryGetValue(e, out text)) return "";
+            if (!IsHeavy || !BoosterEvent(e)) return text;
+            if (!sidesLand) return text.Replace("THE FIRST STAGE", "THE CENTER CORE");
+            if (e == "LANDING") return "THE BOOSTERS ARE TOUCHING DOWN";
+            return text.Replace("THE FIRST STAGE IS", "THE BOOSTERS ARE").Replace("THE FIRST STAGE HAS", "THE BOOSTERS HAVE")
+                .Replace("ITS LANDING BURN", "THEIR LANDING BURNS").Replace("THE LANDING ZONE", "THEIR LANDING ZONES");
+        }
+
+        // Whose speed, altitude and engines the left block shows.
+        string FirstStageLabel(Vessel v)
+        {
+            if (!IsHeavy || v == stage2) return "STAGE 1 TELEMETRY";
+            if (stage1 != null && v == stage1) return FindTagged(v, "side1") != null ? "STAGE 1 TELEMETRY" : "CENTER CORE TELEMETRY";
+            return "BOOSTER TELEMETRY";
+        }
+
         static float Ease(float x) { x = Mathf.Clamp01(x); return 1 - (1 - x) * (1 - x) * (1 - x); }
 
         // ------------------------------------------------------------------ state from kOS
@@ -251,7 +293,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
             active = Active = want;
             CoreExpended = active && Get(kv, "core", "") == "expended";
             if (CoreExpended && now < t0) StripCore();
@@ -266,6 +308,7 @@ namespace FalconTools
             hideUI = Get(kv, "hideui", "0") == "1";
             ShowViews = Get(kv, "views", "1") == "1";
             IsHeavy = Array.IndexOf(timeline, "BECO") >= 0;
+            if (IsHeavy && (CoreExpended || Array.IndexOf(timeline, "CORE TOUCHDOWN") >= 0)) sidesLand = true;   // stays when the core is lost
             SetHideUI(hideUI);
 
             string ev = Path.Combine(Files.Dir, "events.txt");
@@ -459,7 +502,7 @@ namespace FalconTools
             {
                 RingText(130 * s, ry, "SPEED", Grouped(d1Spd), "KM/H");
                 RingText(300 * s, ry, "ALTITUDE", (d1Alt / 1000).ToString("F1", CultureInfo.InvariantCulture), "KM");
-                Text(215 * s, ry + 92 * s, "STAGE 1 TELEMETRY", 17, true, TextAnchor.MiddleCenter);
+                Text(215 * s, ry + 92 * s, FirstStageLabel(s1), 17, true, TextAnchor.MiddleCenter);
                 Text(445 * s, ry + 62 * s, EngineCount(), 12, false, TextAnchor.MiddleCenter);
             }
             if (showS2)
@@ -474,7 +517,7 @@ namespace FalconTools
                 Vector2 p = OnArc(cx, cy, R, m.Value);
                 Matrix4x4 keep = GUI.matrix;
                 GUIUtility.RotateAroundPivot(m.Value, p);
-                Text(p.x, p.y - 26 * s, m.Key, 15, true, TextAnchor.MiddleCenter, 0, Mathf.Max(0.5f, Lit(happened.ContainsKey(m.Key), m.Value)));
+                Text(p.x, p.y - 26 * s, EventName(m.Key), 15, true, TextAnchor.MiddleCenter, 0, Mathf.Max(0.5f, Lit(happened.ContainsKey(m.Key), m.Value)));
                 GUI.matrix = keep;
             }
             Text(cx, H - 82 * s, Clock(now), 54, true, TextAnchor.MiddleCenter);
@@ -486,10 +529,8 @@ namespace FalconTools
             {
                 float alpha = Mathf.Clamp01((float)age / 0.4f) * Mathf.Clamp01((float)(CaptionSeconds - age) / 0.8f);
                 float y = (separated ? H - 300 * s : H - 120 * s) + (1 - Ease((float)age / 0.4f)) * 24 * s;
-                string cap;
-                Caption.TryGetValue(lastEvent, out cap);
-                Text(W - 60 * s, y, lastEvent, 34, true, TextAnchor.LowerRight, 0, alpha);
-                Text(W - 60 * s, y + 6 * s, cap ?? "", 18, false, TextAnchor.UpperRight, 520, alpha);
+                Text(W - 60 * s, y, EventName(lastEvent), 34, true, TextAnchor.LowerRight, 0, alpha);
+                Text(W - 60 * s, y + 6 * s, EventCaption(lastEvent), 18, false, TextAnchor.UpperRight, 520, alpha);
             }
         }
 
@@ -524,7 +565,7 @@ namespace FalconTools
                 // actual time if it happened, so events that come in another order than planned stay in the right order
                 double nom, ut;
                 if (!happened.TryGetValue(e, out ut))
-                    ut = Math.Max(t0 + (Nominal.TryGetValue(e, out nom) ? nom : 0), now + 6 + times.Count * 0.001);
+                    ut = Math.Max(t0 + (IsHeavy && HeavyNominal.TryGetValue(e, out nom) || Nominal.TryGetValue(e, out nom) ? nom : 0), now + 6 + times.Count * 0.001);
                 times.Add(new KeyValuePair<string, double>(e, ut));
             }
             times = times.OrderBy(t => t.Value).ToList();   // stable: events of the same moment stay in the planned order
