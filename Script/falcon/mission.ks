@@ -1229,17 +1229,21 @@ function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 //  - burn: the remaining speed change is miss / fall time, and the throttle follows it, so the burn ends gently on the
 //    aim point. Stops there, when the miss grows again, or at the 10 % fuel floor that the landing burn needs.
 //  - the aim point is slightly past the pad: the landing burn shortens the glide
-// Metres past the pad: real flights fall a little shorter than predicted.
-local aimPast is 400.
+// Metres past the pad: turning around with the thrusters after the burn costs 450-1000 m, and too far is easy to correct
+// on the way down, too short is not.
+local aimPast is 1000.
 // An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
 local entryLoss is 1400.
+// The Falcon 9 booster loses more than the side boosters while it turns over after the boostback: with 1000 m it came
+// down 200 to 350 m short.
+local coreLoss is 550.
 local entryDv is 250.
 function boostback {
     setupTrajectories().
     setEngines(1).
     boosterTick().
     local m0 is missVec().
-    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * (aimPast + (choose entryLoss if ship:obt:apoapsis > 45000 else 0))).
+    local aimGeo is body:geopositionof(padGeo:position + unit(m0) * (aimPast + (choose entryLoss if ship:obt:apoapsis > 45000 else (choose coreLoss if role = "core" else 0)))).
     function aimMiss { return horiz(aimGeo:position - impactGeo:position). }
     local thr is 0.
     local burnDir is unit(m0) + up:vector * 0.05.
@@ -1358,7 +1362,7 @@ function flyBooster {
         waitFor({
             local used is v0 - ship:velocity:surface:mag.
             local past is vdot(impactGeo:position - padGeo:position, unit(horiz(ship:velocity:surface))).
-            local enough is choose (used > entryDv * 0.4 and past < aimPast) or used > entryDv * 1.8 if hasPad else used > entryDv.
+            local enough is choose (used > entryDv * 0.4 and past < 600) or used > entryDv * 1.8 if hasPad else used > entryDv.
             return enough or ship:velocity:surface:mag < 500 or fuelFrac(myTank) < 0.08.
         }).
         say("entry burn done at " + round(ship:velocity:surface:mag) + " m/s, impact " + round(missVec():mag) + " m from the pad").
