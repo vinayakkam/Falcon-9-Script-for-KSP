@@ -1309,7 +1309,10 @@ function boostback {
     // Turn over calmly: at 6 s it turned faster than it could stop and swung past the direction again and again.
     set steeringmanager:maxstoppingtime to 3.
     lock throttle to thr.
-    lock steering to lookdirup(burnDir, ship:facing:topvector).
+    // The new direction is almost exactly behind the booster, so either way round is equally short. Always go over the
+    // top: with the nose down the engines cost 3 km of height during the flip.
+    local flipDir is burnDir.
+    lock steering to lookdirup(flipDir, ship:facing:topvector).
     local tf is time:seconds.
     set stageText to "FLIP".
     until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 {
@@ -1336,9 +1339,11 @@ function boostback {
 }
 
 function flyBooster {
+        set flipDir to choose unit(aimMiss()) * 0.3 + up:vector if vang(ship:facing:forevector, burnDir) > 100 else burnDir.
     wait until not core:messages:empty.
     local c is core:messages:pop():content.
     set t0 to c["t0"].
+    lock steering to lookdirup(burnDir, ship:facing:topvector).
     local mode is choose c["sideMode"] if role:startswith("side") else c["coreMode"].
     local padName is c[role + "Pad"].
     if mode = "Droneship" { set padName to shipName. }
