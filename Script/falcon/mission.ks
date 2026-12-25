@@ -1224,6 +1224,28 @@ function setupTrajectories {
 // (the engine pushes it there).
 // Tilt angle = atan(error / speed), capped at |aoa|.
 local aoaLimit is 0.
+// Range trim: once the booster has settled engine first, a short burn against the flight direction pulls the predicted
+// landing point back to 250 m past the pad. The turn before costs a different distance on every flight.
+function trimRange {
+    function past { return vdot(impactGeo:position - padGeo:position, unit(horiz(ship:velocity:surface))). }
+    local calm is time:seconds.
+    waitFor({
+        if vang(ship:facing:forevector, -ship:velocity:surface) > 6 { set calm to time:seconds. }
+        return time:seconds - calm > 1.5 or altitude < 14000.
+    }).
+    local before is past().
+    if before > 350 {
+        local thr is 0.02.
+        lock throttle to thr.
+        local t0 is time:seconds.
+        waitFor({
+            set thr to clamp((past() - 220) / max(20, fallTime()) / maxAccel(), 0.02, 0.4).
+            return past() < 250 or fuelFrac(myTank) < 0.08 or time:seconds - t0 > 15.
+        }).
+        lock throttle to 0.
+    }
+    say("range trim at " + km(altitude) + ": " + round(before) + " m past the pad, now " + round(past()) + " m").
+}
 function zoneSteer {
     local retro is -ship:velocity:surface:normalized.
     // Steer the error out over 3 s, not at once: with full tilt for every 130 m the booster turned from one limit to the
@@ -1287,14 +1309,14 @@ function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 //  - burn: the remaining speed change is miss / fall time, and the throttle follows it, so the burn ends gently on the
 //    aim point. Stops there, when the miss grows again, or at the 10 % fuel floor that the landing burn needs.
 //  - the aim point is slightly past the pad: the landing burn shortens the glide
-// Metres past the pad: turning around with the thrusters after the burn costs 450-1000 m, and too far is easy to correct
-// on the way down, too short is not.
-local aimPast is 1000.
+// Metres past the pad: turning around with the thrusters after the burn costs 450-2000 m, different every time. Too short
+// cannot be corrected any more, so aim well past the pad; the trim burn takes out what is left (see trimRange).
+local aimPast is 1800.
 // An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
-local entryLoss is 1400.
+local entryLoss is 600.
 // The Falcon 9 booster loses more than the side boosters while it turns over after the boostback: with 1000 m it came
 // down 200 to 350 m short.
-local coreLoss is 550.
+local coreLoss is 850.
 local entryDv is 250.
 function boostback {
     setupTrajectories().
@@ -1317,9 +1339,11 @@ function boostback {
     until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 {
         boosterTick().
         set burnDir to unit(aimMiss()) + up:vector * 0.05.
+        set flipDir to choose unit(aimMiss()) * 0.3 + up:vector if vang(ship:facing:forevector, burnDir) > 100 else burnDir.
         set thr to 0.12.
         wait 0.
     }
+    lock steering to lookdirup(burnDir, ship:facing:topvector).
     boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip (roll " + round(vdot(ship:angularvel, ship:facing:forevector) * constant:radtodeg) + " deg/s), miss " + km(missVec():mag) + " (" + impactFrom + ")").
     local best is aimMiss():mag.
     until false {
@@ -1338,11 +1362,9 @@ function boostback {
 }
 
 function flyBooster {
-        set flipDir to choose unit(aimMiss()) * 0.3 + up:vector if vang(ship:facing:forevector, burnDir) > 100 else burnDir.
     wait until not core:messages:empty.
     local c is core:messages:pop():content.
     set t0 to c["t0"].
-    lock steering to lookdirup(burnDir, ship:facing:topvector).
     local mode is choose c["sideMode"] if role:startswith("side") else c["coreMode"].
     local padName is c[role + "Pad"].
     if mode = "Droneship" { set padName to shipName. }
@@ -1436,6 +1458,7 @@ function flyBooster {
         // "SKIP" lines are for the upper core only: it takes the event off the timeline
         if reportsTimeline and homeconnection:isconnected { log "SKIP ENTRY BURN;" + time:seconds to dir + "events.txt". }
     }
+    if hasPad { trimRange(). }
     set stageText to "AERODYNAMIC DESCENT".
     set aoaLimit to 4.
 
