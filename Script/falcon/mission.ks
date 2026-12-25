@@ -1090,7 +1090,8 @@ function brakeAccel {
 // Air drag of the falling booster (m/s^2) and the side force of its body per degree of tilt and atm of dynamic pressure
 // (kN), both measured on Ghidorah 9 test flights.
 function sideForce { return 50 + 100 * clamp((ship:velocity:surface:mag - 200) / 130, 0, 1). }
-function dragAccel { return 1500 * ship:q / ship:mass. }
+// Above the speed of sound the drag per dynamic pressure is lower: 1500 kN up to 450 m/s, 850 kN from 700 m/s.
+function dragAccel { return (1500 - 650 * clamp((ship:velocity:surface:mag - 450) / 250, 0, 1)) * ship:q / ship:mass. }
 
 function toggleSoot {
     local n is 0.
@@ -1395,7 +1396,7 @@ function flyBooster {
         local net is 0.75 * brakeAccel() * cos(min(45, vang(up:vector, -ship:velocity:surface))) - gravity() + dragAccel() / 3.
         return ship:verticalspeed ^ 2 / (2 * max(3, net)) - ship:verticalspeed * 0.5.
     }
-    until altitude - landAlt < 5000 and bottomHeight() <= burnHeight() {
+    until altitude - landAlt < 10000 and bottomHeight() <= burnHeight() {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
         // Come in from the far side: boosters that got short on the way down could not make it up again.
