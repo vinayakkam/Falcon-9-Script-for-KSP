@@ -58,14 +58,14 @@ def link(parent, child_pid):
     k = max(i for i, l in enumerate(parent) if l.startswith(("\tlink = ", "\tattN = ", "\tsrfN = ")))
     parent.insert(k + 1, "\tlink = " + child_pid)
 
-def header_lines(pid, n, pos, rot, parent, istg, sidx, stacked=False):
+def header_lines(pid, n, pos, rot, parent, istg, sidx, stacked=False, strutted=False):
     ppos, prot = vec(field(parent, "pos")), vec(field(parent, "rot"))
     rel = qrot(qinv(prot), sub(pos, ppos))
     return [
         "PART", "{", "\tpart = " + pid, "\tpartName = Part", "\tpersistentId = %d" % (1999100 + n),
         "\tpos = " + fmt(pos), "\tattPos = 0,0,0", "\tattPos0 = " + fmt(rel),
         "\trot = " + fmt(rot), "\tattRot = 0,0,0,1", "\tattRot0 = " + fmt(qmul(qinv(prot), rot)), "\tmir = 1,1,1",
-        "\tsymMethod = Radial", "\tautostrutMode = Off", "\trigidAttachment = %s" % stacked,
+        "\tsymMethod = Radial", "\tautostrutMode = %s" % ("Grandparent" if stacked or strutted else "Off"), "\trigidAttachment = %s" % stacked,
         "\tistg = %d" % istg, "\tresPri = 0", "\tdstg = 0", "\tsidx = %d" % sidx, "\tsqor = %d" % istg,
         "\tsepI = 0", "\tattm = %d" % (0 if stacked else 1),
         "\tsameVesselCollision = False", "\tmodCost = 0", "\tmodMass = 0", "\tmodSize = 0,0,0",
@@ -91,10 +91,31 @@ def resource(name, units, most=None):
 def name_tag(tag):
     return ["\tMODULE", "\t{", "\t\tname = KOSNameTag", "\t\tisEnabled = True", "\t\tnameTag = " + tag, "\t}"] if tag else []
 
-def surface_part(part, n, parent, offset, rot, tag=""):
+def surface_part(part, n, parent, offset, rot, tag="", strutted=False):
     pid = "%s_%d" % (part, 4294600000 + n)
     pos = add(vec(field(parent, "pos")), offset)
-    return pid, header_lines(pid, 200 + n, pos, rot, parent, 0, -1) + name_tag(tag) + ["}"]
+    return pid, header_lines(pid, 200 + n, pos, rot, parent, 0, -1, False, strutted) + name_tag(tag) + ["}"]
+
+# Four struts around the long axis from `low` to `high`: (part, height above its origin, distances of its surface from the axis
+# at 45, 135, 225 and 315 degrees).
+# KSP drops them when a decoupler parts the two ends.
+def struts(n, low, high):
+    made = []
+    for i, a in enumerate((45, 135, 225, 315)):
+        ux, uz = math.cos(math.radians(a)), math.sin(math.radians(a))
+        foot, head = ((r[i] * ux, y, r[i] * uz) for _, y, r in (low, high))
+        rot = facing("-x", a)
+        pid, p = surface_part("strutConnector", n + i, low[0], foot, rot)
+        start, end = add(vec(field(low[0], "pos")), foot), add(vec(field(high[0], "pos")), head)
+        way = qrot(qinv(rot), sub(end, start))
+        length = math.sqrt(sum(c * c for c in way))
+        p[3] = "\tpartName = CompoundPart"
+        p[-1:] = ["\tPARTDATA", "\t{", "\t\ttgt = " + pid_of(high[0]).rsplit("_", 1)[1], "\t\tpos = " + fmt(way), "\t\trot = 0,0,0,1",
+                  "\t\tdir = " + fmt([c / length for c in way]), "\t}",
+                  "\tMODULE", "\t{", "\t\tname = CModuleLinkedMesh", "\t\tisEnabled = True", "\t}",
+                  "\tMODULE", "\t{", "\t\tname = CModuleStrut", "\t\tisEnabled = True", "\t}", "}"]
+        link(low[0], pid); made.append(p)
+    return made
 
 # Part stacked on top of `parent`: `top` is the parent's node (name, height), `bottom` the height of the part's own node.
 # `names` are the part's own node names, for the parts whose "top" node is at their lower end.
@@ -126,7 +147,7 @@ def facing(axis, angle):
     a, h = math.radians(angle), math.sqrt(0.5)       # "+y"
     return (math.sin(a) * h, 0.0, -math.cos(a) * h, h)
 
-def satellite(k, tag, base, top, last):
+def satellite(k, tag, base, top, last, below=None):
     n = 10 + 30 * k
     engine = stack_part("ionEngine", n, base, top, -0.187, (), 0.2136)
     bus = stack_part("MtmStage", n + 1, engine, ("top", 0.2136), -0.95,
@@ -135,7 +156,7 @@ def satellite(k, tag, base, top, last):
                          resource("LiquidFuel", 18, 45) + resource("Oxidizer", 22, 55) + resource("ElectricCharge", 1000), 0.5, yaw(90))
     parts = [engine, bus, payload]
     def wall(part, axis, angle, x, y, z, on=bus):
-        pid, p = surface_part(part, n + 3 + len(parts), on, (x, y, z), facing(axis, angle)); link(on, pid); parts.append(p)
+        pid, p = surface_part(part, n + 3 + len(parts), on, (x, y, z), facing(axis, angle), strutted=True); link(on, pid); parts.append(p)
     for s, a in ((1, 0), (-1, 180)):
         wall("largeSolarPanel", "-x", a, s * 0.67, -0.05, 0.05)
         wall("HighGainAntenna5.v2", "+y", 90, s * 0.28, -0.12, 0.74)
@@ -146,16 +167,20 @@ def satellite(k, tag, base, top, last):
     wall("Magnetometer", "+y", 90, 0.0, -0.60, 0.74)
     wall("sensorThermometer", "-z", 90, 0.0, -0.30, 0.74)
     kid, p = kos_part(10 + k, tag, bus, (0.68, -0.30, -0.33), yaw(-15)); link(bus, kid); parts.append(p)
+    # Braced against whatever carries the satellite: two of them on top of the stage swung like a whip.
+    parts += struts(400 + 10 * k, (base, 0.0, (1.01,) * 4) if k == 0 else (below, 0.38, (0.78, 0.71, 0.75, 0.78)),
+                    (bus, -0.72, (0.68, 0.68, 1.03, 1.03)))
     if last: parts.append(stack_part("RelayAntenna50", n + 29, payload, ("top", 0.5), 0.0))
     return payload, parts
 
 def satellites(count, adapter):
-    parts, base, top = [], adapter, ("top", 0.386)   # the adapter's own decoupler releases the lowest satellite
+    parts, base, top, below = [], adapter, ("top", 0.386), None   # the adapter's own decoupler releases the lowest satellite
     for k in range(count):
         if k:
+            below = base
             ring = stack_part("Decoupler.1", 5 + k, base, ("top", 0.5), -0.05, (), 0.05)
             parts.append(ring); base, top = ring, ("top", 0.05)
-        base, more = satellite(k, "sat%d" % (k + 1), base, top, k == count - 1)
+        base, more = satellite(k, "sat%d" % (k + 1), base, top, k == count - 1, below)
         parts += more
     return parts
 
@@ -220,6 +245,9 @@ def make(src, clamp_template, dst, name, sats=0):
     cid, part = surface_part("hc.navcam", n, adapter, (-1.0, 0.0, 0.0), (0.0, 0.0, -math.sin(a), math.cos(a)), "cam_payload")
     link(adapter, cid); extra.append(part)
     extra += satellites(sats, adapter)
+    if sats:  # the joint that carries the satellites
+        tank = next(b for b in blocks if name_of(b) == "TE.19.F9.S2.Tank")
+        tank[tank.index("\trigidAttachment = False")] = "\trigidAttachment = True"
 
     out = []
     for l in header:
