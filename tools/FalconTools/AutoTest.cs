@@ -1,7 +1,7 @@
 // Automated test launches for the Falcon mission (development aid).
 //
 // Put Ships/Script/falcon/autotest.txt (key=value lines) in place and start KSP:
-//   save=default   craft=RF Ghidorah 9   site=LaunchPad
+//   save=default   craft=Jaguar 9   site=LaunchPad
 //   plus mission settings for the kOS setup window, e.g. coreMode=KSC pad, corePad=Landing Zone 1, reserve=30, orbit=100
 // At the main menu the save is loaded; in the Space Center the craft is launched from that site. The file is then
 // renamed to autotest.active, which the kOS setup window reads to fill in the settings and press LAUNCH by itself.
@@ -10,6 +10,8 @@
 //   shot <file.png>   screenshot to that path
 //   lose <tag>        blow up the control unit of that booster (core, side1, side2) to test the lost-booster handling
 //   sound <file.wav>  record the game sound (SoundRecorder.cs), "sound stop" ends it
+//   soot              toggle the soot of every booster part
+//   cam <distance> <pitch> <heading>  place the camera (metres, degrees)
 //   quit              close KSP
 using System.Collections.Generic;
 using System.IO;
@@ -86,14 +88,17 @@ namespace FalconTools
             Dictionary<string, string> kv = AutoTestConfig.Read();
             if (kv == null) return;
             string craft = System.IO.Path.Combine(KSPUtil.ApplicationRootPath,
-                "saves/" + HighLogic.SaveFolder + "/Ships/VAB/" + AutoTestConfig.Get(kv, "craft", "RF Ghidorah 9") + ".craft");
+                "saves/" + HighLogic.SaveFolder + "/Ships/VAB/" + AutoTestConfig.Get(kv, "craft", "Jaguar 9") + ".craft");
             if (!File.Exists(craft)) { Debug.LogWarning("[FalconTools] autotest: no craft " + craft); return; }
             string active = System.IO.Path.Combine(Files.Dir, "autotest.active");
             if (File.Exists(active)) File.Delete(active);
             File.Move(AutoTestConfig.Path, active);
-            VesselCrewManifest manifest = VesselCrewManifest.FromConfigNode(ConfigNode.Load(craft));
+            ConfigNode node = ConfigNode.Load(craft);
+            VesselCrewManifest manifest = VesselCrewManifest.FromConfigNode(node);
+            string flag = node.GetValue("missionFlag");
+            if (string.IsNullOrEmpty(flag)) flag = HighLogic.CurrentGame.flagURL;
             Debug.Log("[FalconTools] autotest: launching " + craft);
-            FlightDriver.StartWithNewLaunch(craft, HighLogic.CurrentGame.flagURL, AutoTestConfig.Get(kv, "site", "LaunchPad"), manifest);
+            FlightDriver.StartWithNewLaunch(craft, flag, AutoTestConfig.Get(kv, "site", "LaunchPad"), manifest);
         }
     }
 
@@ -126,6 +131,22 @@ namespace FalconTools
             else if (cmd == "sound stop") SoundRecorder.End();
             else if (cmd.StartsWith("sound ")) SoundRecorder.Begin(cmd.Substring(6).Trim());
             else if (cmd.StartsWith("shot ")) ScreenCapture.CaptureScreenshot(cmd.Substring(5).Trim());
+            else if (cmd == "soot")
+            {
+                foreach (Part p in FlightGlobals.ActiveVessel.parts)
+                    foreach (PartModule m in p.Modules)
+                        if (m.moduleName == "ModuleTundraSoot")
+                            m.Actions["ToggleSootyAction"].Invoke(new KSPActionParam(KSPActionGroup.None, KSPActionType.Toggle));
+            }
+            else if (cmd.StartsWith("cam "))
+            {
+                string[] v = cmd.Substring(4).Split(' ');
+                System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+                FlightCamera cam = FlightCamera.fetch;
+                cam.SetDistance(float.Parse(v[0], c));
+                cam.camPitch = float.Parse(v[1], c) * Mathf.Deg2Rad;
+                cam.camHdg = float.Parse(v[2], c) * Mathf.Deg2Rad;
+            }
         }
     }
 }
