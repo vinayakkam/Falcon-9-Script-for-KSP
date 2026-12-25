@@ -1232,6 +1232,7 @@ local aoaLimit is 0.
 // landing point back to 250 m past the pad. The turn before costs a different distance on every flight.
 function trimRange {
     function past { return vdot(impactGeo:position - padGeo:position, unit(horiz(ship:velocity:surface))). }
+    set aoaLimit to 0.
     local calm is time:seconds.
     waitFor({
         if vang(ship:facing:forevector, -ship:velocity:surface) > 6 { set calm to time:seconds. }
