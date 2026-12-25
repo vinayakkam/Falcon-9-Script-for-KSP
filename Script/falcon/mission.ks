@@ -1,4 +1,4 @@
-// Ghidorah 9 / Ghidorah Heavy (Tundra Exploration) mission: countdown, ascent, staging, S2 to orbit, booster recovery.
+// Jaguar 9 / Jaguar Heavy (Tundra Exploration parts) mission: countdown, ascent, staging, S2 to orbit, booster recovery.
 // Every kOS core runs this file; the core's name tag picks its role:
 //   upper          : S2 core. Mission setup window, countdown, ascent, staging, S2 to orbit, drives the webcast overlay.
 //   core/side1/2   : booster cores. Get settings from "upper" at launch, take over after separation and land
@@ -223,7 +223,7 @@ function missionWindow {
     local title is g:addlabel("<b>" + ship:name:toupper + "</b>").
     set title:style:align to "CENTER".
     set title:style:fontsize to textSizes[c["textSize"]] + 8.
-    local sub is g:addlabel("<color=#9fb0bc>" + (choose "FALCON HEAVY PROFILE  ·  2 SIDE BOOSTERS + CENTER CORE" if heavy else "FALCON 9 PROFILE  ·  1 BOOSTER") + "</color>").
+    local sub is g:addlabel("<color=#9fb0bc>" + (choose "JAGUAR HEAVY PROFILE  ·  2 SIDE BOOSTERS + CENTER CORE" if heavy else "JAGUAR 9 PROFILE  ·  1 BOOSTER") + "</color>").
     set sub:style:align to "CENTER".
 
     function popup {
