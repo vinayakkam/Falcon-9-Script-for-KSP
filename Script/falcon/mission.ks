@@ -1480,7 +1480,7 @@ function flyBooster {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
         // Come in from the far side: boosters that got short on the way down could not make it up again.
-        set aimLong to 80 + 200 * clamp((altitude - 5000) / 12000, 0, 1).
+        set aimLong to 150 + 130 * clamp((altitude - 5000) / 12000, 0, 1).
         // Fast in thick air a tilted booster can flip over: flown, 9 deg at 850 m/s could not be steered back.
         // 15 deg up to 500 m/s, 5 deg from 750 m/s.
         set aoaLimit to clamp(15 - (ship:velocity:surface:mag - 500) * 0.04, 5, 15).
