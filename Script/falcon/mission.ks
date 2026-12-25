@@ -1550,7 +1550,8 @@ function flyBooster {
             local ah is (want - soon) * min(1, 3 / tgo) - soon / tgo.
             local maxTilt is min(15, 5 + h / 8).
             if hold or overPad or h < 60 {  // slow and calm: move over the pad, stop the drift, stand upright
-                local drift is min(8, min(sqrt(1.4 * toPad:mag), 0.2 * toPad:mag)).
+                // Far away move over fast, up to 25 m/s, and slow down on the way: at 8 m/s it hovered for over a minute.
+                local drift is min(clamp(toPad:mag / 16, 8, 25), min(sqrt(1.4 * toPad:mag), 0.2 * toPad:mag)).
                 if not hold and h < 30 { set drift to min(drift, max(0, (h - lockH) / 12)). }
                 set ah to (unit(toPad) * drift - soon) * 0.5.
                 set maxTilt to choose 8 if h > 20 else 3.
