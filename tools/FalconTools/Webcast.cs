@@ -59,6 +59,7 @@ namespace FalconTools
 
         const float ArcDegPerSecond = 0.11f;   // timeline arc rotation speed
         const float ArcHalfAngle = 34f;        // visible part of the arc, degrees each side of the top
+        const float Unlit = 0.3f;              // brightness of the timeline where the events are still to come
         const float MinGapDeg = 7f;            // minimum spacing between markers so labels never overlap
         const double CaptionSeconds = 9;
 
@@ -446,8 +447,8 @@ namespace FalconTools
                 bool done = happened.ContainsKey(m.Key);
                 if (m.Key == next)  // upcoming event: pulsing halo
                     Strip(p.x, p.y, (13 + 5 * pulse) * s, 2f * s, 0, 360, d => new Color(1, 1, 1, 0.5f * (1 - pulse)));
-                Circle(p.x, p.y, 9 * s, 2.2f * s, new Color(1, 1, 1, 0.95f), new Color(0, 0, 0, 0.8f));
-                if (done) Disc(p.x, p.y, 3.5f * s, Color.white);
+                Circle(p.x, p.y, 9 * s, 2.2f * s, new Color(1, 1, 1, Lit(done, ang)), Color.black);
+                if (done) Disc(p.x, p.y, 4.5f * s, Color.white);
             }
             GL.PopMatrix();
 
@@ -473,7 +474,7 @@ namespace FalconTools
                 Vector2 p = OnArc(cx, cy, R, m.Value);
                 Matrix4x4 keep = GUI.matrix;
                 GUIUtility.RotateAroundPivot(m.Value, p);
-                Text(p.x, p.y - 26 * s, m.Key, 15, true, TextAnchor.MiddleCenter);
+                Text(p.x, p.y - 26 * s, m.Key, 15, true, TextAnchor.MiddleCenter, 0, Mathf.Max(0.5f, Lit(happened.ContainsKey(m.Key), m.Value)));
                 GUI.matrix = keep;
             }
             Text(cx, H - 82 * s, Clock(now), 54, true, TextAnchor.MiddleCenter);
@@ -588,8 +589,18 @@ namespace FalconTools
                 Tri(p0, new Vector2(p1.x, Screen.height), new Vector2(p0.x, Screen.height), dark);
             }
             GL.End();
-            // arc line, faded towards the ends
-            Strip(cx, cy, R, 2.4f * s, -span, span, deg => new Color(1, 1, 1, 0.95f * Mathf.Clamp01((span - Mathf.Abs(deg)) / 10f)));
+            // The arc line, faded towards the ends: faint where the events are still to come, solid up to now (0 degrees).
+            Func<float, float> ends = deg => Mathf.Clamp01((span - Mathf.Abs(deg)) / 10f);
+            Strip(cx, cy, R, 2.4f * s, 0, span, deg => new Color(1, 1, 1, Unlit * ends(deg)));
+            Strip(cx, cy, R, 3.4f * s, -span, 0, deg => new Color(1, 1, 1, ends(deg)));
+            // its glowing tip, moving towards the next event
+            Strip(cx, cy, R, 10 * s, -5, 0, deg => new Color(1, 1, 1, 0.28f * (1 + deg / 5)));
+        }
+
+        // How bright an event on the timeline is: solid once it has happened, else faint and brighter as the line gets close.
+        static float Lit(bool done, float deg)
+        {
+            return done ? 1 : Mathf.Lerp(0.85f, Unlit, (deg - 0.7f) / 6);
         }
 
         // Webcast gauge: 240 degree track open at the bottom, white fill, red zone at the top end.
