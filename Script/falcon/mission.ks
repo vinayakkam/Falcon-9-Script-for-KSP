@@ -513,6 +513,20 @@ function dropCore {
     phase("Core lost, second stage continues").
 }
 
+// Is every booster that is landing now finished? Each one reports in 5 s after it stands; one that is lost stops its
+// heartbeat (which also pauses 7 s after a touchdown). The core of a Heavy counts only once the view has moved to it.
+function boostersDown {
+    local tags is list("side1", "side2").
+    if coreTurn or not exists(dir + "heartbeat_side1.txt") { set tags to list("core"). }
+    for tag in tags {
+        local hb is dir + "heartbeat_" + tag + ".txt".
+        if exists(hb) and not exists(dir + "down_" + tag + ".txt") and not (boosterLost and tag = camera) {
+            if time:seconds - open(hb):readall:string:tonumber(0) < 10 { return false. }
+        }
+    }
+    return true.
+}
+
 function watchBooster {
     if not separated or time:seconds - lastBoosterCheck < 1 { return. }
     set lastBoosterCheck to time:seconds.
@@ -557,6 +571,9 @@ function watchBooster {
             phase("Booster lost, second stage continues").
         }
     }
+    // The view stays on the booster for 5 s after its landing. It also must not leave earlier: moving it hundreds of
+    // kilometres away takes the ground from under a booster that is still landing. For a Heavy both side boosters count.
+    if boosterDownAt >= 0 and not backToS2 and not boostersDown() { return. }
     if boosterDownAt >= 0 and not backToS2 and not coreTurn and timeline:contains("CORE TOUCHDOWN")
         and time:seconds - boosterDownAt > (choose 2 if boosterLost else 6) {
         // Heavy: the side boosters are down, now the center core (it switches the camera itself, see boosterTick).
@@ -832,7 +849,7 @@ function flyUpper {
     set missionCfg to c.
     set c["t0"] to t0.  // boosters run on the same mission clock
     for tag in list("core", "side1", "side2") {
-        if exists(dir + "heartbeat_" + tag + ".txt") { deletepath(dir + "heartbeat_" + tag + ".txt"). }
+        for f in list("heartbeat_", "down_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
         if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(c). }
     }
     for tag in satTags { processor(tag):connection:sendmessage(c). }
@@ -1195,7 +1212,7 @@ function boosterTick {
         unlock steering.
         wait until false.
     }
-    if reportsTimeline or onCamera { writeFile("heartbeat_" + role + ".txt", time:seconds:tostring). }
+    writeFile("heartbeat_" + role + ".txt", time:seconds:tostring).
     if secondCore and not onCamera and homeconnection:isconnected and exists(dir + "camera.txt") {
         set onCamera to true.
         kuniverse:forcesetactivevessel(ship).
@@ -1278,10 +1295,9 @@ function flyBooster {
     set camera to cameraBooster(c).
     set reportsTimeline to role = camera.
     set secondCore to role = "core" and camera <> "core".
-    // The main view shows the center core of a Heavy; its side boosters are in the overlay's small camera views.
-    // Without those views it follows side booster 1 first and the core later (camera.txt).
-    local mainView is choose "core" if c["views"] and mode <> "Expend" and c["coreMode"] <> "Expend" else camera.
-    if c["follow"] = "Booster" and role = mainView {
+    // On a Heavy the main view follows side booster 1 until both side boosters stand, then the center core (camera.txt).
+    // With the view on the far away core, the side boosters would touch down without solid ground.
+    if c["follow"] = "Booster" and role = camera {
         if secondCore { set onCamera to true. }
         local tries is 0.
         until kuniverse:activevessel = ship or tries >= 10 {
@@ -1473,10 +1489,12 @@ function flyBooster {
     writeFile("mjcmd_" + role + ".txt", "stop").
     boosterEvent("LANDING", (choose "splashdown" if ship:status = "SPLASHED" else "landed") + " at " + round(lastVS, 1) + " m/s, tilt " + round(tilt(), 1) + " deg" + (choose ", " + round(horiz(padGeo:position):mag, 1) + " m from the pad center" if hasPad else "")).
     set stageText to choose "SPLASHDOWN" if ship:status = "SPLASHED" else "LANDED".
-    if ship:status <> "SPLASHED" {  // RCS keeps it upright while the legs settle
-        local settle is time:seconds.
-        wait until time:seconds - settle > 5.
+    if ship:status = "SPLASHED" { writeFile("down_" + role + ".txt", "1"). }
+    else {  // RCS keeps it upright while the legs settle
+        local touched is time:seconds.
+        wait until time:seconds - touched > 5.
         say("standing at " + round(tilt(), 1) + " deg, " + ship:modulesnamed("ModuleWheelDeployment"):length + " legs").
+        writeFile("down_" + role + ".txt", "1").
     }
     unlock steering.
     set ship:control:neutralize to true.
