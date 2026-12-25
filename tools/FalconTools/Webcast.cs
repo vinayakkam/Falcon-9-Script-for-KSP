@@ -259,6 +259,8 @@ namespace FalconTools
 
             title = Get(kv, "title", "");
             mission = Get(kv, "mission", "");
+            Pads.Clear();
+            foreach (KeyValuePair<string, string> k in kv) if (k.Key.StartsWith("pad_")) Pads[k.Key.Substring(4)] = k.Value;
             timeline = Get(kv, "timeline", "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             hideUI = Get(kv, "hideui", "0") == "1";
             ShowViews = Get(kv, "views", "1") == "1";
@@ -388,6 +390,7 @@ namespace FalconTools
         public static bool Active;
         public static bool IsHeavy;
         public static bool CoreExpended;                          // the core is not recovered: no legs, no grid fins, no views of it after separation
+        public static readonly Dictionary<string, string> Pads = new Dictionary<string, string>();   // landing spot of each booster (PadCamera.cs)
         public static bool SepView;                               // stage separation is near or under way: show the interstage camera
         public static bool InOrbit, PayloadPhase, Deorbiting;   // mission phase after SECO, for the camera views
 

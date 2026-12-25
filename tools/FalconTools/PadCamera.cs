@@ -1,0 +1,122 @@
+// Cameras at the landing spots, like the ones on SpaceX's droneships and landing zones: one for every booster that comes
+// back, wherever it lands (droneship, landing zones, VAB roof and helipads, saved pads). The mission script writes the
+// targets to webcast.txt ("pad_core=name;latitude;longitude;altitude"). The camera needs no part or scenery: it looks for
+// a free place beside the pad with raycasts, with the sun behind it if possible. It follows the booster down with a
+// telephoto lens and opens to a wide view of the pad for the touchdown.
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+namespace FalconTools
+{
+    static class PadCamera
+    {
+        const float ShowBelow = 6000, ShowWithin = 5000;   // m above and beside the pad
+        const int Scenery = 1 << 15;                       // KSP's layer for buildings, statics and terrain
+
+        class Spot { public double lat, lon, alt, padAlt; }
+        static readonly Dictionary<string, Spot> Spots = new Dictionary<string, Spot>();
+
+        static bool Target(string tag, out string name, out double lat, out double lon, out double alt)
+        {
+            name = null; lat = lon = alt = 0;
+            string spec;
+            if (!Webcast.Pads.TryGetValue(tag, out spec)) return false;
+            string[] p = spec.Split(';');
+            if (p.Length < 4) return false;
+            name = p[0].Replace("Fun:", "").Trim();
+            return Number(p[1], out lat) && Number(p[2], out lon) && Number(p[3], out alt);
+        }
+
+        static bool Number(string s, out double v)
+        {
+            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+        }
+
+        // Label of the view if the booster is on its own and close to its landing spot, else null.
+        public static string Label(string tag, Vessel v)
+        {
+            string name; double lat, lon, alt;
+            if (v == null || !v.loaded || Webcast.FindTagged(v, "upper") != null || tag != "core" && Webcast.FindTagged(v, "core") != null) return null;
+            if (!Target(tag, out name, out lat, out lon, out alt)) return null;
+            Vector3d pad = v.mainBody.GetWorldSurfacePosition(lat, lon, alt);
+            Vector3d up = (pad - v.mainBody.position).normalized, to = (Vector3d)v.CoM - pad;
+            double h = Vector3d.Dot(to, up);
+            if (h > ShowBelow || h < -50 || (to - h * up).magnitude > ShowWithin || v.verticalSpeed > 30) return null;
+            return name.ToUpperInvariant() + " CAMERA";
+        }
+
+        public static bool Pose(string tag, Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
+        {
+            pos = Vector3.zero; rot = Quaternion.identity; fov = 60;
+            string name; double lat, lon, alt;
+            if (!Target(tag, out name, out lat, out lon, out alt)) return false;
+            CelestialBody body = v.mainBody;
+            string key = Webcast.Pads[tag];
+            Spot s;
+            if (!Spots.TryGetValue(key, out s))
+            {
+                bool sure;
+                s = Find(body, lat, lon, alt, out sure);
+                // The scenery may still be loading: search again as long as the booster is high.
+                if (sure || v.altitude - alt < 1500)
+                {
+                    Spots[key] = s;
+                    Debug.Log("[FalconTools] camera at " + name + (sure ? "" : " (no free place found, above the ground)"));
+                }
+            }
+            pos = body.GetWorldSurfacePosition(s.lat, s.lon, s.alt);
+            Vector3 pad = body.GetWorldSurfacePosition(lat, lon, s.padAlt), up = (pad - (Vector3)body.position).normalized;
+            Vector3 ahead = Vector3.ProjectOnPlane(pad - pos, up).normalized;
+            Vector3 right = Vector3.Cross(up, ahead);        // the camera only tilts and pans a little, it never rolls
+            Vector3 to = v.CoM - pos;
+            float height = Vector3.Dot(v.CoM - pad, up);
+            float low = Mathf.InverseLerp(70, 25, height);
+            float aim = Mathf.Lerp(42, 24, low) * Mathf.Deg2Rad;
+            Vector3 wide = ahead * Mathf.Cos(aim) + up * Mathf.Sin(aim);
+            float t = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(420, 140, height));
+            Vector3 dir = Vector3.Slerp(to.normalized, wide, t);
+            float tele = Mathf.Clamp(2 * Mathf.Atan(45 / to.magnitude) * Mathf.Rad2Deg, 4, 60);
+            fov = Mathf.Lerp(tele, Mathf.Lerp(84, 66, low), t);
+            // The booster never leaves the picture on the way from one to the other.
+            float off = Vector3.Angle(dir, to), most = fov * 0.32f;
+            if (off > most) dir = Vector3.RotateTowards(dir, to.normalized, (off - most) * Mathf.Deg2Rad, 0);
+            rot = Quaternion.LookRotation(dir, Vector3.Cross(dir, right));
+            return true;
+        }
+
+        // A place 14 to 24 m from the pad's center at about the same height, with a clear view of it.
+        static Spot Find(CelestialBody body, double lat, double lon, double alt, out bool sure)
+        {
+            Vector3 pad = body.GetWorldSurfacePosition(lat, lon, alt), up = (pad - (Vector3)body.position).normalized;
+            RaycastHit hit;
+            bool ground = Physics.Raycast(pad + up * 40, -up, out hit, 70, Scenery, QueryTriggerInteraction.Ignore);
+            if (ground) pad = hit.point;
+            Vector3 north = Vector3.ProjectOnPlane(body.transform.up, up).normalized, east = Vector3.Cross(up, north);
+            Vector3 sun = Vector3.ProjectOnPlane(Planetarium.fetch.Sun.position - body.position, up).normalized;
+            Vector3 best = pad + (sun * 0.8f + east * 0.6f).normalized * 18 + up * 4;
+            float bestScore = float.MinValue;
+            for (int d = 14; ground && d <= 24; d += 2)
+                for (int a = 0; a < 360; a += 15)
+                {
+                    Vector3 dir = Quaternion.AngleAxis(a, up) * north, at = pad + dir * d;
+                    if (!Physics.Raycast(at + up * 12, -up, out hit, 14, Scenery, QueryTriggerInteraction.Ignore)) continue;
+                    float level = Vector3.Dot(hit.point - pad, up);
+                    if (level < -1.5f || level > 2.5f) continue;
+                    Vector3 eye = hit.point + up * 1.8f;
+                    if (Physics.CheckSphere(eye, 0.8f, Scenery, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.Linecast(eye, pad + up * 1.5f, Scenery, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.Linecast(eye, pad + up * 30, Scenery, QueryTriggerInteraction.Ignore)) continue;
+                    // Far enough for the whole booster, the sun from behind but not exactly.
+                    float score = 0.15f * d - Mathf.Abs(Vector3.Angle(dir, sun) - 40) / 60;
+                    if (score > bestScore) { bestScore = score; best = eye; }
+                }
+            sure = bestScore > float.MinValue;
+            Spot s = new Spot();
+            body.GetLatLonAlt(best, out s.lat, out s.lon, out s.alt);
+            double la, lo;
+            body.GetLatLonAlt(pad, out la, out lo, out s.padAlt);
+            return s;
+        }
+    }
+}

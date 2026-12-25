@@ -21,7 +21,7 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class CameraViews : MonoBehaviour
     {
-        public class View { public Vessel vessel; public Part cam; public string label; public RenderTexture tex; public float since; public bool ready; }
+        public class View { public Vessel vessel; public Part cam; public string pad; public string label; public RenderTexture tex; public float since; public bool ready; }
 
         const int Width = 640, Height = 360;
         const float FramesPerSecond = 24;      // per panel
@@ -29,6 +29,7 @@ namespace FalconTools
 
         public static readonly List<View> Views = new List<View>();
         static readonly string[] Tags = { "sat2", "sat1", "upper", "core", "side1", "side2" };
+        static readonly string[] Boosters = { "core", "side1", "side2" };
         const int MaxViews = 3;
         readonly Dictionary<string, float> landedAt = new Dictionary<string, float>();
         Camera stars, planets, local;
@@ -90,10 +91,26 @@ namespace FalconTools
                 Part ring = Webcast.SepView ? Interstage() : null;
                 // Only two views at stage separation, so that they are large.
                 int max = ring != null ? 2 : MaxViews;
+                // The same while a booster comes in to land: the camera at its landing spot, and the other booster's or the onboard one.
+                foreach (string tag in Boosters)
+                {
+                    Vessel v = ring == null && !(tag == "core" && Webcast.CoreExpended) ? Webcast.FindTagged(tag) : null;
+                    string label = PadCamera.Label(tag, v);
+                    if (label == null) { landedAt.Remove("pad " + tag); continue; }
+                    if (v.LandedOrSplashed)
+                    {
+                        float at;
+                        if (!landedAt.TryGetValue("pad " + tag, out at)) landedAt["pad " + tag] = at = Time.time;
+                        if (Time.time - at > LandedSeconds) continue;
+                    }
+                    if (want.Count < 2) want.Add(new View { vessel = v, pad = tag, label = label });
+                }
+                bool landing = want.Count > 0;
+                if (landing) max = 2;
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
                 {
-                    if (want.Count >= max) break;
+                    if (landing || want.Count >= max) break;
                     if (tag == "core" && (Webcast.CoreExpended || ring != null)) continue;
                     Vessel v = Webcast.FindTagged(tag);
                     if (v == null || v == main || v.packed && !v.loaded || want.Exists(w => w.vessel == v && !IsInterstage(w.cam))) continue;
@@ -135,7 +152,7 @@ namespace FalconTools
         }
 
         // The interstage gets another vessel at the separation: that must not restart its view.
-        static bool Same(View a, View b) { return a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam)); }
+        static bool Same(View a, View b) { return a.pad == b.pad && a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam)); }
 
         static bool IsInterstage(Part p) { return p != null && p.partInfo.name.Contains("Interstage"); }
 
@@ -273,6 +290,11 @@ namespace FalconTools
             Quaternion rot = Quaternion.LookRotation(center - pos, up);
             float fov = 45;
             bool onboard = false;
+            if (v.pad != null)
+            {
+                Vector3 padPos; Quaternion padRot; float padFov;
+                if (PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
+            }
             if (v.cam != null)
             {
                 Vector3 hullPos; Quaternion hullRot; float hullFov;
