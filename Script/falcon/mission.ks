@@ -1570,6 +1570,8 @@ function flyBooster {
             set thrCmd to clamp(upThrust / max(0.5, vdot(aimVec:normalized, up:vector)) / max(0.001, brakeAccel()), 0.02, 1).
             set aoaLimit to ang.
         } else {
+            // The core of a Heavy arrives almost empty: it turned faster than it could stop and swung by 20 deg.
+            if peak > 45000 and steeringmanager:maxstoppingtime > 1 { set steeringmanager:maxstoppingtime to 1. }
             // The booster needs about 1.6 s to turn. Steering by the drift it has now makes it swing from side to side, so
             // use the drift it will have then: the tilt it already has goes on accelerating it.
             local soon is vh + horiz(ship:facing:forevector) * (throttle * ship:availablethrust / ship:mass * 1.6).
