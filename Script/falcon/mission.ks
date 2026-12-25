@@ -410,7 +410,8 @@ function webcast {
     for e in timeline { set nlist to nlist + (choose "," if nlist:length > 0 else "") + e. }
     writeFile("webcast.txt", "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl
         + "title=" + ship:name:toupper + nl + "mission=" + c["orbit"] + " KM ORBIT" + nl
-        + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "views=" + (choose "1" if c["views"] else "0") + nl + "timeline=" + nlist).
+        + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "views=" + (choose "1" if c["views"] else "0") + nl
+        + "core=" + (choose "expended" if c["coreMode"] = "Expend" else "recovered") + nl + "timeline=" + nlist).
 }
 
 // Control window during flight: phase, recent events, abort.
