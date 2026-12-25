@@ -97,46 +97,65 @@ def surface_part(part, n, parent, offset, rot, tag=""):
     return pid, header_lines(pid, 200 + n, pos, rot, parent, 0, -1) + name_tag(tag) + ["}"]
 
 # Part stacked on top of `parent`: `top` is the parent's node (name, height), `bottom` the height of the part's own node.
-def stack_part(part, n, parent, top, bottom, resources=(), own_top=None):
+# `names` are the part's own node names, for the parts whose "top" node is at their lower end.
+def stack_part(part, n, parent, top, bottom, resources=(), own_top=None, rot=(0.0, 0.0, 0.0, 1.0), names=("bottom", "top")):
     pid = "%s_%d" % (part, 4294600000 + n)
     pos = add(vec(field(parent, "pos")), (0.0, top[1] - bottom, 0.0))
     node = lambda name, other, y, d: "\tattN = %s,%s_0|%.7g|0_0|%d|0_0|%.7g|0_0|%d|0" % (name, other, y, d, y, d)
-    body = [node("bottom", pid_of(parent), bottom, -1)] + ([node("top", "Null_0", own_top, 1)] if own_top else [])
+    body = [node(names[0], pid_of(parent), bottom, -1)] + ([node(names[1], "Null_0", own_top, 1)] if own_top is not None else [])
     old = [i for i, l in enumerate(parent) if l.startswith("\tattN = %s,Null_0" % top[0])]
     for i in old: parent[i] = node(top[0], pid, top[1], 1)
     if not old: raise SystemExit("no free node %s on %s" % (top[0], pid_of(parent)))
     link(parent, pid)
-    return header_lines(pid, 200 + n, pos, (0.0, 0.0, 0.0, 1.0), parent, 0, -1, True) + body + list(resources) + ["}"]
+    return header_lines(pid, 200 + n, pos, rot, parent, 0, -1, True) + body + list(resources) + ["}"]
 
-# Communications satellite: HECS2 bus (hexagonal, flat sides 0.71 m from the axis, facing +-Z and 30 degrees off +-X) with a
-# xenon tank on top, solar wings, two folding dishes, a kOS core and a relay dish. A satellite flying alone is the `big` one:
-# 7 m Gigantor wings (2.3 m tall when folded, too tall for a stack of two) and a 2 m dish. In a stack each has four small
-# wings, and only the topmost has room for a relay dish.
-def satellite(k, tag, base, top, last, big):
-    n = 10 + 20 * k
-    bus = stack_part("HECS2.ProbeCore", n, base, top, -0.5, resource("ElectricCharge", 1000), 0.5)
-    tank = stack_part("xenonTankLarge", n + 7, bus, ("top", 0.5), -0.295, resource("XenonGas", 600, 5700), 0.295)
-    parts = [bus, tank]
-    def side(angle, r=0.71):  # outward direction, degrees from +X towards +Z
-        a = math.radians(angle); return (math.cos(a) * r, 0.0, math.sin(a) * r)
-    wings = [("largeSolarPanel", bus, 0.5)] if big else [("solarPanels4", bus, 0.0), ("solarPanels4", tank, 0.0)]
-    for j, (panel, on, up) in enumerate(wings):  # panels: their +X side is the base
-        for i, a in enumerate((90, 270)):
-            pid, p = surface_part(panel, n + 1 + i + 8 * j, on, add(side(a), (0.0, up, 0.0)), yaw(180 - a)); link(on, pid); parts.append(p)
-    for i, a in enumerate((150, 210)):           # dishes: their -Y side is the base
-        d = side(a, 1.0); h = math.sqrt(0.5)
-        pid, p = surface_part("HighGainAntenna5.v2", n + 3 + i, bus, side(a), (d[2] * h, 0.0, -d[0] * h, h)); link(bus, pid); parts.append(p)
-    kid, p = kos_part(10 + k, tag, bus, side(30, 0.76), yaw(-30)); link(bus, kid); parts.append(p)
-    if last: parts.append(stack_part("RelayAntenna50" if big else "RelayAntenna5", n + 6, tank, ("top", 0.295), 0.0))
-    return bus, tank, parts
+# Communications satellite, built like a real one from the bottom up:
+#   ion engine, propulsion module (MTM stage: xenon, reaction wheels, thruster clusters), payload module (MPO: its own
+#   computer and a pointing dish) and a 2 m relay dish on the topmost satellite. On the walls: two 7 m Gigantor wings, two
+#   folding dishes, a magnetometer boom, two gold foil tanks, two radiators, batteries, sensors, navigation lights and the
+#   kOS core that flies it.
+# The propulsion module's node called "top" is at its lower end. Its walls, seen from its origin (upper end, y = 0): +-X are
+# 0.60 m out where the wings sit, +Z is flat at 0.74 m, -Z is a blunt wedge with two faces 15 degrees off -Z. The payload
+# module is turned by 90 degrees, so that its flat walls (0.55 and 0.72 m out) are under the folded wings.
+def facing(axis, angle):
+    """Rotation that points a wall part away from the wall: `axis` is the part's own outward axis, `angle` the direction in
+    degrees from +X towards +Z."""
+    if axis == "-x": return yaw(180 - angle)
+    if axis == "-z": return yaw(270 - angle)
+    if axis == "+x": return yaw(-angle)
+    a, h = math.radians(angle), math.sqrt(0.5)       # "+y"
+    return (math.sin(a) * h, 0.0, -math.cos(a) * h, h)
+
+def satellite(k, tag, base, top, last):
+    n = 10 + 30 * k
+    engine = stack_part("ionEngine", n, base, top, -0.187, (), 0.2136)
+    bus = stack_part("MtmStage", n + 1, engine, ("top", 0.2136), -0.95,
+                     resource("ElectricCharge", 4000) + resource("XenonGas", 1500, 3800), 0.0, names=("top", "bottom"))
+    payload = stack_part("MpoProbe", n + 2, bus, ("bottom", 0.0), -0.5,
+                         resource("LiquidFuel", 18, 45) + resource("Oxidizer", 22, 55) + resource("ElectricCharge", 1000), 0.5, yaw(90))
+    parts = [engine, bus, payload]
+    def wall(part, axis, angle, x, y, z, on=bus):
+        pid, p = surface_part(part, n + 3 + len(parts), on, (x, y, z), facing(axis, angle)); link(on, pid); parts.append(p)
+    for s, a in ((1, 0), (-1, 180)):
+        wall("largeSolarPanel", "-x", a, s * 0.67, -0.05, 0.05)
+        wall("HighGainAntenna5.v2", "+y", 90, s * 0.28, -0.12, 0.74)
+        wall("batteryPack", "-z", 90, s * 0.30, -0.62, 0.74)
+        wall("externalTankRound", "-x", 270 + s * 15, s * 0.42, -0.92, -1.03)
+        wall("radPanelSm", "-z", 270 + s * 15, s * 0.36, -0.48, -0.72)
+        wall("navLight1", "-z", a, s * 0.72, 0.44, 0.0, payload)
+    wall("Magnetometer", "+y", 90, 0.0, -0.60, 0.74)
+    wall("sensorThermometer", "-z", 90, 0.0, -0.30, 0.74)
+    kid, p = kos_part(10 + k, tag, bus, (0.68, -0.30, -0.33), yaw(-15)); link(bus, kid); parts.append(p)
+    if last: parts.append(stack_part("RelayAntenna50", n + 29, payload, ("top", 0.5), 0.0))
+    return payload, parts
 
 def satellites(count, adapter):
     parts, base, top = [], adapter, ("top", 0.386)   # the adapter's own decoupler releases the lowest satellite
     for k in range(count):
         if k:
-            ring = stack_part("Decoupler.1", 10 + 20 * k + 8, base, ("top", 0.295), -0.05, (), 0.05)
+            ring = stack_part("Decoupler.1", 5 + k, base, ("top", 0.5), -0.05, (), 0.05)
             parts.append(ring); base, top = ring, ("top", 0.05)
-        bus, base, more = satellite(k, "sat%d" % (k + 1), base, top, k == count - 1, count == 1)
+        base, more = satellite(k, "sat%d" % (k + 1), base, top, k == count - 1)
         parts += more
     return parts
 
