@@ -1490,11 +1490,20 @@ function flyBooster {
             set thrCmd to clamp(upThrust / max(0.5, vdot(aimVec:normalized, up:vector)) / max(0.001, brakeAccel()), 0.02, 1).
             set aoaLimit to ang.
         } else {
+            // The booster needs about 1.6 s to turn. Steering by the drift it has now makes it swing from side to side, so
+            // use the drift it will have then: the tilt it already has goes on accelerating it.
+            local soon is vh + horiz(ship:facing:forevector) * (throttle * ship:availablethrust / ship:mass * 1.6).
             // wanted drift: 2 x distance / time left, but never more than can be stopped again
             local want is unit(toPad) * min(2 * toPad:mag / tgo, min(2.5 * tgo, max(0, (h - lockH) / 8))).
-            local ah is (want - vh) * min(1, 3 / tgo) - vh / tgo.
-            if h < 40 { set ah to (want - vh) * 0.7. }  // stop the drift before the vertical lock
-            local maxTilt is choose min(20, 5 + h / 8) if h > lockH else 0.
+            local ah is (want - soon) * min(1, 3 / tgo) - soon / tgo.
+            local maxTilt is min(15, 5 + h / 8).
+            if hold or overPad or h < 60 {  // slow and calm: move over the pad, stop the drift, stand upright
+                local drift is min(8, min(sqrt(1.4 * toPad:mag), 0.2 * toPad:mag)).
+                if not hold and h < 30 { set drift to min(drift, max(0, (h - lockH) / 12)). }
+                set ah to (unit(toPad) * drift - soon) * 0.5.
+                set maxTilt to choose 8 if h > 20 else 3.
+            }
+            if h <= lockH { set maxTilt to 0. }
             if h <= lockH { set ah to v(0, 0, 0). }
             if ah:mag > upThrust * tan(maxTilt) { set ah to unit(ah) * upThrust * tan(maxTilt). }
             set aimVec to up:vector * upThrust + ah.
