@@ -1512,6 +1512,8 @@ function flyBooster {
         }
         set ship:control:neutralize to true.
         say("[!] RocketFailure test: booster still alive 60 s after splashdown").
+        rcs off.
+        sas on.  // tells FalconTools that the test is over
     } else {
         rcs off.
         sas on.
