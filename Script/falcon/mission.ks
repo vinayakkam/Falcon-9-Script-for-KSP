@@ -1231,14 +1231,19 @@ function setupTrajectories {
 // (the engine pushes it there).
 // Tilt angle = atan(error / speed), capped at |aoa|.
 local aoaLimit is 0.
+local peak is 0.            // m, highest point of the booster's flight
+local burnSpeed is 40.      // m/s the running burn is expected to take off, sets the tilt against sideways errors
 // Range trim: once the booster has settled engine first, a short burn against the flight direction pulls the predicted
 // landing point back to 250 m past the pad. The turn before costs a different distance on every flight.
 function trimRange {
     function past { return vdot(impactGeo:position - padGeo:position, unit(horiz(ship:velocity:surface))). }
-    set aoaLimit to 0.
+    // The same burn takes out the sideways error: 130 m left here stayed until the landing burn, and leaning against it
+    // all the way down braked the booster until it fell 230 m short. At high speed a core only bears a small tilt.
+    set aoaLimit to choose -4 if ship:velocity:surface:mag > 500 else -12.
     local calm is time:seconds.
     waitFor({
-        if vang(ship:facing:forevector, -ship:velocity:surface) > 6 { set calm to time:seconds. }
+        set burnSpeed to max(8, (past() - 250) / max(20, fallTime())).
+        if vang(ship:facing:forevector, zoneSteer():forevector) > 4 { set calm to time:seconds. }
         return time:seconds - calm > 1.5 or altitude < 14000.
     }).
     local before is past().
@@ -1252,23 +1257,30 @@ function trimRange {
         }).
         lock throttle to 0.
     }
-    say("range trim at " + km(altitude) + ": " + round(before) + " m past the pad, now " + round(past()) + " m").
+    say("range trim at " + km(altitude) + ": " + round(before) + " m past the pad, now " + round(past()) + " m, "
+        + round(vxcl(unit(horiz(ship:velocity:surface)), missVec()):mag) + " m to the side").
+    set burnSpeed to 40.
 }
 function zoneSteer {
     local retro is -ship:velocity:surface:normalized.
     // Steer the error out over 3 s, not at once: with full tilt for every 130 m the booster turned from one limit to the
     // other, swung more each time and flipped over.
     local miss is missVec() / 3.
+    local fwd is unit(horiz(ship:velocity:surface)).
+    if aoaLimit < 0 {
+        // Engines burning: the length of the burn sets the range, the tilt takes out the sideways error. The air alone
+        // cannot do that later (flown: 250 m to the side stayed 250 m at 5 deg, then a 45 s hover to the droneship).
+        local cross is vxcl(fwd, missVec()).
+        return lookdirup(retro + unit(vxcl(retro, cross)) * tan(min(-aoaLimit, arctan(cross:mag / max(5, fallTime()) / burnSpeed))), ship:facing:topvector).
+    }
     if aoaLimit > 0 {
         // Falling short: tilting brakes more than it lifts, so the harder the tilt, the shorter it falls (flown: 180 m
         // became 880 m at 5 deg). Tilt only against flying too far and against sideways errors.
-        local fwd is unit(horiz(ship:velocity:surface)).
         set miss to miss - fwd * max(0, vdot(miss, fwd)).
     }
     local lat is vxcl(retro, -miss).
-    local ang is min(abs(aoaLimit), arctan(lat:mag / max(1, ship:velocity:surface:mag))).
-    local sgn is choose 1 if aoaLimit >= 0 else -1.
-    return lookdirup(retro + unit(lat) * tan(ang) * sgn, ship:facing:topvector).
+    local ang is min(aoaLimit, arctan(lat:mag / max(1, ship:velocity:surface:mag))).
+    return lookdirup(retro + unit(lat) * tan(ang), ship:facing:topvector).
 }
 
 function boosterEvent {
@@ -1438,10 +1450,12 @@ function flyBooster {
 
     // Entry burn on 3 engines at 32.5 km until slower than 500 m/s, only for a real atmospheric entry
     // (the booster peaked above 45 km). A low-MECO RTLS flight skips it: it would cancel the boostback velocity.
-    local peak is max(altitude, ship:obt:apoapsis).
+    set peak to max(altitude, ship:obt:apoapsis).
     waitFor({
         local err is vang(ship:facing:forevector, -ship:velocity:surface).
         if err > 12 { rcs on. } else if err < 3 and ship:angularvel:mag < 0.02 { rcs off. }
+        // Take up the entry burn's sideways tilt just before it starts.
+        if hasPad and ship:verticalspeed < 0 and altitude < 35000 and peak > 45000 and ship:velocity:surface:mag > 600 { set aoaLimit to -5. rcs on. }
         return ship:verticalspeed < 0 and altitude < 32500.
     }).
     rcs on.
@@ -1449,7 +1463,7 @@ function flyBooster {
         setEngines(1).
         if c["soot"] = "At entry burn" { toggleSoot(). }
         boosterEvent("ENTRY BURN", "entry burn at " + round(ship:velocity:surface:mag) + " m/s").
-        set aoaLimit to -3.
+        if hasPad { set aoaLimit to -5. }
         lock throttle to 1.
         // The burn also sets the range: it ends when the predicted landing point has come back to the aim point.
         local v0 is ship:velocity:surface:mag.
