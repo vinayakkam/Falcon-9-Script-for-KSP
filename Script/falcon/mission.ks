@@ -732,8 +732,8 @@ function flyPayload {
 
     if c["deorbit"] {
         phase("Second stage backs away").
-        set ship:control:fore to -1.
-        waitTicks(8).
+        set ship:control:fore to -1.  // on its thrusters, the engine stays off next to the satellite
+        waitTicks(12).
         set ship:control:neutralize to true.
         lock steering to lookdirup(-ship:velocity:orbit, up:vector).
         holdSteady(60).
@@ -1007,7 +1007,17 @@ function flyUpper {
     lock steering to heading(90, 0).
 
     // Coast until half of the circularization burn lies before the apoapsis.
-    until eta:apoapsis > ship:obt:period / 2 or eta:apoapsis < circTime() * 0.55 { upperTick(). wait 0. }
+    // The RCS thrusters push the stage forward for the last seconds: that settles the propellant for the relight.
+    local settling is false.
+    until eta:apoapsis > ship:obt:period / 2 or eta:apoapsis < circTime() * 0.55 {
+        if not settling and eta:apoapsis < circTime() * 0.55 + 6 {
+            set settling to true.
+            set ship:control:fore to 1.
+            say("thrusters settle the propellant").
+        }
+        upperTick(). wait 0.
+    }
+    set ship:control:neutralize to true.
     mark("SES-2").
     phase("Orbit insertion burn").
     local pitchCmd is 0.
@@ -1034,8 +1044,7 @@ function flyUpper {
     phase(choose "Orbit " + km(apoapsis) + " x " + km(periapsis) if periapsis > 70000 else "SECO - orbit not reached").
     unlock steering. unlock throttle.
     set ship:control:pilotmainthrottle to 0.
-    rcs off.
-    sas on.
+    sas on.  // the thrusters stay on and hold the stage steady
 
     // Wait until the boosters are down (or 10 minutes), then deploy the payload.
     local tEnd is time:seconds.
