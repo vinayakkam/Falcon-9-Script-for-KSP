@@ -276,13 +276,17 @@ namespace FalconTools
                         && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out ut))
                     {
                         happened[p[0].Trim()] = ut;
-                        if (ut >= lastEventUT) { lastEvent = p[0].Trim(); lastEventUT = ut; }
+                        if (ut >= lastEventUT && p[0].Trim() != "SEP VIEW") { lastEvent = p[0].Trim(); lastEventUT = ut; }
                     }
                 }
             }
             InOrbit = happened.ContainsKey("SECO");
             PayloadPhase = happened.ContainsKey("SAT DEPLOY") || happened.ContainsKey("SAT 2 DEPLOY");
             Deorbiting = happened.ContainsKey("DEORBIT BURN");
+            // Interstage camera: from shortly before MECO until the second stage has lit its engine and is on its way.
+            double ses, sep;
+            SepView = (happened.ContainsKey("SEP VIEW") || happened.ContainsKey("MECO"))
+                && (happened.TryGetValue("SES-1", out ses) ? now < ses + 8 : !happened.TryGetValue("STAGE SEP", out sep) || now < sep + 15);
             stage1 = FindTagged("core");
             stage2 = FindTagged("upper");
             Vessel cam = FlightGlobals.ActiveVessel;
@@ -384,6 +388,7 @@ namespace FalconTools
         public static bool Active;
         public static bool IsHeavy;
         public static bool CoreExpended;                          // the core is not recovered: no legs, no grid fins, no views of it after separation
+        public static bool SepView;                               // stage separation is near or under way: show the interstage camera
         public static bool InOrbit, PayloadPhase, Deorbiting;   // mission phase after SECO, for the camera views
 
         void OnGUI()
