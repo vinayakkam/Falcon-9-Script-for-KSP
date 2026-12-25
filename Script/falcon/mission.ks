@@ -1143,10 +1143,16 @@ function brakeAccel {
 }
 
 // Air drag of the falling booster (m/s^2) and the side force of its body per degree of tilt and atm of dynamic pressure
-// (kN), both measured on Ghidorah 9 test flights.
+// (kN), both measured on Jaguar 9 test flights.
 function sideForce { return 50 + 100 * clamp((ship:velocity:surface:mag - 200) / 130, 0, 1). }
 // Above the speed of sound the drag per dynamic pressure is lower: 1500 kN up to 450 m/s, 850 kN from 700 m/s.
-function dragAccel { return (1500 - 650 * clamp((ship:velocity:surface:mag - 450) / 250, 0, 1)) * ship:q / ship:mass. }
+// The core of a Heavy falls straighter and has less: 1200 kN up to 400 m/s, 650 kN from 600 m/s. With the higher values
+// it braked too late, was at full thrust from 700 m on and hit the droneship at 24 m/s.
+function dragAccel {
+    local spd is ship:velocity:surface:mag.
+    local d is choose 1200 - 550 * clamp((spd - 400) / 200, 0, 1) if peak > 45000 else 1500 - 650 * clamp((spd - 450) / 250, 0, 1).
+    return d * ship:q / ship:mass.
+}
 
 function toggleSoot {
     local n is 0.
