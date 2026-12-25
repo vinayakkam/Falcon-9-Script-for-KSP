@@ -575,7 +575,7 @@ function watchBooster {
     // kilometres away takes the ground from under a booster that is still landing. For a Heavy both side boosters count.
     if boosterDownAt >= 0 and not backToS2 and not boostersDown() { return. }
     if boosterDownAt >= 0 and not backToS2 and not coreTurn and timeline:contains("CORE TOUCHDOWN")
-        and time:seconds - boosterDownAt > (choose 2 if boosterLost else 6) {
+        and time:seconds - boosterDownAt > (choose 2 if boosterLost else 5) {
         // Heavy: the side boosters are down, now the center core (it switches the camera itself, see boosterTick).
         local seen is open(dir + "events.txt"):readall:string.
         if seen:contains("CORE LOST;") { dropCore(). }
@@ -587,7 +587,7 @@ function watchBooster {
             return.
         }
     }
-    if boosterDownAt >= 0 and not backToS2 and time:seconds - boosterDownAt > (choose 2 if boosterLost else 6) {
+    if boosterDownAt >= 0 and not backToS2 and time:seconds - boosterDownAt > (choose 2 if boosterLost else 5) {
         set backToS2 to true.
         if kuniverse:activevessel <> ship {
             kuniverse:forcesetactivevessel(ship).
