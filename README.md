@@ -47,8 +47,8 @@ Load one of these in the VAB and launch. Do not press Space; the script stages.
 |---|---|
 | **RF Ghidorah 9** | none |
 | **RF Ghidorah Heavy** | none |
-| **RF Ghidorah 9 ComSat** | one large communications satellite: 7 m solar wings, relay dish, two folding antennas |
-| **RF Ghidorah Heavy ComSat** | two stacked satellites with four small wings each |
+| **RF Ghidorah 9 ComSat** | one communications satellite of 19 parts: ion engine, propulsion module, payload module with a pointing dish, 2 m relay dish, two 7 m solar wings, two folding antennas, magnetometer boom, gold foil tanks, radiators, batteries, sensors and lights |
+| **RF Ghidorah Heavy ComSat** | two of these satellites stacked, the relay dish on the upper one |
 
 The setup window opens on the pad:
 - **Orbit**: target circular orbit (>= 71 km).
@@ -62,7 +62,7 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 
 ## Flight profile
 - Ascent: gravity turn pitch = 90 - 90 (alt / 45 km)^0.6, throttle 75 % above 0.25 atm dynamic pressure. Heavy: steeper (60 km instead of 45 km), center core at 40 % until the side boosters are clear. The side engines shut down before the release, and FalconTools pushes both boosters straight outwards.
-- Satellites: once the boosters are down and the orbit is reached, the second stage points along its flight path and releases the satellites one by one, topmost first. Each satellite has its own kOS core: it turns its dish to Kerbin, then opens its wings and antennas. The second stage backs away, waits until the nearest satellite is 150 m off (90 s at most) and burns until its periapsis is 20 km, so it burns up in the atmosphere. The last shot is the satellite.
+- Satellites: once the boosters are down and the orbit is reached, the second stage points along its flight path and releases the satellites one by one, topmost first. Each satellite has its own kOS core: it holds the direction it was released in, opens its wings, antennas and boom from 20 s on, and only 50 s after the release turns its dish slowly to Kerbin. The second stage backs away on its RCS thrusters (they are off for the 20 s around a release, and also settle the propellant before the second ignition), waits until the nearest satellite is 150 m off (90 s at most) and burns until its periapsis is 20 km, so it burns up in the atmosphere. The last shot is the satellite.
 - MECO when the booster tank reaches the reserve, then stage separation. Tundra's decoupler only gives about 1 m/s, so FalconTools pushes the stages apart at 8 m/s until 40 m of gap has opened. The second stage lights at a gap of 14 m.
 - Second stage: burns until the apoapsis is at the target (SECO-1), coasts, then circularizes there (SES-2, SECO). Fairing above 55 km.
 - Heavy: target orbit 200 km by default (kept apart from the Falcon 9 setting). The side boosters land on Landing Zones 2 and 1; the core is expended by default: it then flies without landing legs and grid fins (FalconTools takes them off during the countdown) and is not shown after separation. *Droneship* and *KSC pad* (the small pad next to them) are experimental for the core. A core that returns shuts down early, when it has just enough fuel left to fly back plus a reserve. The main view follows a side booster until both stand, then a returning core, then the second stage; the others are in the small views.
