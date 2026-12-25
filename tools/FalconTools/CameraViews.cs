@@ -1,6 +1,9 @@
 // Extra live camera views, like the SpaceX webcasts: while the main camera follows one stage, up to three panels on the
 // right show the other stages of the mission. Drawn by Webcast.OnGUI.
 //
+// At stage separation a camera inside the interstage looks up at the second stage: its nozzle slides out, the gap opens
+// and the engine lights (SES-1). It needs no part, it is placed between the nozzle and the wall of Tundra's interstage.
+//
 // Onboard views use the HullcamVDS cameras on the rocket, found by their kOS name tags: cam_core / cam_side1 / cam_side2
 // (booster, looking down), cam_engine (second stage engine) and cam_payload (payload deck, looking up). Position,
 // direction and field of view come from the Hullcam part. Without such a part the stage is shown from outside.
@@ -29,6 +32,7 @@ namespace FalconTools
         const int MaxViews = 3;
         readonly Dictionary<string, float> landedAt = new Dictionary<string, float>();
         Camera stars, planets, local;
+        Light lamp;
         float nextPick, nextFrame, nextReport;
         int frames;
         int turn;
@@ -83,11 +87,16 @@ namespace FalconTools
             if (Webcast.ShowViews && main != null && !MapView.MapIsEnabled)
             {
                 bool heavy = Webcast.IsHeavy;
+                Part ring = Webcast.SepView ? Interstage() : null;
+                // Only two views at stage separation, so that they are large.
+                int max = ring != null ? 2 : MaxViews;
+                if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
                 {
-                    if (tag == "core" && Webcast.CoreExpended) continue;
+                    if (want.Count >= max) break;
+                    if (tag == "core" && (Webcast.CoreExpended || ring != null)) continue;
                     Vessel v = Webcast.FindTagged(tag);
-                    if (v == null || v == main || v.packed && !v.loaded || want.Exists(w => w.vessel == v)) continue;
+                    if (v == null || v == main || v.packed && !v.loaded || want.Exists(w => w.vessel == v && !IsInterstage(w.cam))) continue;
                     if (v.LandedOrSplashed)
                     {
                         float at;
@@ -104,10 +113,9 @@ namespace FalconTools
                     w0.label = sat ? v.vesselName.ToUpperInvariant() : upper ? (w0.cam != null ? "SECOND STAGE ONBOARD" : "SECOND STAGE")
                         : tag == "core" ? (heavy ? "CENTER CORE" : "FIRST STAGE") : "SIDE BOOSTER";
                     want.Add(w0);
-                    if (want.Count == MaxViews) break;
                 }
                 // Onboard camera of the vessel on the main view.
-                Part cam = want.Count < MaxViews ? MainCam(main) : null;
+                Part cam = want.Count < max ? MainCam(main) : null;
                 if (cam != null) want.Add(new View { vessel = main, cam = cam, label = "ONBOARD CAMERA" });
             }
             for (int i = Views.Count - 1; i >= 0; i--)
@@ -119,14 +127,23 @@ namespace FalconTools
             foreach (View w in want)
             {
                 View old = Views.Find(x => Same(x, w));
-                if (old != null) { old.label = w.label; continue; }
+                if (old != null) { old.label = w.label; old.vessel = w.vessel; continue; }
                 w.since = Time.unscaledTime;
                 w.tex = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
                 Views.Add(w);
             }
         }
 
-        static bool Same(View a, View b) { return a.vessel == b.vessel && a.cam == b.cam; }
+        // The interstage gets another vessel at the separation: that must not restart its view.
+        static bool Same(View a, View b) { return a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam)); }
+
+        static bool IsInterstage(Part p) { return p != null && p.partInfo.name.Contains("Interstage"); }
+
+        static Part Interstage()
+        {
+            Vessel v = Webcast.FindTagged("core");
+            return v == null ? null : v.parts.Find(IsInterstage);
+        }
 
         // Second stage: the engine while it is flying to orbit and leaving it, the payload in between.
         static Part UpperCam(Vessel v)
@@ -147,6 +164,23 @@ namespace FalconTools
         static bool HullCamera(Part p, out Vector3 pos, out Quaternion rot, out float fov)
         {
             pos = Vector3.zero; rot = Quaternion.identity; fov = 0;
+            if (IsInterstage(p))
+            {
+                // Beside the nozzle, 2.3 m below the upper edge: the nozzle's rim (radius 0.86 m) passes the lens on its way
+                // out, the wall is at 1.2 m. The picture zooms in while the second stage moves away, up to 14 m before SES-1.
+                Transform t = p.transform;
+                pos = t.TransformPoint(new Vector3(1.03f, 1.6f, 0));
+                rot = Quaternion.LookRotation(t.TransformPoint(new Vector3(0, 9, 0)) - pos, -t.right);
+                Vessel upper = Webcast.FindTagged("upper");
+                float gap = 0;
+                if (upper != null && upper != p.vessel)
+                {
+                    Part engine = upper.parts.Find(x => x.partInfo.name.Contains("S2.Engine"));
+                    if (engine != null) gap = Vector3.Dot(engine.transform.position - p.transform.position, t.up) - 2.8f;
+                }
+                fov = Mathf.Lerp(72, 45, gap / 14);
+                return true;
+            }
             bool lookUp = Webcast.FindTagged(p.vessel, "cam_payload") == p;
             float best = float.MinValue;
             foreach (PartModule m in p.Modules)
@@ -251,7 +285,7 @@ namespace FalconTools
             planets.transform.rotation = rot;
             local.transform.position = pos;
             local.transform.rotation = rot;
-            local.nearClipPlane = onboard ? 0.05f : 0.5f;
+            local.nearClipPlane = IsInterstage(v.cam) ? 0.02f : onboard ? 0.05f : 0.5f;
             stars.fieldOfView = planets.fieldOfView = local.fieldOfView = fov;
 
             // KSP hides the scaled planet while the active vessel is low. A stage high above still has to see it.
@@ -269,9 +303,22 @@ namespace FalconTools
             }
             // The lens sits inside the camera's housing: leave the housing out of its own picture.
             List<Renderer> housing = new List<Renderer>();
-            if (onboard)
+            if (onboard && !IsInterstage(v.cam))
                 foreach (Renderer r in v.cam.FindModelComponents<Renderer>())
                     if (r.enabled) { housing.Add(r); r.enabled = false; }
+            // It is dark inside the interstage: a lamp beside the lens, only lit while this picture is drawn.
+            bool lit = IsInterstage(v.cam);
+            if (lit && lamp == null)
+            {
+                lamp = new GameObject("FalconTools lamp").AddComponent<Light>();
+                lamp.type = LightType.Point;
+                lamp.range = 9;
+                lamp.intensity = 1.1f;
+                lamp.shadows = LightShadows.None;
+                lamp.renderMode = LightRenderMode.ForcePixel;
+            }
+            if (lit) lamp.transform.position = pos - v.cam.transform.right * 0.3f;
+            if (lamp != null) lamp.enabled = lit;
             try
             {
                 foreach (Camera c in new[] { stars, planets, local }) { c.targetTexture = v.tex; c.Render(); c.targetTexture = null; }
@@ -279,6 +326,7 @@ namespace FalconTools
             finally
             {
                 foreach (Renderer r in housing) r.enabled = true;
+                if (lamp != null) lamp.enabled = false;
                 if (planet != null) { planet.enabled = wasOn; planet.material.SetFloat(fader.floatName, wasFade); }
             }
         }
