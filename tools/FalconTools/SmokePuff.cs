@@ -24,14 +24,49 @@ namespace FalconTools
                     double u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1;
                     // the noise is bent by other noise: curls instead of blots
                     double bu = Noise(u * 1.6 * curl + 9, v * 1.6 * curl, seed, 3) - 0.5, bv = Noise(u * 1.6 * curl, v * 1.6 * curl + 7, seed + 1, 3) - 0.5;
-                    double d = Noise(u * 2.6 * curl + 2.6 * bu, v * 2.6 * curl + 2.6 * bv, seed + 2, fine ? 4 : 5);
+                    double d = Noise(u * 2.6 * curl + 2.6 * bu, v * 2.6 * curl + 2.6 * bv, seed + 2, fine ? 4 : 6);
+                    // Billows for the big cloud: rounded lumps of three sizes, each darker where it meets the next.
+                    double lump = 0;
+                    if (!fine)
+                        for (int o1 = 0; o1 < 3; o1++)
+                        {
+                            double f = 3.1 * (1 << o1), w = 2 * Noise(u * f + 2.2 * bu, v * f + 2.2 * bv, seed + 3 + o1, 2) - 1;
+                            lump += Math.Sqrt(w * w + 0.02) / (1.5 * (1 << o1));
+                        }
                     double edge = Clamp(1 - Math.Sqrt(u * u + v * v) - (fine ? 0.9 : 0.35) * (d - 0.5));
                     double a = Smooth(Clamp(edge * 1.9)) * (fine ? Clamp(3.4 * (d - 0.3)) : Clamp(0.35 + 1.5 * (d - 0.25)));
                     if (Math.Max(Math.Abs(u), Math.Abs(v)) > 0.97) a = 0;
                     int o = 4 * ((bottom + y) * 2 * n + left + x);
-                    sheet[o] = sheet[o + 1] = sheet[o + 2] = (byte)(255 * Clamp(0.8 + 0.4 * (d - 0.3)));
+                    sheet[o] = sheet[o + 1] = sheet[o + 2] = (byte)(255 * Clamp(fine ? 0.8 + 0.4 * (d - 0.3) : 0.52 + 0.5 * (d - 0.4) + 0.95 * lump));
                     sheet[o + 3] = (byte)(255 * Clamp(a));
                 }
+        }
+
+        // Four tongues of fire that fly to the right: bright threads that wind around each other, wide behind, torn at the tip.
+        public static byte[] Flames(int n)
+        {
+            byte[] sheet = new byte[4 * 4 * n * n];
+            for (int k = 0; k < 4; k++)
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        int seed = 23 * k + 101;
+                        double u = (x + 0.5) / n, v = (y + 0.5) / n * 2 - 1;
+                        double bend = (Noise(u * 3.2, v * 1.3, seed, 3) - 0.5) * (0.35 + 0.9 * u);
+                        double w = v + bend;
+                        double wide = 0.72 * Math.Pow(Clamp(u * 5), 0.5) * (1 - 0.72 * Math.Pow(u, 1.4));
+                        double body = Smooth(Clamp(1.35 * (1 - Math.Abs(w) / Math.Max(0.02, wide))));
+                        double thread = 1 - Math.Abs(2 * Noise(u * 2.6 + 4, w * 6.5, seed + 5, 4) - 1);     // ridges along the flight
+                        double torn = Clamp(1.6 - 1.5 * u + 2.4 * (Noise(u * 5, w * 5, seed + 9, 4) - 0.5));
+                        double ends = Smooth(Clamp(u / 0.22)) * Smooth(Clamp((1 - u) / 0.2));
+                        double heat = ends * body * torn * (0.22 + 1.1 * Math.Pow(Clamp(thread), 5));
+                        if (u > 0.98 || u < 0.01 || Math.Abs(v) > 0.97) heat = 0;
+                        int o = 4 * ((k / 2 * n + y) * 2 * n + k % 2 * n + x);
+                        double white = Clamp(heat * 1.1);
+                        sheet[o] = 255; sheet[o + 1] = (byte)(255 * (0.72 + 0.28 * white)); sheet[o + 2] = (byte)(255 * (0.42 + 0.58 * white * white));
+                        sheet[o + 3] = (byte)(255 * Clamp(heat * 1.25));
+                    }
+            return sheet;
         }
 
         static double Noise(double x, double y, int seed, int octaves)
