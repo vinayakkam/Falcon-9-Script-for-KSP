@@ -1,6 +1,8 @@
-// While the rocket is loaded, cold oxygen boils off: white vapour streams from vents on its tanks and from the lines on the
-// strongback and sinks down along them, from the start of the countdown until one minute before liftoff. Each vent opens and
-// closes by itself like a relief valve.
+// While the rocket is loaded, cold oxygen boils off: white vapour shoots out of one vent on the strongback, just above the
+// interstage, to the side the wind blows to, from the start of the countdown until one minute before liftoff. The vent opens
+// and closes by itself like a relief valve. The cold tanks are covered with frost, and a little cold mist slides down them
+// for as long as there is frost.
+// When the engines light, the frost breaks off piece by piece and falls down along the rocket.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,25 +11,55 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class PadVents : MonoBehaviour
     {
-        class Vent { public ParticleSystem smoke; public float change; public bool open; public float strength; }
+        class Vent { public ParticleSystem smoke, jet; public float change; public bool open; public float strength, rate, full; }
 
         const double StopAt = -60;   // s before liftoff
 
         readonly List<Vent> vents = new List<Vent>();
-        Material vapour;
+        Material vapour, ice;
+        class Coat { public GameObject skin; public float length, radius; public ParticleSystem chips, powder, mist; }
+        readonly List<Coat> frost = new List<Coat>();
+        const float BreaksFrom = -2.5f, BreaksFor = 24;    // s before and after liftoff
+        const int Stages = 9;
+        Texture2D[] stages;
+        Material chip;
+        float thick;                 // of the frost, 0..1
         bool searched;
 
-        void Start() { InvokeRepeating("Tick", 1, 0.5f); }
+        const int IceWide = 512, IceHigh = 768;
+        byte[][] pictures;
+        byte[] chips;
+        System.Threading.Thread painter;
+
+        void Start()
+        {
+            // takes about a second, so not in the middle of the game
+            painter = new System.Threading.Thread(() =>
+            {
+                pictures = FrostSkin.Pictures(IceWide, IceHigh, 1.3, Stages);
+                chips = FrostSkin.Chips(128);
+            }) { IsBackground = true };
+            painter.Start();
+            InvokeRepeating("Tick", 1, 0.1f);
+        }
 
         void OnDestroy()
         {
             Clear();
+            Thaw();
+            if (ice != null) Destroy(ice);
+            if (stages != null) foreach (Texture2D s in stages) Destroy(s);
+            if (chip != null) { Destroy(chip.mainTexture); Destroy(chip); }
             if (vapour != null) { Destroy(vapour.mainTexture); Destroy(vapour); }
         }
 
         void Clear()
         {
-            foreach (Vent v in vents) if (v.smoke != null) Destroy(v.smoke.gameObject);
+            foreach (Vent v in vents)
+            {
+                if (v.smoke != null) Destroy(v.smoke.gameObject);
+                if (v.jet != null) Destroy(v.jet.gameObject);
+            }
             vents.Clear();
             searched = false;
         }
@@ -35,10 +67,11 @@ namespace FalconTools
         void Tick()
         {
             Vessel ship = FlightGlobals.ActiveVessel;
+            FrostUp();
             bool loading = Webcast.Active && Webcast.Clock < StopAt && ship != null;
             if (!loading)
             {
-                foreach (Vent v in vents) if (v.smoke != null) v.smoke.Stop();
+                foreach (Vent v in vents) if (v.smoke != null) { v.smoke.Stop(); if (v.jet != null) v.jet.Stop(); }
                 if (!Webcast.Active || Webcast.Clock > StopAt + 15) Clear();
                 return;
             }
@@ -49,12 +82,25 @@ namespace FalconTools
             if (vapour != null) vapour.SetColor("_TintColor", new Color(light, light, light * 1.02f, 0.5f));
             foreach (Vent v in vents)
             {
-                if (v.smoke == null || Time.time < v.change) continue;
-                v.open = !v.open;
-                v.change = Time.time + (v.open ? Random.Range(8f, 22f) : Random.Range(1f, 4f));
+                if (v.smoke == null) continue;
+                if (Time.time >= v.change)
+                {
+                    v.open = !v.open;
+                    v.change = Time.time + (v.open ? Random.Range(10f, 26f) : Random.Range(2f, 5f));
+                    v.full = v.open ? Random.Range(0.75f, 1.1f) : 0.08f;
+                }
+                // The valve opens at once, the pressure falls slowly, and the stream flutters.
+                v.rate = Mathf.MoveTowards(v.rate, v.full, v.rate < v.full ? 0.12f : 0.05f);
                 ParticleSystem.EmissionModule e = v.smoke.emission;
-                e.rateOverTime = v.open ? 26 * v.strength * Random.Range(0.7f, 1.2f) : 3;
-                if (!v.smoke.isPlaying) v.smoke.Play();
+                e.rateOverTime = 105 * v.strength * v.rate * (0.7f + 0.6f * Mathf.PerlinNoise(Time.time * 1.3f, v.strength * 9 + v.change));
+                ParticleSystem.MainModule m = v.smoke.main;
+                float speed = 8 * v.strength * (0.35f + 0.65f * v.rate);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.7f, speed);
+                ParticleSystem.MainModule j = v.jet.main;
+                j.startSpeed = new ParticleSystem.MinMaxCurve(speed * 1.1f, speed * 1.6f);
+                ParticleSystem.EmissionModule je = v.jet.emission;
+                je.rateOverTime = v.rate < 0.15f ? 0 : 150 * v.rate;
+                if (!v.jet.isPlaying) v.jet.Play();
             }
         }
 
@@ -70,132 +116,344 @@ namespace FalconTools
                 if (stage1 == null || p == core) stage1 = p;
             }
             if (stage1 == null) return;
-            // Away from the rocket towards the strongback; the vents blow to both sides of that.
-            Vector3 back = Vector3.ProjectOnPlane((tower != null ? tower.transform.position : stage1.transform.position + stage1.transform.right) - stage1.transform.position, up);
-            float gap = back.magnitude;
-            back.Normalize();
-            Vector3 side = Vector3.Cross(up, back);
             foreach (Part p in ship.parts)
-                if (p.partInfo.name.Contains("S1.Tank"))
-                {
-                    Rocket(p, 0.93f, side - back * 0.5f, up);
-                    Rocket(p, 0.42f, -side - back * 0.3f, up);
-                }
-            if (stage2 != null) Rocket(stage2, 0.6f, -side - back * 0.4f, up);
-            if (tower != null)
+                if (p.partInfo.name.Contains("S1.Tank")) Frost(p, 0.5f, 0.97f, up);
+            if (stage2 != null) Frost(stage2, 0.06f, 0.94f, up);
+            if (tower == null) { Debug.Log("[FalconTools] pad vents: no strongback"); return; }
+            Vector3 back = Vector3.ProjectOnPlane(tower.transform.position - stage1.transform.position, up);
+            Vector3 side = Vector3.Cross(up, back.normalized);
+            if (Vector3.Dot(side, PadWind.At(ship)) < 0) side = -side;
+            // just above the interstage, where the second stage begins, but never above the strongback
+            Vector3 joint = stage2 != null ? At(stage2, 0, up) + up * 2.4f : At(stage1, 1, up) + up * 4;
+            float high = Mathf.Min(Vector3.Dot(joint - tower.transform.position, up), Top(tower, up) - 0.8f);
+            Vector3 at = stage1.transform.position + back * 0.85f;
+            at += up * (Vector3.Dot(tower.transform.position - at, up) + high);
+            vents.Add(Make(tower.transform, at, side + back.normalized * 0.25f, up, 1.5f));
+            Debug.Log("[FalconTools] pad vent on the strongback, " + high.ToString("F1") + " m up, frost on " + frost.Count + " tanks");
+        }
+
+        // Height of the highest visible piece of a part above its own position.
+        static float Top(Part p, Vector3 up)
+        {
+            float top = 0;
+            foreach (MeshRenderer m in p.GetComponentsInChildren<MeshRenderer>())
             {
-                Vector3 line = At(stage1, 0.97f, up) + back * gap * 0.85f;
-                vents.Add(Make(tower.transform, line, side + back * 0.3f, up, 1.3f));
-                line = At(stage1, 0.55f, up) + back * gap * 0.85f;
-                vents.Add(Make(tower.transform, line, -side + back * 0.3f, up, 1));
-                if (stage2 != null)
+                MeshFilter f = m.GetComponent<MeshFilter>();
+                if (!m.enabled || f == null || f.sharedMesh == null || m.GetComponentInParent<Part>() != p) continue;
+                Bounds b = f.sharedMesh.bounds;
+                for (int q = 0; q < 8; q++)
                 {
-                    line = At(stage2, 0.45f, up) + back * gap * 0.85f;
-                    vents.Add(Make(tower.transform, line, -side + back * 0.3f, up, 1.3f));
+                    Vector3 c = b.center + Vector3.Scale(b.extents, new Vector3((q & 1) * 2 - 1, (q >> 1 & 1) * 2 - 1, (q >> 2) * 2 - 1));
+                    top = Mathf.Max(top, Vector3.Dot(m.transform.TransformPoint(c) - p.transform.position, up));
                 }
             }
-            Debug.Log("[FalconTools] pad vents: " + vents.Count + (tower != null ? ", strongback " + gap.ToString("F1") + " m from the rocket" : ", no strongback"));
+            return top;
+        }
+
+        void FrostUp()
+        {
+            if (frost.Count == 0) return;
+            double clock = Webcast.Active ? Webcast.Clock : 999;
+            if (clock > BreaksFor + 5) { Thaw(); return; }
+            thick = Mathf.MoveTowards(thick, 1, 0.1f / 45);
+            // most of it goes in the first seconds
+            float gone = Mathf.Clamp01(((float)clock - BreaksFrom) / (BreaksFor - BreaksFrom));
+            gone = 1 - (1 - gone) * (1 - gone);
+            ice.mainTexture = stages[Mathf.Min(Stages - 1, Mathf.FloorToInt(gone * Stages))];
+            ice.SetFloat("_Opacity", thick);
+            ice.SetColor("_Color", new Color(1.5f, 1.57f, 1.72f, thick));    // this shader makes it darker than the paint of the tank
+            foreach (Coat c in frost)
+            {
+                if (c.mist == null) continue;
+                // in flight the air stream carries it off
+                Vessel ship = c.mist.GetComponentInParent<Part>().vessel;
+                float speed = ship != null && clock > 0 ? (float)ship.srfSpeed : 0;
+                Vector3 up = ship != null ? c.skin.transform.up : Vector3.up;
+                Drift(c.mist, (ship != null && clock <= 0 ? PadWind.At(ship) * 0.22f : Vector3.zero) - up * (2.6f + 0.8f * speed));
+                ParticleSystem.EmissionModule e = c.mist.emission;
+                e.rateOverTime = 34 * thick * (1 - gone);
+                if (!c.mist.isPlaying && gone < 1) c.mist.Play();
+            }
+            if (gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
+        }
+
+        // Pieces and ice dust come loose somewhere on the tank. The rocket climbs away from them faster and faster.
+        void Break(Coat c, float strength)
+        {
+            Vessel ship = c.skin.GetComponentInParent<Part>().vessel;
+            float speed = ship != null ? (float)ship.srfSpeed : 0, down = 11 + 0.12f * speed;
+            float day = ship == null ? 1 : Mathf.Clamp01(Vector3.Dot(ship.upAxis, (Planetarium.fetch.Sun.position - ship.CoMD).normalized) * 3 + 0.25f);
+            float light = Mathf.Lerp(0.05f, 0.5f, day);
+            chip.SetColor("_TintColor", new Color(light, light, light * 1.02f, 0.5f));
+            foreach (ParticleSystem ps in new[] { c.chips, c.powder })
+            {
+                bool dust = ps == c.powder;
+                ParticleSystem.ForceOverLifetimeModule pull = ps.forceOverLifetime;
+                pull.enabled = true;
+                pull.space = ParticleSystemSimulationSpace.Local;
+                pull.y = new ParticleSystem.MinMaxCurve(-down * (dust ? 0.35f : 1.15f), -down * (dust ? 0.2f : 0.75f));
+                pull.x = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+                pull.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
+                int many = Mathf.RoundToInt(c.length * strength * (dust ? 0.6f : 4) * Random.Range(0.4f, 1.6f));
+                for (int i = 0; i < many; i++)
+                {
+                    float a = Random.Range(0, 2 * Mathf.PI), small = Random.value;
+                    Vector3 away = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    ParticleSystem.EmitParams e = new ParticleSystem.EmitParams();
+                    e.position = away * (c.radius + 0.05f) + Vector3.up * Random.Range(0.05f, 0.95f) * c.length;
+                    e.velocity = away * Random.Range(0.2f, 1.4f) + Vector3.down * Random.Range(0, 1.5f);
+                    e.startSize = dust ? Random.Range(0.5f, 1.3f) : 0.07f + 0.42f * small * small * small;
+                    e.startLifetime = dust ? Random.Range(1.2f, 2.4f) : Random.Range(1.8f, 3.2f);
+                    ps.Emit(e, 1);
+                }
+            }
+        }
+
+        void Thaw()
+        {
+            foreach (Coat c in frost) if (c.skin != null) { if (c.mist != null) Destroy(c.mist.gameObject); Destroy(c.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(c.skin); }
+            frost.Clear();
+        }
+
+        // A coat of frost: a thin, patchy white skin just outside the tank, between two heights (0 lower end, 1 upper end).
+        void Frost(Part tank, float from, float to, Vector3 up)
+        {
+            Vector3 low = At(tank, from, up), high = At(tank, to, up);
+            float length = (high - low).magnitude, radius = Radius(tank, low, up, length) + 0.015f;
+            const int Around = 48, Rows = 12;
+            Vector3[] at = new Vector3[(Around + 1) * (Rows + 1)], normal = new Vector3[at.Length];
+            Vector2[] uv = new Vector2[at.Length];
+            int[] tri = new int[Around * Rows * 6];
+            for (int y = 0, n = 0; y <= Rows; y++)
+                for (int x = 0; x <= Around; x++, n++)
+                {
+                    float a = 2 * Mathf.PI * x / Around;
+                    normal[n] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    at[n] = normal[n] * radius + Vector3.up * length * y / Rows;
+                    uv[n] = new Vector2((float)x / Around, (float)y / Rows);
+                }
+            for (int y = 0, k = 0; y < Rows; y++)
+                for (int x = 0; x < Around; x++)
+                {
+                    int n = y * (Around + 1) + x, m = n + Around + 1;
+                    tri[k++] = n; tri[k++] = m; tri[k++] = n + 1;
+                    tri[k++] = n + 1; tri[k++] = m; tri[k++] = m + 1;
+                }
+            Mesh skin = new Mesh { vertices = at, normals = normal, uv = uv, triangles = tri };
+            skin.RecalculateBounds();
+            if (ice == null) ice = NewIce();
+            if (frost.Count == 0) thick = 0.35f;
+            GameObject go = new GameObject("FalconTools frost") { layer = tank.gameObject.layer };
+            go.transform.position = low;
+            go.transform.rotation = Quaternion.FromToRotation(Vector3.up, up);
+            go.transform.SetParent(tank.transform, true);
+            go.AddComponent<MeshFilter>().sharedMesh = skin;
+            MeshRenderer r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = ice;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            frost.Add(new Coat { skin = go, length = length, radius = radius, chips = Pieces(go.transform, true), powder = Pieces(go.transform, false), mist = Mist(tank, up) });
+            Debug.Log("[FalconTools] frost on " + tank.partInfo.name + ": radius " + radius.ToString("F2") + " m, " + length.ToString("F1") + " m long");
+        }
+
+        ParticleSystem Pieces(Transform skin, bool solid)
+        {
+            ParticleSystem ps = Stream(skin, skin.position, skin.rotation);
+            ParticleSystem.MainModule m = ps.main;
+            m.maxParticles = solid ? 1800 : 260;
+            if (!solid) { Look(ps, 0.4f, 0.3f, 0.14f); return ps; }
+            m.startRotation3D = true;
+            m.startRotationX = m.startRotationY = m.startRotationZ = new ParticleSystem.MinMaxCurve(0, 2 * Mathf.PI);
+            Look(ps, 1, 1, 1);
+            ParticleSystem.NoiseModule none = ps.noise;
+            none.enabled = false;
+            ParticleSystem.RotationOverLifetimeModule tumble = ps.rotationOverLifetime;
+            tumble.separateAxes = true;
+            tumble.x = tumble.y = tumble.z = new ParticleSystem.MinMaxCurve(-6, 6);
+            if (chip == null)
+            {
+                painter.Join();
+                Texture2D tex = new Texture2D(256, 256, TextureFormat.RGBA32, true);
+                tex.LoadRawTextureData(FlameTrench.WithMips(chips, tex));
+                tex.Apply(true);
+                chip = new Material(vapour.shader) { mainTexture = tex };
+            }
+            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = chip;
+            return ps;
+        }
+
+        // The usual distance of the tank's surface from its axis.
+        static float Radius(Part tank, Vector3 low, Vector3 up, float length)
+        {
+            List<float> all = new List<float>();
+            foreach (MeshFilter f in tank.GetComponentsInChildren<MeshFilter>())
+            {
+                MeshRenderer m = f.GetComponent<MeshRenderer>();
+                if (m == null || !m.enabled || f.sharedMesh == null || !f.sharedMesh.isReadable || f.GetComponentInParent<Part>() != tank) continue;
+                foreach (Vector3 v in f.sharedMesh.vertices)
+                {
+                    Vector3 d = f.transform.TransformPoint(v) - low;
+                    float h = Vector3.Dot(d, up), away = Vector3.ProjectOnPlane(d, up).magnitude;
+                    if (h > -length && h < length * 1.2f && away > 0.6f) all.Add(away);
+                }
+            }
+            if (all.Count < 20) return 1.25f;
+            all.Sort();
+            return all[all.Count / 2];
+        }
+
+        Material NewIce()
+        {
+            painter.Join();
+            stages = new Texture2D[Stages];
+            for (int i = 0; i < Stages; i++)
+            {
+                Texture2D tex = new Texture2D(IceWide, IceHigh, TextureFormat.RGBA32, true) { anisoLevel = 4 };
+                tex.LoadRawTextureData(FlameTrench.WithMips(pictures[i], tex));
+                tex.Apply(true);
+                stages[i] = tex;
+            }
+            Shader sh = Shader.Find("KSP/Alpha/Translucent") ?? Shader.Find("Legacy Shaders/Transparent/Diffuse");
+            string known = "";
+            for (int i = 0; sh != null && i < sh.GetPropertyCount(); i++) known += " " + sh.GetPropertyName(i);
+            Debug.Log("[FalconTools] frost shader " + (sh != null ? sh.name : "missing") + ":" + known);
+            return new Material(sh) { mainTexture = stages[0] };
         }
 
         // A point on the axis of a tank, 0 at its lower end and 1 at the upper one.
         static Vector3 At(Part tank, float height, Vector3 up)
         {
-            float low = 0, high = 0;
-            foreach (AttachNode n in tank.attachNodes)
-            {
-                if (n.id != "top" && n.id != "bottom") continue;
-                float h = Vector3.Dot(tank.transform.TransformPoint(n.position) - tank.transform.position, up);
-                low = Mathf.Min(low, h); high = Mathf.Max(high, h);
-            }
+            float low = -Top(tank, -up), high = Top(tank, up);
             return tank.transform.position + up * Mathf.Lerp(low, high, height);
-        }
-
-        void Rocket(Part tank, float height, Vector3 direction, Vector3 up)
-        {
-            direction.Normalize();
-            Vector3 axis = At(tank, height, up), skin = axis + direction * 1.1f;
-            foreach (RaycastHit hit in Physics.RaycastAll(axis + direction * 8, -direction, 8))
-                if (hit.collider.GetComponentInParent<Part>() == tank) { skin = hit.point; break; }
-            vents.Add(Make(tank.transform, skin, direction, up, 1));
         }
 
         Vent Make(Transform parent, Vector3 at, Vector3 direction, Vector3 up, float scale)
         {
-            GameObject go = new GameObject("FalconTools vent");
-            go.layer = 15;
+            ParticleSystem ps = Stream(parent, at, Quaternion.LookRotation(direction, up));   // blows along z
+            ParticleSystem.MainModule m = ps.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(4, 10);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.62f, 0.68f, 0.77f), Color.white);
+            m.startSpeed = 0;
+            m.startSize = new ParticleSystem.MinMaxCurve(0.9f * scale, 3.2f * scale);
+            m.maxParticles = 1100;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.shapeType = ParticleSystemShapeType.Cone;
+            s.angle = 5;
+            s.radius = 0.07f * scale;
+            ParticleSystem.LimitVelocityOverLifetimeModule brake = ps.limitVelocityOverLifetime;   // the air stops the jet
+            brake.enabled = true;
+            brake.limit = 0.6f;
+            brake.dampen = 0.03f;
+            Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) - up * 1.1f);      // cold vapour sinks
+            Look(ps, 0.07f, 0.42f, 0.2f);
+            ParticleSystem.NoiseModule swirl = ps.noise;    // curls that get finer
+            swirl.strength = 1.1f;
+            swirl.frequency = 0.45f;
+            swirl.octaveCount = 2;
+            return new Vent { smoke = ps, jet = Jet(parent, at, direction, up, scale), strength = scale, change = Time.time + Random.Range(0f, 2.5f) };
+        }
+
+        // The first few metres out of the nozzle: a tight white jet, drawn out along its way.
+        ParticleSystem Jet(Transform parent, Vector3 at, Vector3 direction, Vector3 up, float scale)
+        {
+            ParticleSystem ps = Stream(parent, at, Quaternion.LookRotation(direction, up));
+            ParticleSystem.MainModule m = ps.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
+            m.startSpeed = 0;
+            m.startSize = new ParticleSystem.MinMaxCurve(0.5f * scale, 0.9f * scale);
+            m.maxParticles = 150;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.shapeType = ParticleSystemShapeType.Cone;
+            s.angle = 3;
+            s.radius = 0.04f * scale;
+            Look(ps, 0.15f, 0.8f, 0.45f);
+            ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+            pr.renderMode = ParticleSystemRenderMode.Stretch;
+            pr.lengthScale = 1.6f;
+            pr.velocityScale = 0.05f;
+            return ps;
+        }
+
+        // Cold air around a tank, from the upper part downwards.
+        ParticleSystem Mist(Part tank, Vector3 up)
+        {
+            ParticleSystem ps = Stream(tank.transform, At(tank, 0.8f, up), Quaternion.LookRotation(up, tank.transform.forward));
+            ParticleSystem.MainModule m = ps.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(4, 7);
+            m.startSpeed = 0.15f;
+            m.startSize = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+            m.maxParticles = 260;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.shapeType = ParticleSystemShapeType.Circle;
+            s.radius = 1.45f;
+            s.radiusThickness = 0;
+            Look(ps, 0.45f, 0.2f, 0.13f);
+            return ps;
+        }
+
+        ParticleSystem Stream(Transform parent, Vector3 at, Quaternion turned)
+        {
+            GameObject go = new GameObject("FalconTools vent") { layer = 15 };
             go.transform.SetParent(parent, true);
             go.transform.position = at;
-            go.transform.rotation = Quaternion.LookRotation(direction, up);   // blows along z
+            go.transform.rotation = turned;
             ParticleSystem ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             ParticleSystem.MainModule m = ps.main;
             m.simulationSpace = ParticleSystemSimulationSpace.Local;
             m.scalingMode = ParticleSystemScalingMode.Shape;
-            m.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4.5f);
-            m.startSpeed = new ParticleSystem.MinMaxCurve(1.2f * scale, 2.6f * scale);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.35f * scale, 0.6f * scale);
             m.startRotation = new ParticleSystem.MinMaxCurve(0, 2 * Mathf.PI);
-            m.maxParticles = 220;
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.86f, 0.89f, 0.94f), Color.white);
             m.playOnAwake = false;
-            ParticleSystem.ShapeModule s = ps.shape;
-            s.shapeType = ParticleSystemShapeType.Cone;
-            s.angle = 10;
-            s.radius = 0.08f * scale;
+            return ps;
+        }
+
+        // The wind takes the vapour along, more and more over its life.
+        static void Drift(ParticleSystem ps, Vector3 speed)
+        {
+            speed = ps.transform.InverseTransformDirection(speed);
             ParticleSystem.VelocityOverLifetimeModule wind = ps.velocityOverLifetime;
             wind.enabled = true;
             wind.space = ParticleSystemSimulationSpace.Local;
-            wind.x = new ParticleSystem.MinMaxCurve(0.7f, new AnimationCurve(new Keyframe(0, 0.1f), new Keyframe(1, 1)));
-            wind.y = new ParticleSystem.MinMaxCurve(2.2f, new AnimationCurve(new Keyframe(0, 0), new Keyframe(1, -1)));   // cold vapour sinks
-            wind.z = new ParticleSystem.MinMaxCurve(1.4f, new AnimationCurve(new Keyframe(0, 0), new Keyframe(1, -1)));     // and slows down
+            AnimationCurve later = new AnimationCurve(new Keyframe(0, 0), new Keyframe(0.25f, 0.6f), new Keyframe(1, 1));
+            wind.x = new ParticleSystem.MinMaxCurve(speed.x, later);
+            wind.y = new ParticleSystem.MinMaxCurve(speed.y, later);
+            wind.z = new ParticleSystem.MinMaxCurve(speed.z, later);
+        }
+
+        // first: size at birth compared with the full one; dense, thin: opacity at the start and halfway
+        void Look(ParticleSystem ps, float first, float dense, float thin)
+        {
             ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
             grow.enabled = true;
-            grow.size = new ParticleSystem.MinMaxCurve(5, new AnimationCurve(new Keyframe(0, 0.2f), new Keyframe(0.3f, 0.6f), new Keyframe(1, 1)));
+            grow.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, first), new Keyframe(0.25f, Mathf.Max(first, 0.42f)), new Keyframe(1, 1)));
             ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
             fade.enabled = true;
             Gradient g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
-                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.55f, 0.06f), new GradientAlphaKey(0.28f, 0.4f), new GradientAlphaKey(0, 1) });
+                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(dense, 0.03f), new GradientAlphaKey(thin, 0.4f), new GradientAlphaKey(thin * 0.35f, 0.75f), new GradientAlphaKey(0, 1) });
             fade.color = g;
             ParticleSystem.RotationOverLifetimeModule turn = ps.rotationOverLifetime;
             turn.enabled = true;
-            turn.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
-            ParticleSystemRenderer pr = go.GetComponent<ParticleSystemRenderer>();
-            pr.material = Vapour();
+            turn.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
+            ParticleSystem.NoiseModule swirl = ps.noise;
+            swirl.enabled = true;
+            swirl.strength = 0.7f;
+            swirl.frequency = 0.22f;
+            swirl.scrollSpeed = 0.5f;
+            swirl.quality = ParticleSystemNoiseQuality.Medium;
+            ParticleSystem.TextureSheetAnimationModule kind = ps.textureSheetAnimation;    // one of the four wisps
+            kind.enabled = true;
+            kind.numTilesX = kind.numTilesY = 2;
+            kind.animation = ParticleSystemAnimationType.WholeSheet;
+            kind.frameOverTime = new ParticleSystem.MinMaxCurve(0, 0.999f);
+            kind.cycleCount = 1;
+            ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+            if (vapour == null) vapour = FlameTrench.NewCloud(true);
+            pr.material = vapour;
             pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             pr.receiveShadows = false;
             pr.maxParticleSize = 2;
-            return new Vent { smoke = ps, strength = scale, change = Time.time + Random.Range(0f, 2.5f) };
-        }
-
-        // A soft round puff with a cloudy edge, computed once.
-        Material Vapour()
-        {
-            return vapour != null ? vapour : vapour = NewVapour();
-        }
-
-        // dense: a thick cloud with a clear edge instead of a thin mist.
-        public static Material NewVapour(bool dense = false)
-        {
-            const int N = 128;
-            Texture2D tex = new Texture2D(N, N, TextureFormat.ARGB32, true);
-            Color32[] px = new Color32[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {
-                    float u = (x + 0.5f) / N * 2 - 1, v = (y + 0.5f) / N * 2 - 1, n = 0, w = 0.5f, f = 2.2f;
-                    for (int o = 0; o < 4; o++, w *= 0.55f, f *= 2.1f) n += w * Mathf.PerlinNoise(u * f + 17 + o * 31, v * f + 43 + o * 13);
-                    float a = Mathf.Clamp01(1 - Mathf.Sqrt(u * u + v * v)) * 1.25f * Mathf.Clamp01(n * 1.7f - 0.25f);
-                    if (dense) a = Mathf.Clamp01((1 - Mathf.Sqrt(u * u + v * v)) * 2.4f) * Mathf.Clamp01(n * 1.9f - 0.05f);
-                    a = Mathf.SmoothStep(0, 1, a);
-                    byte grey = (byte)(225 + 30 * Mathf.Clamp01(n));
-                    px[y * N + x] = new Color32(grey, grey, grey, (byte)(255 * a));
-                }
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            tex.wrapMode = TextureWrapMode.Clamp;
-            Shader sh = Shader.Find("Legacy Shaders/Particles/Alpha Blended") ?? Shader.Find("KSP/Particles/Alpha Blended");
-            Debug.Log("[FalconTools] vapour shader " + (sh != null ? sh.name : "missing"));
-            return new Material(sh) { mainTexture = tex };
+            pr.sortMode = ParticleSystemSortMode.Distance;
         }
     }
 }
