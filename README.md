@@ -1,6 +1,6 @@
 # Falcon Mission (kOS)
 
-Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 countdown, ascent, staging, second stage to orbit, booster recovery (droneship, ocean landing or return to a landing pad), satellite deployment and second stage deorbit, and a SpaceX-webcast-style telemetry overlay.
+Falcon 9 / Falcon Heavy style missions for KSP 1.12 with [kOS](https://github.com/KSP-KOS/KOS) and [Tundra Exploration](https://github.com/TundraMods/TundraExploration)'s Ghidorah rockets: a mission setup window, T-15 or T-2:00 countdown with a go / no-go poll, ascent, staging, second stage to orbit, booster recovery (droneship, ocean landing or return to a landing pad), satellite deployment and second stage deorbit, and a SpaceX-webcast-style telemetry overlay.
 
 ## Screenshots
 Both side boosters of a Jaguar Heavy standing on their landing zones:
@@ -33,8 +33,9 @@ The communications satellite on station in a 100 km orbit:
 
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
+- [Modular Launch Pads](https://github.com/AlphaMensae/Modular-Launch-Pads) with its StagedAnimation plugin and Community Category Kit, for the launch pad on all crafts.
 - [HullcamVDS Continued](https://github.com/linuxgurugamer/HullcamVDSContinued) for the onboard cameras on all crafts.
-- Optional: [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for Landing Zone pads, [Kerbal Konstructs](https://github.com/KSP-RO/Kerbal-Konstructs) with Tundra Space Center for the droneship, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](https://github.com/vinayakkam/tipover-mod) for the booster tip-over test.
+- Optional: [Waterfall](https://github.com/post-kerbin-mining-corporation/Waterfall) for engine flames that follow the throttle and the air pressure (without it the engines keep Tundra's), [KSC Extended](https://github.com/JadeOfMaar/KSC_Extended) for the Landing Zone pads and Launch Complex 39A, [Kerbal Konstructs](https://github.com/KSP-RO/Kerbal-Konstructs) with Tundra Space Center for the droneship, [Trajectories](https://github.com/linuxgurugamer/KSPTrajectories) for drag-aware impact prediction, [RocketFailure](https://github.com/vinayakkam/tipover-mod) for the booster tip-over test.
 - `FalconTools` plugin (this repo): telemetry overlay, landing pad coordinates.
 
 ## Install
@@ -46,11 +47,12 @@ The communications satellite on station in a 100 km orbit:
 | `GameData/FalconTools/Skins/`, `GameData/FalconTools/Flags/` | `<KSP>/GameData/FalconTools/` (the Jaguar skin and mission flag) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
+| `tools/LaunchControl/bin/Release/LaunchControl.exe` | `<KSP>/GameData/FalconTools/LaunchControl/` (Windows; optional, without it the poll is part of the webcast picture) |
 
-Build the plugin: `dotnet build -c Release -p:KSPDIR="<KSP install>"` in `tools/FalconTools`.
+Build the plugin: `dotnet build -c Release -p:KSPDIR="<KSP install>"` in `tools/FalconTools`, and the launch control window: `dotnet build -c Release` in `tools/LaunchControl`.
 
 ## Flying
-Load one of these in the VAB and launch. Do not press Space; the script stages.
+Load one of these in the VAB and launch, best from **TSC 39A** (KSC Extended's Launch Complex 39A, in the launch site list of the VAB). Do not press Space; the script stages.
 
 | Craft | Payload |
 |---|---|
@@ -61,13 +63,32 @@ Load one of these in the VAB and launch. Do not press Space; the script stages.
 
 The boosters carry the Jaguar skin: JAGUAR down the side of the tank and the full name on the interstage. Tundra's soot shader draws it, so *Booster soot* in the setup window and *Toggle Soot* in a part's right-click menu darken it together with the paint. `tools/make_skins.py` draws the textures. Give it your own logo (dark on a transparent background) and it also goes on the top of the tanks, the interstage and the flag: `python make_skins.py <KSP>/GameData/FalconTools logo.png`. Only the Jaguar crafts point to these textures; Tundra's own files and every other ship stay unchanged.
 
+Every rocket stands on the Falcon pad of Modular Launch Pads: launch plate, hold-downs and a strongback that opens its clamp and leans back at T-40 (after a hold, when the count goes on), stands up again if the count is recycled or scrubbed, and falls back at liftoff, and beside it the service tower with its lightning mast. The plate bridges the flame trench of 39A.
+
 The setup window opens on the pad:
 - **Orbit**: target circular orbit (>= 71 km).
-- **Booster recovery**: fuel kept for landing (Ocean ~10-15 %, RTLS ~25-35 %); per booster *Droneship* (fly back to the barge 3 km off the KSC coast), *Ocean*, *KSC pad* (RTLS to a pad) or *Expend*. Pads: KSC Extended Landing Zones plus "Fun:" pads on KSC buildings (the two VAB helipads, VAB roof, SPH roof, Runway, Launch pad, Tracking Station, Admin roof) exported by FalconTools; when the booster turns sooty; RocketFailure tip test after ocean splashdown.
+- **Booster recovery**: fuel kept for landing (Ocean ~10-15 %, RTLS ~25-35 %); per booster *Droneship* (fly back to the barge 3 km off the KSC coast), *Ocean*, *KSC pad* (RTLS to a pad) or *Expend*. Pads: KSC Extended Landing Zones plus "Fun:" pads on KSC buildings (the two VAB helipads, VAB roof, SPH roof, Runway, Launch pad, Tracking Station, Admin roof) exported by FalconTools; flight termination, on by default: a booster that tips over on its way down and does not recover within 1.5 s is blown up in the air; when the booster turns sooty; RocketFailure tip test after ocean splashdown.
 - **Payload** (ComSat crafts): deorbit the second stage after the deployment, on by default.
 - **Display**: camera follows the booster after separation (and returns to the upper stage 5 s after the landing; on a Heavy, once both side boosters are down), extra camera views, text size, webcast mode (hides the KSP interface like F2; press F2 to bring it back).
+- **Countdown**: *Go / no-go poll* starts the count at T-2:00 instead of T-0:15, and you are the launch director. *Hold at T-40* also stops the clock there if every station is GO, until you resume it (without the poll the count then starts at T-1:00). *Launch control window* puts the poll into a window of its own.
 
-LAUNCH starts the countdown. Engines light at T-3, the erector releases at T-0. If the thrust is below 1.15 times the weight at T-0, the engines shut down and the launch is scrubbed. The FalconTools overlay shows Stage 1 speed/altitude gauges (Stage 2 on the right after separation), the mission clock under a curved timeline that scrolls in real time (startup, liftoff, Max-Q, [BECO], MECO, stage sep, [boostback], SES-1, fairing, entry burn, landing burn, landing, SECO) and a caption for each event. Up to three small live camera views on the right show the stages that the main view is not following. A small kOS control window shows the phase, recent events and an ABORT button; Backspace (the Abort action group) also aborts.
+LAUNCH starts the countdown. With the poll, you answer GO or NO GO for every station: booster, propulsion, second stage, guidance, telemetry, power, recovery, payload, range and the launch director. The script checks the same things (tanks full, thrust, upright, pads known and free, nobody at the pad, ...) every 2 s and shows its finding under each station as advice; the answer is yours. If a station is NO GO or not answered at T-40, the clock stops there, with a pause symbol beside it, until you press RESUME COUNT (OVERRIDE, RESUME while not every station is GO) or SCRUB. You can ask for a hold at any time before T-40.
+
+Past T-40 the stations can still say NO GO. If one that was GO turns NO GO, by your click or because its check fails, the count recycles to T-40 and holds there. From T-15 on it scrubs the launch instead, also with the engines already running. After a scrub the telemetry slides out of the picture and the webcast says "We are standing down for today"; a minute later the KSP interface comes back.
+
+Without the launch control window these buttons are in the webcast picture.
+
+After stage separation the launch control window has two buttons for every booster that flies on its own. Both need a second click within 4 s.
+- **ABORT RTLS**: the booster gives up its pad or the droneship and comes down in the sea east of it. Possible until 15 km on the way down; later it is committed to its landing.
+- **FTS**: flight termination, blows the booster up. Also after an aborted landing, while it stands in the water; without it the RocketFailure mod lets it tip over and break up.
+
+If the booster in view is lost while the other one still flies, the view goes on to that one after 4 s, then to the core and the second stage.
+
+**Launch control window** (`tools/LaunchControl`): a slim strip at the left edge of the screen, outside KSP. It is excluded from screen capture (Windows 10 2004 or newer), so people who watch your shared screen, stream or recording see the webcast without it. It is see-through until the mouse is on it, never takes the keyboard from KSP, can be dragged, folds into a small tab with the arrow, and opens on a second screen if you have one. After liftoff it shows live data of every stage (altitude, speed, thrust, propellant, battery, distance to the pad, orbit, ...) and graphs of altitude, speed, acceleration, air pressure, throttle and propellant.
+
+From the start of the countdown until T-1:00 white vapour shoots out of a vent on the strongback, just above the interstage, and drifts away with the wind, which is a different one on every launch. The cold tanks are covered with frost, and mist slides down them. When the engines light, it breaks off piece by piece and falls down along the rocket. The exhaust shoots out of the open end of the flame trench of 39A as one flowing cloud with light and shadow, steam rises through the grating at the other end, and above the pad the exhaust spreads over the deck. How much of it there is follows the thrust. From T-12 s a ground tracking camera, a few hundred metres away with a telephoto lens, follows the rocket in a small view until stage separation.
+
+Engines light at T-3, the pad releases the rocket at T-0. If the thrust is below 1.15 times the weight at T-0, the engines shut down and the launch is scrubbed. The FalconTools overlay shows Stage 1 speed/altitude gauges (Stage 2 on the right after separation), the mission clock under a curved timeline that scrolls in real time (startup, liftoff, Max-Q, [BECO], MECO, stage sep, [boostback], SES-1, fairing, entry burn, landing burn, landing, SECO) and a caption for each event. Up to three small live camera views on the right show the stages that the main view is not following. A small kOS control window shows the phase, recent events and an ABORT button; Backspace (the Abort action group) also aborts.
 
 While the mission runs, FalconTools locks player staging from liftoff until the webcast ends, so Space cannot fire a stage behind the script (the script stages through part events, which the lock does not block). The overlay animates: gauges and readouts ease to new values, the next timeline event pulses, captions fade and slide in, the Stage 2 block slides in at separation, and an octaweb shows which engines are firing (9, 3 or 1), glowing with throttle.
 
@@ -100,6 +121,9 @@ Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper
 | `launchsites.txt` | FalconTools | all launch sites incl. Kerbal Konstructs pads plus landing zones that are only scenery, like Landing Zone 2, and the droneship (`name;body;lat;lon;alt`) |
 | `webcast.txt` | upper core | overlay settings: active, T0, title, timeline, hide UI |
 | `events.txt` | all cores | `EVENT;UT` lines for the overlay timeline and captions |
+| `poll.txt` | upper core | stations of the go / no-go poll: `NAME;answer;check` |
+| `control.txt` | FalconTools | clock, poll and live data for the launch control window |
+| `count.txt` | launch control window or overlay | a click: `go NAME`, `nogo NAME`, `hold`, `resume` or `scrub` |
 | `enginecmd_<tag>.txt` | booster core | wanted Tundra engine mode (`AllEngines`, `ThreeLanding`, `CenterOnly`) |
 | `enginestate_<tag>.txt` | FalconTools | `<engineID>;ok` once that mode is selected and lit |
 | `log.txt` | all cores | mission log |
@@ -107,9 +131,10 @@ Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper
 | `autotest.txt`, `autotest.cmd` | you | unattended test flights, see `tools/FalconTools/AutoTest.cs` |
 
 ## Tools
-- `tools/make_falcon_crafts.py <Tundra Ships/VAB> <stock Ships/VAB> <out>`: builds the RF crafts from Tundra's example crafts: adds kOS cores, adds the onboard cameras and the satellites, pins Tundra's erector platform to the ground with four stock launch clamps hidden in its base (on its own it can settle and let the rocket lean). Tundra's own joints and struts are kept: autostrutting to the heaviest part re-strutted mid-flight as S1 emptied and split the stack.
+- `tools/make_falcon_crafts.py <Tundra Ships/VAB> <Modular Launch Pads "Craft Files/Bare Assemblies"> <out>`: builds the Jaguar crafts from Tundra's example crafts: adds kOS cores, the onboard cameras and the satellites, and puts the rocket on the Falcon pad of Modular Launch Pads instead of Tundra's erector. Tundra's own joints and struts are kept: autostrutting to the heaviest part re-strutted mid-flight as S1 emptied and split the stack.
+- `tools/LaunchControl`: the launch control window, a small Windows program of its own.
 - `tools/make_gfx.py <out>`: draws the setup window images (Pillow).
-- `tools/FalconTools`: KSP plugin. `CameraViews.cs` renders the small camera views, from the onboard Hullcam cameras where a stage has them; `Webcast.cs` draws the overlay (vector gauges and timeline with GL, Bahnschrift text) from `webcast.txt`/`events.txt` and the vessels tagged `core`/`upper`; `PadCamera.cs` places the cameras at the landing spots; `StagePusher.cs` pushes the stages apart; `DebrisRange.cs` lets launch clamps, fairing halves, wreckage and landed boosters unload at KSP's normal distances: kept loaded, they stop KSP's coordinate origin from following the rocket, and the picture shakes; `SoundRecorder.cs` writes the game sound to a WAV file for videos; `BlackBox.cs` logs part motion and why a joint broke; `AutoTest.cs` runs test flights; `FalconTools.cs` exports launch sites and building-roof pads in the Space Center.
+- `tools/FalconTools`: KSP plugin. `CameraViews.cs` renders the small camera views, from the onboard Hullcam cameras where a stage has them; `Webcast.cs` draws the overlay (vector gauges and timeline with GL, Bahnschrift text) from `webcast.txt`/`events.txt` and the vessels tagged `core`/`upper`; `PadCamera.cs` places the cameras at the landing spots; `TrackingCamera.cs` finds a place with a clear view of the launch pad and follows the rocket from there; `PadVents.cs` lets the rocket and the strongback vent; `FlameTrench.cs` makes the exhaust cloud of the flame trench; `FlightTermination.cs` blows up a booster that is out of control; `ControlWindow.cs` runs the launch control window and feeds it; `StagePusher.cs` pushes the stages apart; `DebrisRange.cs` lets launch clamps, fairing halves, wreckage and landed boosters unload at KSP's normal distances: kept loaded, they stop KSP's coordinate origin from following the rocket, and the picture shakes; `SoundRecorder.cs` writes the game sound to a WAV file for videos; `BlackBox.cs` logs part motion and why a joint broke; `AutoTest.cs` runs test flights; `FalconTools.cs` exports launch sites and building-roof pads in the Space Center.
 
 ## License
-[MIT](LICENSE), copyright (c) 2026 Vinayak Kamath. The files in `craft/` are based on Tundra Exploration's example crafts; [Tundra's own license](https://github.com/TundraMods/TundraExploration#license) applies to its content.
+[MIT](LICENSE), copyright (c) 2026 Vinayak Kamath. The files in `craft/` are based on Tundra Exploration's example crafts; [Tundra's own license](https://github.com/TundraMods/TundraExploration#license) applies to its content. Their launch pads come from the example assemblies of Modular Launch Pads by AlphaMensae ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)).
