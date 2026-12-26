@@ -3,7 +3,7 @@
 - Adds a radial kOS core (CX-4181 radial, boot /boot/falcon.ks) to the S2 tank (tag "upper") and to every
   S1 booster tank (tag "core", plus "side1"/"side2" on the Heavy).
 - Puts the rocket on the Falcon pad of Modular Launch Pads instead of Tundra's erector: launch plate, strongback,
-  hold-downs and (Jaguar 9) service tower, taken from that mod's example assemblies. They release, fall back and drop on one stage.
+  hold-downs and service tower, taken from that mod's example assemblies. They release, fall back and drop on one stage.
 - Adds HullcamVDS cameras: one on every booster looking down (tags "cam_core", "cam_side1", "cam_side2"), one on the S2
   tank looking at the engine ("cam_engine") and one on the payload adapter looking up at the payload ("cam_payload").
 - Writes a second version of each rocket with satellites under the fairing: one on the Jaguar 9, two on the Heavy. Each
@@ -192,12 +192,33 @@ def set_field(b, k, v):
 # The launch plate's top node is 0.6 m above its origin, the engines' bottom node 1.2808 m below theirs.
 PLATE_TOP, ENGINE_BOTTOM = 0.6, 1.2808
 
-def launch_pad(assembly, blocks):
+def is_tower(b): return any(s in name_of(b) for s in ("ShuttleLauncherFSS", "ShuttleTower", "LightningMast"))
+
+def add_tower(parts, assembly):
+    """Give a pad without service tower the one of another assembly, at the same place beside the launch plate."""
+    other = split(open(assembly, encoding="utf-8-sig").read().splitlines())[1]
+    here, there = (next(b for b in x if "LaunchPlate" in name_of(b)) for x in (parts, other))
+    turn = qmul(vec(field(here, "rot")), qinv(vec(field(there, "rot"))))
+    at, to = vec(field(there, "pos")), vec(field(here, "pos"))
+    tower = [b for b in other if is_tower(b)]
+    assert not {pid_of(b) for b in tower} & {pid_of(b) for b in parts}, "part ids used twice"
+    base = next(b for b in tower if any(l.startswith("\tattN = ") and pid_of(there) in l for l in b))
+    for b in tower:
+        set_field(b, "pos", fmt(add(to, qrot(turn, sub(vec(field(b, "pos")), at)))))
+        set_field(b, "rot", fmt(qmul(turn, vec(field(b, "rot")))))
+        b[:] = [l.replace(pid_of(there), pid_of(here)) for l in b]
+    i = next(i for i, l in enumerate(here) if l.startswith("\tattN = fss,Null_0"))
+    here[i] = here[i].replace("fss,Null_0", "fss," + pid_of(base), 1)
+    link(here, pid_of(base))
+    return parts + tower
+
+def launch_pad(assembly, blocks, tower_from=None):
     """Swap Tundra's erector for a pad assembly of Modular Launch Pads. The strongback ends up west of the rocket (-X)."""
     erector = next(b for b in blocks if name_of(b) == "TE.Ghidorah.Erector")
     engine = next(b for b in blocks if name_of(b) == "TE.19.F9.S1.Engine" and any(pid_of(erector) in l for l in b))
     parts = split(open(assembly, encoding="utf-8-sig").read().splitlines())[1]
-    # The Falcon 9 assembly has a service tower too. Its crew arm would reach into the fairing.
+    if tower_from: parts = add_tower(parts, tower_from)   # the Falcon Heavy assembly has no service tower
+    # The crew arm of the tower would reach into the fairing.
     parts = [b for b in parts if name_of(b) not in ("AM.MLP.ShuttleTowerRodanCrewArm", "AM.MLP.ShuttleLauncherRSSHinge")]
     kept = {pid_of(b) for b in parts}
     plate = next(b for b in parts if "LaunchPlate" in name_of(b))
@@ -237,10 +258,10 @@ def skin(block, decals):
     block[at:at] = [l for n, tex in decals.items() for l in ("\t\tFlag%dActive = %s" % (n, tex is not None),
                                                           "\t\tFlag%dTexturePath = %s" % (n, "FalconTools/" + (tex or "Skins/Emblem")))]
 
-def make(src, assembly, dst, name, sats=0):
+def make(src, assembly, dst, name, sats=0, tower_from=None):
     header, blocks = split(open(src, encoding="utf-8-sig").read().splitlines())
 
-    extra, release = launch_pad(assembly, blocks)
+    extra, release = launch_pad(assembly, blocks, tower_from)
     cores = []
 
     for b in blocks:
@@ -292,6 +313,7 @@ def make(src, assembly, dst, name, sats=0):
 if __name__ == "__main__":
     tundra, pads, out = sys.argv[1], sys.argv[2], sys.argv[3]
     for src, pad, name, sats in (("Ghidorah 9 - Fairing", "Falcon 9 Dragon", "Jaguar 9", 1), ("Ghidorah Heavy - Fairing", "Falcon Heavy", "Jaguar Heavy", 2)):
+        tower = os.path.join(pads, "MLP Bare Assembly Falcon 9 Dragon.craft") if "Heavy" in name else None
         src, pad = os.path.join(tundra, src + ".craft"), os.path.join(pads, "MLP Bare Assembly " + pad + ".craft")
-        make(src, pad, os.path.join(out, name + ".craft"), name)
-        make(src, pad, os.path.join(out, name + " ComSat.craft"), name + " ComSat", sats)
+        make(src, pad, os.path.join(out, name + ".craft"), name, tower_from=tower)
+        make(src, pad, os.path.join(out, name + " ComSat.craft"), name + " ComSat", sats, tower)
