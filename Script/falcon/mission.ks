@@ -1950,6 +1950,8 @@ function flyBooster {
     // Steering, below 90 m/s: tilt the thrust so that position and drift reach zero over the pad at touchdown.
     local thrCmd is 1.
     local aimVec is up:vector.
+    local tiltNow is 0.    // deg, tilt off retrograde in the fast part
+    local tiltTime is time:seconds.
     lock throttle to thrCmd.
     lock steering to lookdirup(aimVec, ship:facing:topvector).
     local lastVS is 0.
@@ -2017,13 +2019,20 @@ function flyBooster {
                 if abs(perDeg) < 6 { set perDeg to 6 * perDeg / abs(perDeg). }
                 set ang to clamp(side:mag * ship:mass / perDeg, -8, 8).
             }
+            // Where thrust and side force swap, the tilt changes sides. As a jump of 11 deg it made a core of a Heavy
+            // swing past it and turn over at 400 m, so it goes over at 4 deg/s.
+            local most is 4 * clamp(time:seconds - tiltTime, 0, 0.5).
+            set tiltTime to time:seconds.
+            set tiltNow to tiltNow + clamp(ang - tiltNow, -most, most).
+            set ang to tiltNow.
             set aimVec to retro + unit(side) * tan(ang).
             set thrCmd to clamp(upThrust / max(0.5, vdot(aimVec:normalized, up:vector)) / max(0.001, brakeAccel()), 0.02, 1).
             set aoaLimit to ang.
         } else {
             // On one engine the booster turned faster than it could stop, and swung by 20 deg from side to side until the
             // fuel was gone. Turn more gently here.
-            if steeringmanager:maxstoppingtime > 1 {
+            // Not while it still turns fast: the gentle steering could not stop that.
+            if steeringmanager:maxstoppingtime > 1 and (ship:angularvel:mag < 0.12 or engMode = 2) {
                 set steeringmanager:maxstoppingtime to 1.
                 for turn in list(steeringmanager:pitchpid, steeringmanager:yawpid) { set turn:kp to 0.5. set turn:ki to 0.05. }
             }
