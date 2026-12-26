@@ -107,6 +107,7 @@ namespace FalconTools
                 }
                 bool landing = want.Count > 0;
                 if (landing) max = 2;
+                if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = main, pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
                 {
@@ -293,7 +294,7 @@ namespace FalconTools
             if (v.pad != null)
             {
                 Vector3 padPos; Quaternion padRot; float padFov;
-                if (PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
+                if (v.pad == TrackingCamera.Pad ? TrackingCamera.Pose(v.vessel, out padPos, out padRot, out padFov) : PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
             }
             if (v.cam != null)
             {
