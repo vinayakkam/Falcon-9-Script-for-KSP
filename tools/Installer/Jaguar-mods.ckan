@@ -1,0 +1,25 @@
+{
+    "spec_version": "v1.6",
+    "kind": "metapackage",
+    "identifier": "JaguarMissionsMods",
+    "name": "Mods for the Jaguar missions",
+    "abstract": "Every mod that the Jaguar 9 and Jaguar Heavy missions need or can use",
+    "author": "Vinayak Kamath",
+    "license": "MIT",
+    "version": "1.0",
+    "ksp_version": "1.12",
+    "depends": [
+        { "name": "ModuleManager" },
+        { "name": "kOS" },
+        { "name": "TundraExploration" },
+        { "name": "ModularLaunchPads" },
+        { "name": "HullcamVDSContinued" }
+    ],
+    "recommends": [
+        { "name": "KerbalKonstructs" },
+        { "name": "KSCExtended" },
+        { "name": "TundraSpaceCenter" },
+        { "name": "Waterfall" },
+        { "name": "Trajectories" }
+    ]
+}
