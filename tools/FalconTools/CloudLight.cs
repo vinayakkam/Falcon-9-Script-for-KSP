@@ -14,8 +14,8 @@ namespace FalconTools
         ParticleSystem.Particle[] buffer = new ParticleSystem.Particle[0];
         Vector3 x, y, z, corner;
 
-        // flames: where the exhaust leaves the engines, glow 0..1
-        public void Shade(List<ParticleSystem> clouds, Vector3 pad, Vector3 up, Vector3 sun, float day, Vector3 flames, float glow)
+        // flames: where the exhaust leaves the engines, glow 0..1; mouth: open end of the trench the fire runs through, hot 0..1
+        public void Shade(List<ParticleSystem> clouds, Vector3 pad, Vector3 up, Vector3 sun, float day, Vector3 flames, Vector3 mouth, float hot, float glow)
         {
             y = up;
             x = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
@@ -32,19 +32,25 @@ namespace FalconTools
                 }
             }
             float sunny = Mathf.Lerp(0, 0.45f, day), sky = Mathf.Lerp(0.07f, 0.6f, day);
+            // The fire in the trench starts below the pad, however high the rocket is.
+            Vector3 start = flames - up * Vector3.Dot(flames - mouth, up), trench = mouth - start;
+            float length2 = Mathf.Max(1, trench.sqrMagnitude);
             foreach (ParticleSystem ps in clouds)
             {
                 int n = Read(ps);
                 for (int i = 0; i < n; i++)
                 {
                     Vector3 p = World(ps, buffer[i].position);
-                    float lit = Mathf.Exp(-0.07f * (At(p + sun * 9) + At(p + sun * 20) + At(p + sun * 33)));
-                    float open = 0.68f + 0.32f * Mathf.Exp(-0.08f * (At(p + up * 11) + At(p + up * 24)));
-                    float fire = glow * Mathf.Exp(-(p - flames).magnitude / 22);
+                    float lit = Mathf.Exp(-0.085f * (At(p + sun * 9) + At(p + sun * 20) + At(p + sun * 33)));
+                    float open = 0.58f + 0.42f * Mathf.Exp(-0.08f * (At(p + up * 11) + At(p + up * 24)));
+                    float s = Mathf.Clamp01(Vector3.Dot(p - start, trench) / length2);
+                    float fire = glow * Mathf.Max(Mathf.Exp(-(p - flames).magnitude / 28 - 0.04f * At((p + flames) / 2)),    // dimmed by the smoke between
+                        hot * 1.1f * (1 - 0.95f * s) * Mathf.Exp(-(p - start - trench * s).magnitude / 9f));
+                    float own = 1 - 0.7f * Mathf.Clamp01(fire);    // burning gas shows its own colour, not the daylight on it
                     buffer[i].startColor = new Color(
-                        Mathf.Clamp01(sky * 0.93f * open + sunny * lit + 0.9f * fire),
-                        Mathf.Clamp01(sky * 0.98f * open + sunny * 0.96f * lit + 0.5f * fire),
-                        Mathf.Clamp01(sky * 1.08f * open + sunny * 0.9f * lit + 0.18f * fire), 1);
+                        Mathf.Clamp01((sky * 0.93f * open + sunny * lit) * own + 1f * fire),
+                        Mathf.Clamp01((sky * 0.98f * open + sunny * 0.96f * lit) * own + 0.8f * fire),
+                        Mathf.Clamp01((sky * 1.08f * open + sunny * 0.9f * lit) * own + 0.56f * fire), 1);
                 }
                 ps.SetParticles(buffer, n);
             }
