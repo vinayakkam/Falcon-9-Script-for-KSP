@@ -2,6 +2,7 @@
 //
 // Put Ships/Script/falcon/autotest.txt (key=value lines) in place and start KSP:
 //   save=default   craft=Jaguar 9   site=LaunchPad
+//   crew=Jebediah Kerman   puts a Kerbal in the first seat
 //   plus mission settings for the kOS setup window, e.g. coreMode=KSC pad, corePad=Landing Zone 1, reserve=30, orbit=100
 // At the main menu the save is loaded; in the Space Center the craft is launched from that site. The file is then
 // renamed to autotest.active, which the kOS setup window reads to fill in the settings and press LAUNCH by itself.
@@ -95,6 +96,9 @@ namespace FalconTools
             File.Move(AutoTestConfig.Path, active);
             ConfigNode node = ConfigNode.Load(craft);
             VesselCrewManifest manifest = VesselCrewManifest.FromConfigNode(node);
+            ProtoCrewMember pilot = HighLogic.CurrentGame.CrewRoster[AutoTestConfig.Get(kv, "crew", "")];
+            PartCrewManifest seat = pilot != null ? manifest.PartManifests.Find(p => p.PartInfo != null && p.PartInfo.partPrefab.CrewCapacity > 0) : null;
+            if (seat != null) seat.AddCrewToSeat(pilot, 0);
             string flag = node.GetValue("missionFlag");
             if (string.IsNullOrEmpty(flag)) flag = HighLogic.CurrentGame.flagURL;
             Debug.Log("[FalconTools] autotest: launching " + craft);
