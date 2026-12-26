@@ -28,6 +28,8 @@ local textSizes is lexicon("Normal", 14, "Large", 17, "Extra large", 21).
 local engineNames is list("9 engines", "3 engines", "1 engine").
 local satNames is lexicon("sat1", "RF ComSat 1", "sat2", "RF ComSat 2").
 local countdown is 15.
+local holdAt is 40.  // s before liftoff, where the count can be stopped
+local scrubAt is 15. // from here on a NO GO scrubs the launch, before that it recycles the count to holdAt
 local nl is char(10).
 
 // ---------------------------------------------------------------- helpers
@@ -53,7 +55,7 @@ function grouped {
     return (choose "-" if n < -0.5 else "") + out.
 }
 
-// Mission clock. T0 = erector release; before that the countdown runs (T-).
+// Mission clock. T0 = release from the launch pad; before that the countdown runs (T-).
 local t0 is -1.
 function clock {
     local t is choose missiontime if t0 < 0 else time:seconds - t0.
@@ -125,7 +127,7 @@ function loadPads {
 function defaults {
     local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "coreModeHeavy", "Expend", "reserve", 12, "tipTest", true, "follow", "Booster",
         "coreMode", "Droneship", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
-        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true, "deorbit", true).
+        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true, "deorbit", true, "poll", false, "hold", false, "control", true).
     if exists(dir + "config.json") {
         local saved is readjson(dir + "config.json").
         for k in saved:keys { if c:haskey(k) { set c[k] to saved[k]. } }
@@ -180,6 +182,10 @@ function heading2 {
     box:addspacing(6).
     return box:addlabel("<b><color=#5ab8ff>" + text:toupper + "</color></b>").
 }
+
+// Automated tests: a station that reports NO GO for the first 8 s of a hold, and seconds until a hold ends by itself.
+local testFault is "".
+local testResume is -1.
 
 // ---------------------------------------------------------------- mission setup window (upper core, on the pad)
 function missionWindow {
@@ -305,13 +311,21 @@ function missionWindow {
     local cViews is g:addcheckbox("Extra camera views of the other stages", c["views"]).
     set cClean:tooltip to "Needs the FalconTools plugin, which draws the telemetry. Press F2 to get the KSP interface back; Backspace aborts.".
 
+    heading2(g, "Countdown").
+    local cPoll is g:addcheckbox("Go / no-go poll: start the countdown at T-2:00", c["poll"]).
+    set cPoll:tooltip to "You answer GO or NO GO for every station. A NO GO or a missing answer stops the count at T-" + holdAt + ".".
+    local cHold is g:addcheckbox("Hold at T-" + holdAt + " until I resume the count", c["hold"]).
+    set cHold:tooltip to "The clock stands still at T-" + holdAt + ". Without the poll the countdown then starts at T-1:00.".
+    local cControl is g:addcheckbox("Launch control window: poll, buttons and live graphs, hidden in screen sharing", c["control"]).
+    set cControl:tooltip to "A slim window of its own at the left edge of the screen. Without it, the poll and the buttons are part of the webcast picture.".
+
     g:addspacing(8).
     local statusLbl is g:addlabel("").
     local bLaunch is g:addbutton("<b>LAUNCH</b>").
     set bLaunch:style:height to 44.
     set bLaunch:style:normal:bg to gfx + "go".
     set bLaunch:style:hover:bg to gfx + "go_hover".
-    set bLaunch:tooltip to "Starts a " + countdown + " s countdown. The script does all staging - do not press Space.".
+    set bLaunch:tooltip to "Starts the countdown (" + countdown + " s without poll and hold). The script does all staging - do not press Space.".
     g:addtipdisplay().
     g:show().
 
@@ -331,8 +345,15 @@ function missionWindow {
         if heavy { pick(rSide[0], "sideMode"). pick(rSide[1][0], "side1Pad"). pick(rSide[1][1], "side2Pad"). }
         pick(pFollow, "follow"). pick(pSoot, "soot").
         if auto:haskey("tipTest") { set cTip:pressed to auto["tipTest"] = "true". }
-        set autoAt to time:seconds + 3.
-        say("autotest: settings loaded, launching in 3 s").
+        if auto:haskey("poll") { set cPoll:pressed to auto["poll"] = "true". }
+        if auto:haskey("hold") { set cHold:pressed to auto["hold"] = "true". }
+        if auto:haskey("fault") { set testFault to auto["fault"]. }
+        if auto:haskey("resume") { set testResume to auto["resume"]:tonumber(-1). }
+        if auto:haskey("wait") { say("autotest: ready, press LAUNCH"). }
+        else {
+            set autoAt to time:seconds + 3.
+            say("autotest: settings loaded, launching in 3 s").
+        }
     }
     local lastPad is false.
     until bLaunch:takepress {
@@ -375,6 +396,9 @@ function missionWindow {
     set c["textSize"] to pSize:value.
     set c["cleanUI"] to cClean:pressed.
     set c["views"] to cViews:pressed.
+    set c["poll"] to cPoll:pressed.
+    set c["hold"] to cHold:pressed.
+    set c["control"] to cControl:pressed.
     if sats:length > 0 { set c["deorbit"] to cDeorbit:pressed. }
     local orbitNow is c["orbit"].
     local padNow9 is c["corePad"].
@@ -403,6 +427,15 @@ function mark {
     if homeconnection:isconnected { log e + ";" + time:seconds to dir + "events.txt". }
 }
 
+local canHold is false.      // long countdown, still before the hold point
+local holdWanted is false.   // setup window or HOLD button
+local holding is false.
+local finalCount is false.   // past the hold point: a station that turns NO GO recycles or scrubs
+local standingDown is false.
+local lifted is false.
+local resumeWanted is false.
+local countBtn is 0.
+
 function webcast {
     parameter c, on.
     local nlist is "".
@@ -420,6 +453,9 @@ function webcast {
     writeFile("webcast.txt", "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl
         + "title=" + ship:name:toupper + nl + "mission=" + c["orbit"] + " KM ORBIT" + nl
         + "hideui=" + (choose "1" if c["cleanUI"] else "0") + nl + "views=" + (choose "1" if c["views"] else "0") + nl
+        + "hold=" + (choose max(0.1, round(t0 - time:seconds, 1)) if standingDown else (choose holdAt if holding else 0)) + nl
+        + "scrub=" + (choose "1" if standingDown else "0") + nl + "final=" + (choose "1" if finalCount else "0") + nl + "holdset=" + (choose "1" if holdWanted else "0") + nl
+        + "holdat=" + (choose holdAt if canHold else 0) + nl + "control=" + (choose "1" if c["control"] else "0") + nl
         + "core=" + (choose "expended" if c["coreMode"] = "Expend" else "recovered") + nl + "timeline=" + nlist + padLines).
 }
 
@@ -437,6 +473,9 @@ function controlWindow {
     set evLbl to g:addlabel("").
     set hasEv to true.
     set hasPhase to true.
+    set countBtn to g:addbutton("").
+    countBtn:hide().
+    set countBtn:onclick to { countCommand(choose "resume" if holding else "hold"). }.
     local b is g:addbutton("ABORT").
     set b:tooltip to "Cuts the engines and stops the upper stage computer.".
     set b:onclick to { set aborted to true. }.
@@ -633,6 +672,7 @@ function ignite {
 
 function upperTick {
     if aborted {
+        if not lifted and not standingDown { standDown("called off by the launch director"). }
         lock throttle to 0. unlock steering.
         phase("Abort").
         writeFile("webcast.txt", "active=0").
@@ -852,6 +892,256 @@ function returnMargin {
     return 3050 * ln(m / 26.1) - dv.
 }
 
+// ---------------------------------------------------------------- countdown: go / no-go poll and hold
+local stations is list().  // list(name, the player's answer: "", "GO" or "NO GO", automatic check: "GO" or what is wrong)
+
+function fullness {
+    parameter tank.
+    local least is 1.
+    for res in tank:resources {
+        if (res:name = "LiquidFuel" or res:name = "Oxidizer") and res:capacity > 0 { set least to min(least, res:amount / res:capacity). }
+    }
+    return least.
+}
+
+// Real checks of the rocket on the pad. Returns "GO" or what is wrong.
+function askStation {
+    parameter name, c, satTags.
+    local tags is choose list("core", "side1", "side2") if c["heavy"] else list("core").
+    if name = testFault and (not holding or time:seconds < heldSince + 8) { return "TEST FAULT". }
+    if name = "BOOSTER" {
+        for t in tags { if fullness(tankOf(t)) < 0.98 { return t:toupper + " TANK " + round(fullness(tankOf(t)) * 100) + " % FULL". } }
+    } else if name = "PROPULSION" {
+        local thrust is 0.
+        for t in tags { for p in tankOf(t):children { if p:name:contains("Engine") { set thrust to thrust + p:possiblethrust. } } }
+        if liftoffTWR(thrust) < 1.15 { return "THRUST TOO LOW, TWR " + round(liftoffTWR(thrust), 2). }
+    } else if name = "SECOND STAGE" {
+        if fullness(core:part:parent) < 0.98 { return "TANK " + round(fullness(core:part:parent) * 100) + " % FULL". }
+    } else if name = "GUIDANCE" {
+        if tilt() > 3 { return "ROCKET LEANS " + round(tilt()) + " DEG". }
+        for t in tags { if processor(t):mode <> "READY" { return t:toupper + " COMPUTER " + processor(t):mode. } }
+    } else if name = "TELEMETRY" {
+        if not homeconnection:isconnected { return "NO LINK TO THE KSC". }
+    } else if name = "POWER" {
+        for res in ship:resources {
+            if res:name = "ElectricCharge" and res:amount < 0.5 * res:capacity { return "BATTERIES " + round(100 * res:amount / res:capacity) + " %". }
+        }
+    } else if name = "RECOVERY" {
+        local others is list(). list targets in others.
+        for t in tags {
+            local m is choose c["coreMode"] if t = "core" else c["sideMode"].
+            if m = "KSC pad" or m = "Droneship" {
+                local p is choose shipName if m = "Droneship" else c[t + "Pad"].
+                if not c["pads"]:haskey(p) { return "UNKNOWN LANDING PAD". }
+                local spot is c["pads"][p].
+                local at is latlng(spot[0], spot[1]):altitudeposition(spot[2]).
+                for v in others { if v:type <> "Flag" and (v:position - at):mag < 40 { return p:toupper + " IS OCCUPIED". } }
+            }
+        }
+    } else if name = "PAYLOAD" {
+        for t in satTags { if processor(t):mode <> "READY" { return satNames[t]:toupper + " COMPUTER " + processor(t):mode. } }
+    } else if name = "RANGE" {
+        local others is list(). list targets in others.
+        for v in others { if v:type <> "Flag" and v:distance < 250 { return v:name:toupper + " AT THE PAD". } }
+    } else if name = "LAUNCH DIRECTOR" {
+        for s in stations { if s[0] <> name and s[1] <> "GO" { return (choose "WAITING FOR " if s[1] = "" else "NO GO FROM ") + s[0]. } }
+    }
+    return "GO".
+}
+
+function allGo {
+    for s in stations { if s[1] <> "GO" { return false. } }
+    return true.
+}
+
+function showPoll {
+    local out is "".
+    for s in stations { set out to out + s[0] + ";" + s[1] + ";" + s[2] + nl. }
+    writeFile("poll.txt", out).
+}
+
+// Asks every station again, reports only what changed.
+function checkStations {
+    parameter c, satTags.
+    local changed is false.
+    for s in stations {
+        local now is askStation(s[0], c, satTags).
+        if now <> s[2] {
+            set s[2] to now.
+            set changed to true.
+            if now <> "GO" and s[0] <> "LAUNCH DIRECTOR" { say("[!] " + s[0] + " check: " + now). }
+        }
+    }
+    if changed { showPoll(). }
+}
+
+// From the control window or the overlay's buttons (count.txt).
+function countCommand {
+    parameter word.
+    if word = "resume" and holding { set resumeWanted to true. }
+    else if word = "hold" and canHold { set holdWanted to not holdWanted. say(choose "hold at T-" + holdAt + " requested" if holdWanted else "hold cancelled"). webcast(missionCfg, true). }
+    else if word = "scrub" { set aborted to true. }
+    else if (word:startswith("go ") or word:startswith("nogo ")) and (canHold or holding or finalCount) {
+        local answer is choose "GO" if word:startswith("go ") else "NO GO".
+        local name is word:substring(word:find(" ") + 1, word:length - word:find(" ") - 1).
+        for s in stations {
+            if s[0] = name and s[1] <> answer {
+                set s[1] to answer.
+                say((choose "" if answer = "GO" else "[!] ") + s[0] + ": " + answer).
+                showPoll().
+            }
+        }
+    }
+}
+
+// Strongback of the launch pad: opens its clamp and leans back a little at T-40, and stands up again when the count is
+// recycled or scrubbed. At liftoff it falls back.
+local strongbackAt is 0.     // 0 upright, 1 clamp open, 2 leaning back
+local strongbackNext is 0.   // time the current movement is over
+function moveStrongback {
+    parameter event.
+    local n is 0.
+    for p in ship:parts {
+        if p:name:contains("Strongback") {
+            from { local i is 0. } until i >= p:modules:length step { set i to i + 1. } do {
+                local m is p:getmodulebyindex(i).
+                if m:hasevent(event) { m:doevent(event). set n to n + 1. }
+            }
+        }
+    }
+    return n.
+}
+function strongbackTick {
+    local want is choose 0 if holding or standingDown or time:seconds < t0 - holdAt else 2.
+    if want = strongbackAt or time:seconds < strongbackNext { return. }
+    local up is want < strongbackAt.
+    local arms is strongbackAt = (choose 1 if up else 0).
+    local event is choose (choose "Close Upper Clamp" if up else "Open Upper Clamp") if arms
+        else (choose "Raise Tower Step 2" if up else "Partial Retract Tower Step 1").
+    if moveStrongback(event) > 0 {
+        set strongbackAt to strongbackAt + (choose -1 if up else 1).
+        set strongbackNext to time:seconds + (choose 4.4 if arms else 1.9).   // the arms take 4.2 s, the tower 1.7 s
+        say("strongback: " + event:tolower).
+    } else { set strongbackNext to time:seconds + 1. }
+}
+
+// Past the hold point: what has turned NO GO since the count went on, "" if nothing has. A NO GO that was overridden
+// at the hold doesn't count again.
+local armed is lexicon().
+function armPoll {
+    armed:clear().
+    for s in stations { armed:add(s[0], list(s[1], s[2])). }
+    set finalCount to stations:length > 0.
+    webcast(missionCfg, true).
+}
+function turnedNoGo {
+    for s in stations {
+        local was is armed[s[0]].
+        if s[1] = "NO GO" and was[0] <> "NO GO" { return s[0] + " NO GO". }
+        if s[0] <> "LAUNCH DIRECTOR" and was[1] = "GO" and s[2] <> "GO" { return s[0] + " NO GO: " + s[2]. }
+        // back to GO after an override: from now on it counts again
+        if s[1] = "GO" { set was[0] to "GO". }
+        if s[2] = "GO" { set was[1] to "GO". }
+    }
+    return "".
+}
+
+// The launch is off: engines out, strongback up, and the webcast says so. Does not return.
+function standDown {
+    parameter why.
+    lock throttle to 0.
+    for e in ship:engines { if e:ignition { e:shutdown(). } }
+    unlock steering.
+    set standingDown to true.
+    set canHold to false. set holding to false. set finalCount to false.
+    if hasPhase { countBtn:hide(). }
+    webcast(missionCfg, true).
+    phase("Launch scrubbed").
+    say("[!] standing down for today: " + why).
+    local over is time:seconds + 60.
+    until time:seconds > over { strongbackTick(). wait 0. }
+    webcast(missionCfg, false).   // gives the KSP interface back
+    wait 0.5.
+    core:deactivate().
+    wait until false.
+}
+
+local heldSince is 0.
+function countTick {
+    upperTick().
+    strongbackTick().
+    if exists(dir + "count.txt") {
+        local word is open(dir + "count.txt"):readall:string:trim.
+        deletepath(dir + "count.txt").
+        countCommand(word).
+    }
+    if (canHold or holding) and not exists(dir + "control.txt") {
+        set countBtn:text to choose (choose "RESUME COUNT" if allGo() else "OVERRIDE, RESUME COUNT") if holding
+            else (choose "CANCEL HOLD" if holdWanted else "HOLD AT T-" + holdAt).
+        countBtn:show().
+    } else { countBtn:hide(). }
+}
+
+// Counts down to the engine start at T-3.
+function runCountdown {
+    parameter c, satTags.
+    if c["poll"] {
+        for n in list("BOOSTER", "PROPULSION", "SECOND STAGE", "GUIDANCE", "TELEMETRY", "POWER", "RECOVERY", "PAYLOAD", "RANGE", "LAUNCH DIRECTOR") {
+            if n <> "PAYLOAD" or satTags:length > 0 { stations:add(list(n, "", "")). }
+        }
+        showPoll().
+    }
+    local checkAt is 0.
+    until time:seconds > t0 - 3 {
+        if canHold and time:seconds > checkAt { checkStations(c, satTags). set checkAt to time:seconds + 2. }
+        if canHold and time:seconds >= t0 - holdAt {
+            set canHold to false.
+            if holdWanted or not allGo() { holdCount(c, satTags). }
+            armPoll().
+        }
+        // The automatic checks end at T-5, so that they don't delay the engine start.
+        if finalCount and time:seconds > checkAt and time:seconds < t0 - 5 { checkStations(c, satTags). set checkAt to time:seconds + 1. }
+        local bad is choose turnedNoGo() if finalCount else "".
+        if bad <> "" {
+            if time:seconds >= t0 - scrubAt { standDown(bad). }
+            say("[!] " + bad + ", recycling to T-" + holdAt).
+            set finalCount to false.
+            holdCount(c, satTags).
+            armPoll().
+        }
+        countTick().
+        wait 0.
+    }
+}
+
+// The clock stands still until the count is resumed. The boosters get the new liftoff time.
+function holdCount {
+    parameter c, satTags.
+    set holding to true.
+    set resumeWanted to false.
+    set heldSince to time:seconds.
+    set t0 to time:seconds + holdAt.
+    phase("Hold at T-" + holdAt).
+    webcast(c, true).
+    local checkAt is time:seconds + 2.
+    until resumeWanted {
+        set t0 to time:seconds + holdAt.
+        countTick().
+        if time:seconds > checkAt { checkStations(c, satTags). set checkAt to time:seconds + 2. }
+        if testResume > 0 and time:seconds > heldSince + testResume and allGo() { set resumeWanted to true. }
+        wait 0.
+    }
+    set t0 to time:seconds + holdAt.
+    set holding to false.
+    set c["t0"] to t0.
+    for tag in list("core", "side1", "side2") { if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(lexicon("t0", t0)). } }
+    for tag in satTags { processor(tag):connection:sendmessage(lexicon("t0", t0)). }
+    webcast(c, true).
+    if not allGo() { say("[!] NO GO overridden"). }
+    say("count resumes after a " + round(time:seconds - heldSince) + " s hold").
+    phase("Countdown").
+}
+
 function flyUpper {
     clearRequests().
     local heavy is ship:partstagged("side1"):length > 0.
@@ -874,7 +1164,7 @@ function flyUpper {
     from { local i is satTags:length - 1. } until i < 0 step { set i to i - 1. } do { timeline:add(satEvent(satTags[i], satTags:length)). }
     if satTags:length > 0 and c["deorbit"] { timeline:add("DEORBIT BURN"). }
 
-    for f in list("events.txt", "camera.txt") { if exists(dir + f) { deletepath(dir + f). } }
+    for f in list("events.txt", "camera.txt", "poll.txt", "count.txt") { if exists(dir + f) { deletepath(dir + f). } }
     clearRequests().
     when abort then { set aborted to true. }  // only when Abort is actually active (ON would fire on any change)
     extendPhysicsRange().
@@ -885,7 +1175,11 @@ function flyUpper {
     local sideReserve is choose 0.005 if c["sideMode"] = "Expend" else c["reserve"] / 100.
 
     // Countdown: telemetry on screen, KSP UI hidden, ignition at T-3, release at T-0.
-    set t0 to time:seconds + countdown.
+    // With the go / no-go poll the count starts at T-2:00, with only a hold at T-1:00.
+    local count is choose 120 if c["poll"] else (choose 60 if c["hold"] else countdown).
+    set canHold to count > holdAt.
+    set holdWanted to c["hold"].
+    set t0 to time:seconds + count.
     set camera to cameraBooster(c).
     set missionCfg to c.
     set c["t0"] to t0.  // boosters run on the same mission clock
@@ -903,24 +1197,24 @@ function flyUpper {
     }
     lock steering to heading(90, 90).
     lock throttle to 0.
-    until time:seconds > t0 - 3 { upperTick(). wait 0. }
+    runCountdown(c, satTags).
     phase("Engine startup").
     lock throttle to 1.
     wait until stage:ready.
     stage.
     mark("STARTUP").
-    until time:seconds > t0 { upperTick(). wait 0. }
+    until time:seconds > t0 {
+        countTick().
+        if finalCount and turnedNoGo() <> "" { standDown(turnedNoGo()). }
+        wait 0.
+    }
+    set finalCount to false.
     // Hold-down check: never release a rocket that cannot fly.
     local twr is round(liftoffTWR(), 2).
-    if twr < 1.15 {
-        lock throttle to 0.
-        for e in ship:engines { if e:ignition { e:shutdown(). } }
-        phase("Launch scrubbed").
-        say("[!] thrust too low for liftoff (TWR " + twr + "). Check the engine mode, then revert to launch.").
-        webcast(c, false).
-        wait until false.
-    }
+    if twr < 1.15 { standDown("thrust too low for liftoff (TWR " + twr + "), check the engine mode"). }
     say("engines good, TWR " + twr).
+    set lifted to true.
+    moveStrongback("Full Retract Tower Step 2").
     wait until stage:ready.
     stage.
     mark("LIFTOFF").
@@ -1411,6 +1705,7 @@ function flyBooster {
     set myTank to core:part:parent.
     wait until ship:partstagged("upper"):length = 0.
     set sepTime to time:seconds.
+    until core:messages:empty { set t0 to core:messages:pop():content["t0"]. }  // new liftoff time after a hold
     wait 0.1.
     gapOpened().  // start distance to the other stage
     wait 0.9.  // let KSP finish creating the new vessel
