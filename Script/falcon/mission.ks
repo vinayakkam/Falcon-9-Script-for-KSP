@@ -547,6 +547,7 @@ function cameraBooster { parameter c. return choose "side1" if c["heavy"] and c[
 
 local missionCfg is lexicon().
 local boosterLost is false.
+local viewPassed is false.   // booster 1 was lost, the view went on to booster 2
 local coreTurn is false.     // Heavy: the side boosters are down, the camera follows the center core
 local coreTurnAt is 0.
 
@@ -573,7 +574,7 @@ function boostersDown {
     if coreTurn or not exists(dir + "heartbeat_side1.txt") { set tags to list("core"). }
     for tag in tags {
         local hb is dir + "heartbeat_" + tag + ".txt".
-        if exists(hb) and not exists(dir + "down_" + tag + ".txt") and not (boosterLost and tag = camera) {
+        if exists(hb) and not exists(dir + "down_" + tag + ".txt") and not exists(dir + "lost_" + tag + ".txt") and not (boosterLost and tag = camera) {
             if time:seconds - open(hb):readall:string:tonumber(0) < 10 { return false. }
         }
     }
@@ -612,7 +613,7 @@ function watchBooster {
         local hb is dir + "heartbeat_core.txt".
         local beat is choose open(hb):readall:string:tonumber(0) if exists(hb) else 0.
         if seen:contains("CORE TOUCHDOWN;") { set boosterDownAt to time:seconds. set boosterLost to false. }
-        else if seen:contains("CORE LOST;") or (time:seconds - coreTurnAt > 12 and time:seconds - beat > 5) { dropCore(). }
+        else if seen:contains("CORE LOST;") or exists(dir + "lost_core.txt") or (time:seconds - coreTurnAt > 12 and time:seconds - beat > 5) { dropCore(). }
     } else if boosterDownAt < 0 and timeline:contains("LANDING") {
         local seen is choose open(dir + "events.txt"):readall:string if exists(dir + "events.txt") else "".
         local hb is dir + "heartbeat_" + camera + ".txt".
@@ -622,7 +623,7 @@ function watchBooster {
             webcast(missionCfg, true).
         }
         if seen:contains("LANDING;") { set boosterDownAt to time:seconds. }
-        else if seen:contains("BOOSTER LOST;") or (time:seconds - sepTime > 12 and time:seconds - beat > 5) {
+        else if seen:contains("BOOSTER LOST;") or exists(dir + "lost_" + camera + ".txt") or (time:seconds - sepTime > 12 and time:seconds - beat > 5) {
             set boosterLost to true.
             set boosterDownAt to time:seconds.
             if not seen:contains("BOOSTER LOST;") { mark("BOOSTER LOST"). }
@@ -635,9 +636,21 @@ function watchBooster {
     }
     // The view stays on the booster for 5 s after its landing. It also must not leave earlier: moving it hundreds of
     // kilometres away takes the ground from under a booster that is still landing. For a Heavy both side boosters count.
-    if boosterDownAt >= 0 and not backToS2 and not boostersDown() { return. }
+    if boosterDownAt >= 0 and not backToS2 and not boostersDown() {
+        // The booster in view is gone while the other one still flies: on to that one, not 1 minute of empty sky.
+        if boosterLost and not coreTurn and not viewPassed and missionCfg["follow"] = "Booster" and time:seconds - boosterDownAt > 4 {
+            set viewPassed to true.
+            writeFile("camera.txt", choose "side2" if camera = "side1" else "side1").
+        }
+        return.
+    }
+    if viewPassed and not coreTurn and not backToS2 {
+        // The other booster is down as well: the usual seconds on it, then the core.
+        set viewPassed to false.
+        set boosterDownAt to time:seconds.
+    }
     if boosterDownAt >= 0 and not backToS2 and not coreTurn and timeline:contains("CORE TOUCHDOWN")
-        and time:seconds - boosterDownAt > (choose 2 if boosterLost else 5) {
+        and time:seconds - boosterDownAt > (choose 4 if boosterLost else 5) {
         // Heavy: the side boosters are down, now the center core (it switches the camera itself, see boosterTick).
         local seen is open(dir + "events.txt"):readall:string.
         if seen:contains("CORE LOST;") { dropCore(). }
@@ -649,7 +662,7 @@ function watchBooster {
             return.
         }
     }
-    if boosterDownAt >= 0 and not backToS2 and time:seconds - boosterDownAt > (choose 2 if boosterLost else 5) {
+    if boosterDownAt >= 0 and not backToS2 and time:seconds - boosterDownAt > (choose 4 if boosterLost else 5) {
         set backToS2 to true.
         if kuniverse:activevessel <> ship {
             kuniverse:forcesetactivevessel(ship).
@@ -1713,11 +1726,11 @@ function boosterTick {
         wait until false.
     }
     writeFile("heartbeat_" + role + ".txt", time:seconds:tostring).
-    if secondCore and not onCamera and homeconnection:isconnected and exists(dir + "camera.txt") {
+    if not onCamera and homeconnection:isconnected and exists(dir + "camera.txt") and open(dir + "camera.txt"):readall:string:trim = role {
         set onCamera to true.
         kuniverse:forcesetactivevessel(ship).
         if hasPad { setupTrajectories(). }
-        say("camera on the center core").
+        say(choose "camera on the center core" if secondCore else "camera on this booster").
     }
 }
 
