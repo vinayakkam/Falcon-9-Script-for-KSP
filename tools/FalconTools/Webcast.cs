@@ -81,6 +81,14 @@ namespace FalconTools
 
         bool active, hideUI, weHidUI, playerWantsUI;
         double t0;
+        bool scrubbed;     // the launch is off: the telemetry slides down and the picture says so
+        float gone;        // 0..1, how far it has slid
+        bool finalCount;   // past the hold point, the stations can still say NO GO
+        double hold;       // > 0: the clock stands still at this many seconds before liftoff
+        double holdAt;     // > 0: the count can still be stopped there
+        bool holdSet;
+        readonly List<string[]> poll = new List<string[]>(); // go / no-go poll: station, the launch director's answer ("" = none yet), automatic check
+        double flight;     // the liftoff time planned first: tells one flight from the next
         string title = "", mission = "";
         string[] timeline = new string[0];
         readonly Dictionary<string, double> happened = new Dictionary<string, double>();
@@ -113,7 +121,7 @@ namespace FalconTools
             try
             {
                 if (Directory.Exists(Files.Dir))
-                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt", "webcast.txt", "events.txt" })
+                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt", "webcast.txt", "events.txt", "poll.txt", "count.txt", "control.txt" })
                         foreach (string path in Directory.GetFiles(Files.Dir, pattern)) File.Delete(path);
             }
             catch (Exception e) { Debug.LogWarning("[FalconTools] stale requests: " + e.Message); }
@@ -124,6 +132,7 @@ namespace FalconTools
         {
             SetHideUI(false);
             SetStagingLock(false);
+            ControlWindow.Close();
         }
 
         void Update()
@@ -145,6 +154,7 @@ namespace FalconTools
                 d2Alt = Mathf.Lerp(d2Alt, (float)stage2.altitude, k);
                 throttle2 = Mathf.Lerp(throttle2, stage2.ctrlState.mainThrottle, k);
             }
+            gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
             s2Slide = Mathf.MoveTowards(s2Slide, separated ? 1 : 0, dt * 1.6f);
         }
 
@@ -294,11 +304,26 @@ namespace FalconTools
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
             if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
+            if (want && !active) flight = t0;
             active = Active = want;
             CoreExpended = active && Get(kv, "core", "") == "expended";
-            if (CoreExpended && now < t0) StripCore();
-            SetStagingLock(active && now > t0 + 1);
-            if (!active) { ShowViews = false; SetHideUI(false); return; }
+            if (CoreExpended && (now < t0 || Get(kv, "hold", "0") != "0")) StripCore();
+            SetStagingLock(active && Get(kv, "hold", "0") == "0" && now > t0 + 1);
+            if (!scrubbed) standingSince = 0;
+            if (!active) { scrubbed = false; gone = 0; standingSince = 0; ShowViews = false; SetHideUI(false); ControlWindow.Close(); return; }
+
+            double.TryParse(Get(kv, "hold", "0"), NumberStyles.Float, CultureInfo.InvariantCulture, out hold);
+            double.TryParse(Get(kv, "holdat", "0"), NumberStyles.Float, CultureInfo.InvariantCulture, out holdAt);
+            holdSet = Get(kv, "holdset", "0") == "1";
+            finalCount = Get(kv, "final", "0") == "1";
+            scrubbed = Get(kv, "scrub", "0") == "1";
+            if (hold > 0) t0 = now + hold;
+            Clock = now - t0;
+            poll.Clear();
+            string pf = Path.Combine(Files.Dir, "poll.txt");
+            if (now < t0 && File.Exists(pf))
+                foreach (string line in File.ReadAllLines(pf))
+                    if (line.IndexOf(';') > 0) poll.Add((line + ";;").Split(';'));
 
             title = Get(kv, "title", "");
             mission = Get(kv, "mission", "");
@@ -343,6 +368,13 @@ namespace FalconTools
                 StagePusher.Push(stage1, stage2);
             }
             ReadEngines();
+            if (scrubbed) { ControlWindow.Close(); poll.Clear(); }
+            else if (Get(kv, "control", "0") == "1")
+            {
+                if (now < t0) ControlWindow.Open(flight); else ControlWindow.InFlight();
+                if (ControlWindow.Running) ControlWindow.Write(Clock, hold, holdAt, holdSet, finalCount, poll);
+                else ControlWindow.Close();
+            }
         }
 
         // Which engines are firing. Tundra's Octopus has one ModuleEnginesFX per mode: AllEngines (9),
@@ -432,6 +464,7 @@ namespace FalconTools
 
         public static bool ShowViews;   // the overlay is on and the mission asks for extra camera views
         public static bool Active;
+        public static double Clock;     // s since liftoff, negative during the countdown
         public static bool IsHeavy;
         public static bool CoreExpended;                          // the core is not recovered: no legs, no grid fins, no views of it after separation
         public static readonly Dictionary<string, string> Pads = new Dictionary<string, string>();   // landing spot of each booster (PadCamera.cs)
@@ -440,11 +473,16 @@ namespace FalconTools
 
         void OnGUI()
         {
-            if (!active || Event.current.type != EventType.Repaint) return;
-            if (!Init()) return;
+            if (!active || !Init()) return;
             s = Screen.height / 1080f;
             double now = Planetarium.GetUniversalTime();
-            float W = Screen.width, H = Screen.height;
+            if (hold > 0) t0 = now + hold;
+            if (!scrubbed) CountButtons(now);
+            if (Event.current.type != EventType.Repaint) return;
+            // After a scrub everything slides down out of the picture, the camera views to the side.
+            float slide = gone * gone * (3 - 2 * gone);
+            float W = Screen.width, H = Screen.height + 360 * s * slide;
+            if (gone >= 1) { StandingDown(); return; }
 
             // Bottom shade so white text reads over bright scenery.
             GL.PushMatrix();
@@ -493,9 +531,10 @@ namespace FalconTools
                 Circle(p.x, p.y, 9 * s, 2.2f * s, new Color(1, 1, 1, Lit(done, ang)), Color.black);
                 if (done) Disc(p.x, p.y, 4.5f * s, Color.white);
             }
+            if (hold > 0 && !scrubbed) Pause(cx - ClockWidth(now) / 2 - 32 * s, H - 82 * s, 0.6f + 0.4f * pulse);
             GL.PopMatrix();
 
-            DrawViews(W);
+            DrawViews(W + 620 * s * slide);
 
             // ---- text
             if (s1 != null)
@@ -520,8 +559,9 @@ namespace FalconTools
                 Text(p.x, p.y - 26 * s, EventName(m.Key), 15, true, TextAnchor.MiddleCenter, 0, Mathf.Max(0.5f, Lit(happened.ContainsKey(m.Key), m.Value)));
                 GUI.matrix = keep;
             }
-            Text(cx, H - 82 * s, Clock(now), 54, true, TextAnchor.MiddleCenter);
+            Text(cx, H - 82 * s, ClockText(now), 54, true, TextAnchor.MiddleCenter);
             Text(cx, H - 40 * s, title + (mission.Length > 0 ? "   ·   " + mission : ""), 17, false, TextAnchor.MiddleCenter);
+            DrawPoll(now);
 
             // Event caption, bottom right (above the stage 2 rings once they are shown)
             double age = now - lastEventUT;
@@ -598,7 +638,134 @@ namespace FalconTools
             return n == 0 ? "ENGINES OFF" : n + (n == 1 ? " ENGINE" : " ENGINES");
         }
 
-        string Clock(double now)
+        static readonly Color Go = new Color(0.49f, 1f, 0.6f), NoGo = new Color(1f, 0.45f, 0.38f);
+
+        // Small pause symbol in a circle beside the clock while the count is stopped.
+        void Pause(float x, float y, float alpha)
+        {
+            Color c = new Color(1, 1, 1, alpha);
+            Circle(x, y, 13 * s, 1.8f * s, c, new Color(0, 0, 0, 0.35f));
+            GL.Begin(GL.QUADS);
+            foreach (int side in new[] { -1, 1 })
+                Quad(x + side * 3.4f * s - 1.4f * s, y - 5.2f * s, x + side * 3.4f * s + 1.4f * s, y + 5.2f * s, c, c);
+            GL.End();
+        }
+
+        // Shown once the telemetry is gone, until the script switches the webcast off.
+        void StandingDown()
+        {
+            if (standingSince == 0) standingSince = Time.unscaledTime;
+            float a = Mathf.Clamp01((Time.unscaledTime - standingSince) / 0.8f), W = Screen.width, H = Screen.height;
+            GL.PushMatrix();
+            mat.SetPass(0);
+            GL.LoadPixelMatrix(0, W, H, 0);
+            GL.Begin(GL.QUADS);
+            Quad(0, H - 340 * s, W, H, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.7f * a));
+            GL.End();
+            GL.PopMatrix();
+            Text(W / 2, H - 120 * s + (1 - Ease(a)) * 24 * s, "WE ARE STANDING DOWN FOR TODAY", 46, true, TextAnchor.MiddleCenter, 0, a);
+        }
+
+        float standingSince;
+
+        float ClockWidth(double now)
+        {
+            style.font = fontBold;
+            style.fontSize = Mathf.RoundToInt(54 * s);
+            style.wordWrap = false;
+            return style.CalcSize(new GUIContent(ClockText(now))).x;
+        }
+
+        // The poll and the buttons of the countdown belong to the launch control window. They are only drawn into the
+        // picture if that window can't be opened.
+        bool PollInPicture(double now) { return !ControlWindow.Running && poll.Count > 0 && t0 - now >= (finalCount ? 0 : 30); }
+
+        Rect PollBox() { return new Rect(hideUI ? 40 * s : 400, 40 * s, 470 * s, 62 * s + poll.Count * PollRow); }   // beside the kOS window if that is visible
+
+        float PollRow { get { return 34 * s; } }
+
+        // Go / no-go poll, upper left (the camera views are on the right), until 30 s before liftoff.
+        void DrawPoll(double now)
+        {
+            if (!PollInPicture(now)) return;
+            float w = PollBox().width, x = PollBox().x, y = PollBox().y, row = PollRow;
+            GUI.color = new Color(0.02f, 0.03f, 0.05f, 0.72f);
+            GUI.DrawTexture(new Rect(x, y, w, 62 * s + poll.Count * row), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            Text(x + w / 2, y + 28 * s, "GO / NO-GO POLL", 20, true, TextAnchor.MiddleCenter);
+            y += 52 * s;
+            foreach (string[] st in poll)
+            {
+                bool go = st[1] == "GO", asked = st[1].Length > 0;
+                Label(new Rect(x + 22 * s, y, w, row), st[0], 17, asked, TextAnchor.MiddleLeft, new Color(1, 1, 1, asked ? 1 : 0.45f));
+                Label(new Rect(x, y, w - 22 * s, row), PollOpen(now) ? "" : st[1], 17, true, TextAnchor.MiddleRight,
+                    go ? Go : asked ? NoGo : new Color(1, 1, 1, 0.45f));
+                y += row;
+            }
+            y += 14 * s;
+            foreach (string[] st in poll)  // what is wrong
+            {
+                if (st[2].Length == 0 || st[2] == "GO" || st[0] == "LAUNCH DIRECTOR") continue;
+                Label(new Rect(x + 1.5f * s, y + 1.5f * s, w, row), st[0] + ": " + st[2], 16, true, TextAnchor.MiddleLeft, new Color(0, 0, 0, 0.6f));
+                Label(new Rect(x, y, w, row), st[0] + ": " + st[2], 16, true, TextAnchor.MiddleLeft, Color.white);
+                y += 26 * s;
+            }
+        }
+
+        void Label(Rect r, string text, int size, bool bold, TextAnchor anchor, Color color)
+        {
+            style.font = bold ? fontBold : font;
+            style.fontSize = Mathf.RoundToInt(size * s);
+            style.alignment = anchor;
+            style.wordWrap = false;
+            style.normal.textColor = color;
+            GUI.Label(r, text, style);
+        }
+
+        GUIStyle button;
+
+        bool PollOpen(double now) { return hold > 0 || finalCount || holdAt > 0 && t0 - now > holdAt; }   // the answers still count
+
+        // The mission script reads the clicks from count.txt.
+        void CountButtons(double now)
+        {
+            if (ControlWindow.Running || !PollOpen(now)) return;
+            bool before = hold <= 0;
+            if (button == null) button = new GUIStyle(GUI.skin.button);
+            button.font = fontBold;
+            button.fontSize = Mathf.RoundToInt(17 * s);
+            float w = 270 * s, h = 44 * s, x = Screen.width / 2f, y = Screen.height - 262 * s;
+            Rect box = PollBox();
+            for (int i = 0; PollInPicture(now) && i < poll.Count; i++)
+            {
+                float by = box.y + 54 * s + i * PollRow;
+                GUI.color = poll[i][1] == "GO" ? Go : Color.white;
+                if (GUI.Button(new Rect(box.xMax - 184 * s, by, 72 * s, PollRow - 4 * s), "GO", button)) Send("go " + poll[i][0]);
+                GUI.color = poll[i][1] == "NO GO" ? NoGo : Color.white;
+                if (GUI.Button(new Rect(box.xMax - 106 * s, by, 90 * s, PollRow - 4 * s), "NO GO", button)) Send("nogo " + poll[i][0]);
+                GUI.color = Color.white;
+            }
+            if (before && finalCount) return;
+            if (before)
+            {
+                if (GUI.Button(new Rect(x - w / 2, y, w, h), holdSet ? "CANCEL HOLD" : "HOLD AT T-" + holdAt.ToString("F0", CultureInfo.InvariantCulture), button)) Send("hold");
+                return;
+            }
+            bool allGo = poll.TrueForAll(p => p[1] == "GO");
+            if (GUI.Button(new Rect(x - w - 8 * s, y, w, h), allGo ? "RESUME COUNT" : "OVERRIDE, RESUME", button)) Send("resume");
+            if (GUI.Button(new Rect(x + 8 * s, y, w, h), "SCRUB LAUNCH", button)) Send("scrub");
+        }
+
+        static void Send(string word)
+        {
+            string path = Path.Combine(Files.Dir, "count.txt");
+            File.WriteAllText(path + ".tmp", word);
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(path + ".tmp", path);
+            Debug.Log("[FalconTools] countdown: " + word);
+        }
+
+        string ClockText(double now)
         {
             double t = now - t0;
             int a = (int)Math.Round(Math.Abs(t));
