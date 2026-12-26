@@ -1816,11 +1816,13 @@ function flyBooster {
     }
     until altitude - landAlt < 10000 and bottomHeight() <= burnHeight() {
         boosterTick().
-        if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
+        if retrim and hasPad and altitude > 14500 { set retrim to false. trimRange(). }
+        if not hasPad { set landAlt to max(0, ship:geoposition:terrainheight). }
         // Come in from the far side: boosters that got short on the way down could not make it up again.
         // The later the burn starts, the less it falls short of the predicted point: 130 m for a booster, 160 m if it
         // peaked at 41 km, 220 m for the core.
-        set aimLong to 105 + 45 * highPeak(31000, 40000) + 40 * highPeak(31000, 60000) + 130 * (1 - 0.85 * keepsRange()) * clamp((altitude - 5000) / 12000, 0, 1).
+        // A core from 39A peaks at 65 km and brakes longer at entry, so its landing burn starts lower: it came 99 m too far.
+        set aimLong to 105 + 45 * highPeak(31000, 40000) + 40 * highPeak(31000, 60000) - 140 * highPeak(60000, 65000) + 130 * (1 - 0.85 * keepsRange()) * clamp((altitude - 5000) / 12000, 0, 1).
         // Fast in thick air a tilted booster can flip over: flown, 9 deg at 850 m/s could not be steered back.
         // 15 deg up to 500 m/s, 5 deg from 750 m/s.
         set aoaLimit to clamp(15 - (ship:velocity:surface:mag - 500) * 0.04, 5, 15).
