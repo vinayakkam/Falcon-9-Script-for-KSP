@@ -177,10 +177,14 @@ namespace LaunchControl
 
         class Row { public string Name; public Label Check; public Button Go, NoGo; }
 
+        // A booster on its own: the flight controller can abort its landing (it comes down in the sea) and blow it up.
+        class Booster { public string Tag; public Label State; public Button Abort, Fts; public DateTime AbortAsked, FtsAsked; public bool Fired; }
+
         readonly string dir;
         readonly Process game;
         readonly Label clock = new Label(), status = new Label(), hidden = new Label();
-        readonly Panel list = new Panel();
+        readonly Panel list = new Panel(), flight = new Panel();
+        readonly List<Booster> boosters = new List<Booster>();
         readonly Button hold = new Button(), scrub = new Button(), fold = new Button();
         readonly DataView data = new DataView();
         readonly List<Row> rows = new List<Row>();
@@ -216,6 +220,7 @@ namespace LaunchControl
             Setup(clock, 0, 6, Wide, 38, 24, Color.White, ContentAlignment.MiddleCenter);
             Setup(status, 0, 44, Wide, 18, 9, Style.Dim, ContentAlignment.MiddleCenter);
             Controls.Add(list);
+            Controls.Add(flight);
             Setup(hold, Style.Idle, 9);
             Setup(scrub, Style.Idle, 9);
             Setup(fold, Style.Back, 9);
@@ -269,13 +274,19 @@ namespace LaunchControl
 
         void Arrange()
         {
-            foreach (Control c in new Control[] { clock, status, list, hold, scrub, data, hidden }) c.Visible = !folded;
+            foreach (Control c in new Control[] { clock, status, list, flight, hold, scrub, data, hidden }) c.Visible = !folded;
             fold.SetBounds(folded ? 0 : P(Wide - 26), folded ? 0 : P(4), P(22), P(folded ? 60 : 22));
             if (folded) { ClientSize = new Size(P(22), P(60)); return; }
             int y = 68;
             bool count = Counting;
             list.Visible = count && rows.Count > 0;
             hold.Visible = count;
+            flight.Visible = !count && boosters.Count > 0;
+            if (flight.Visible)
+            {
+                flight.SetBounds(P(Edge), P(y), P(Wide - 2 * Edge), P(boosters.Count * RowStep));
+                y += boosters.Count * RowStep + 6;
+            }
             if (count)
             {
                 list.SetBounds(P(Edge), P(y), P(Wide - 2 * Edge), P(rows.Count * RowStep));
@@ -352,6 +363,7 @@ namespace LaunchControl
             }
             lastSeen = DateTime.UtcNow;
             string all = string.Join("\n", lines) + (DateTime.UtcNow - scrubAsked < TimeSpan.FromSeconds(4.5) ? "?" : "");
+            foreach (Booster b in boosters) all += Landing(b.Tag) + Sure(b.AbortAsked) + Sure(b.FtsAsked) + b.Fired;
             if (all == stamp) return;
             stamp = all;
             Show(lines);
@@ -391,6 +403,7 @@ namespace LaunchControl
                 Put(scrub, "CLOSE");
                 Tint(scrub, Style.Idle, true);
             }
+            ShowBoosters(Counting ? new List<string[]>() : crafts.Where(c => c[0] != "upper").ToList());
             data.Clock = t;
             data.Invalidate();
         }
@@ -468,6 +481,82 @@ namespace LaunchControl
         }
 
         void Send(string word) { toSend.Enqueue(word); }
+
+        // ---- flight controller
+        static bool Sure(DateTime asked) { return (DateTime.UtcNow - asked).TotalSeconds < 4; }
+
+        // What the booster says about its landing: ready (can be aborted), abort, late, none (no pad), or nothing yet
+        string Landing(string tag)
+        {
+            try { return File.ReadAllText(Path.Combine(dir, "fc_" + tag + ".txt")).Trim(); }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
+        }
+
+        bool Order(string file)
+        {
+            string path = Path.Combine(dir, file);
+            try
+            {
+                if (File.Exists(path)) return true;
+                File.WriteAllText(path + ".tmp", "1");
+                File.Move(path + ".tmp", path);
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        void ShowBoosters(List<string[]> crafts)
+        {
+            if (crafts.Count != boosters.Count || boosters.Where((b, i) => b.Tag != crafts[i][0]).Any())
+            {
+                List<Booster> before = new List<Booster>(boosters);
+                flight.Controls.Clear();
+                boosters.Clear();
+                int wide = Wide - 2 * Edge;
+                foreach (string[] c in crafts)
+                {
+                    Booster was = before.Find(x => x.Tag == c[0]);
+                    Booster b = new Booster { Tag = c[0], State = new Label(), Abort = new Button(), Fts = new Button(), Fired = was != null && was.Fired };
+                    Panel p = new Panel { BackColor = Style.RowBack };
+                    p.SetBounds(0, P(boosters.Count * RowStep), P(wide), P(RowStep - 3));
+                    Label name = new Label();
+                    Setup(name, 6, 1, 110, 17, 9.5f, Color.White, ContentAlignment.MiddleLeft, p);
+                    name.Text = c[1];
+                    Setup(b.State, 6, 17, 110, 14, 7.5f, Style.Dim, ContentAlignment.MiddleLeft, p);
+                    Setup(b.Abort, Style.Idle, 8.5f, p);
+                    Setup(b.Fts, Style.Idle, 8.5f, p);
+                    b.Abort.SetBounds(P(wide - 182), P(3), P(94), P(26));
+                    b.Fts.SetBounds(P(wide - 85), P(3), P(82), P(26));
+                    b.Abort.Click += (o, e) =>
+                    {
+                        if (!Sure(b.AbortAsked)) b.AbortAsked = DateTime.UtcNow;
+                        else if (Order("abort_" + b.Tag + ".txt")) b.AbortAsked = DateTime.MinValue;
+                    };
+                    b.Fts.Click += (o, e) =>
+                    {
+                        if (!Sure(b.FtsAsked)) b.FtsAsked = DateTime.UtcNow;
+                        else if (Order("fts_" + b.Tag + ".txt")) b.Fired = true;
+                    };
+                    flight.Controls.Add(p);
+                    boosters.Add(b);
+                }
+                Arrange();
+            }
+            foreach (Booster b in boosters)
+            {
+                string state = Landing(b.Tag);
+                bool sure = Sure(b.AbortAsked) && state == "ready";
+                Put(b.State, b.Fired ? "destroyed" : state == "abort" ? "aborted, to the sea" : state == "ready" ? "going for its pad" : state == "late" ? "committed to its pad" : "");
+                b.State.ForeColor = b.Fired || state == "abort" ? Style.Amber : Style.Dim;
+                Put(b.Abort, sure ? "CLICK AGAIN" : state == "abort" ? "ABORTED" : "ABORT RTLS");
+                Tint(b.Abort, sure ? Style.Red : state == "abort" ? Style.Amber : Style.Idle, state == "ready" && !b.Fired);
+                sure = Sure(b.FtsAsked) && !b.Fired;
+                Put(b.Fts, sure ? "CLICK AGAIN" : b.Fired ? "FIRED" : "FTS");
+                Tint(b.Fts, sure ? Style.Red : Style.Idle, !b.Fired);
+            }
+        }
 
         static void Put(Control c, string text) { if (c.Text != text) c.Text = text; }
 

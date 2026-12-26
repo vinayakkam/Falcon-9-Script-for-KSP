@@ -46,6 +46,8 @@ namespace FalconTools
             { "LANDING", "THE FIRST STAGE HAS LANDED" },
             { "CORE ENTRY BURN", "THE CENTER CORE IS SLOWING DOWN FOR ATMOSPHERIC ENTRY" },
             { "CORE TOUCHDOWN", "THE CENTER CORE HAS LANDED" },
+            { "LANDING ABORT", "LANDING ABORTED, THE BOOSTER IS HEADING FOR THE OCEAN" },
+            { "CORE LANDING ABORT", "LANDING ABORTED, THE CENTER CORE IS HEADING FOR THE OCEAN" },
             { "CORE LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
             { "BOOSTER LOST", "THE SECOND STAGE CONTINUES TO ORBIT" },
             { "SECO-1", "THE SECOND STAGE IS COASTING TO ITS TARGET ALTITUDE" },
@@ -121,7 +123,7 @@ namespace FalconTools
             try
             {
                 if (Directory.Exists(Files.Dir))
-                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt", "webcast.txt", "events.txt", "poll.txt", "count.txt", "control.txt" })
+                    foreach (string pattern in new[] { "enginecmd_*.txt", "enginestate_*.txt", "mjcmd_*.txt", "mjpred_*.txt", "webcast.txt", "events.txt", "poll.txt", "count.txt", "control.txt", "fts_*.txt", "destruct_*.txt", "fc_*.txt", "abort_*.txt", "lost_*.txt" })
                         foreach (string path in Directory.GetFiles(Files.Dir, pattern)) File.Delete(path);
             }
             catch (Exception e) { Debug.LogWarning("[FalconTools] stale requests: " + e.Message); }
@@ -206,6 +208,7 @@ namespace FalconTools
         string EventCaption(string e)
         {
             string text;
+            if (FlightTermination.Fired && (e == "BOOSTER LOST" || e == "CORE LOST")) return "THE FLIGHT TERMINATION SYSTEM HAS DESTROYED THE BOOSTER";
             if (IsHeavy && HeavyCaption.TryGetValue(e, out text)) return text;
             if (!Caption.TryGetValue(e, out text)) return "";
             if (!IsHeavy || !BoosterEvent(e)) return text;

@@ -127,7 +127,7 @@ function loadPads {
 function defaults {
     local c is lexicon("orbit", 80, "orbitHeavy", 200, "corePadHeavy", "", "coreModeHeavy", "Expend", "reserve", 12, "tipTest", true, "follow", "Booster",
         "coreMode", "Droneship", "sideMode", "KSC pad", "corePad", "", "side1Pad", "", "side2Pad", "",
-        "soot", "At entry burn", "textSize", "Normal", "cleanUI", true, "views", true, "deorbit", true, "poll", false, "hold", false, "control", true).
+        "soot", "At entry burn", "fts", true, "textSize", "Normal", "cleanUI", true, "views", true, "deorbit", true, "poll", false, "hold", false, "control", true).
     if exists(dir + "config.json") {
         local saved is readjson(dir + "config.json").
         for k in saved:keys { if c:haskey(k) { set c[k] to saved[k]. } }
@@ -299,6 +299,8 @@ function missionWindow {
     local rCore is boosterRow(choose "Center core" if heavy else "Booster", "coreMode", list("corePad"), modes).
     local rSide is 0.
     if heavy { set rSide to boosterRow("Side boosters", "sideMode", list("side1Pad", "side2Pad"), modes:sublist(1, 3)). }
+    local cFts is g:addcheckbox("Flight termination: destroy a booster that is out of control", c["fts"]).
+    set cFts:tooltip to "A booster that tips over on its way down and doesn't recover within 1.5 s is blown up in the air.".
     local pSoot is popup(row("Booster soot", "When the booster turns sooty."), sootTimes, c["soot"], "When the booster turns sooty (Tundra soot effect).").
     local cTip is g:addcheckbox("RocketFailure test: tip boosters over after ocean splashdown", c["tipTest"]).
     set cTip:tooltip to "After an ocean splashdown, push a still-standing booster over with RCS.".
@@ -393,6 +395,7 @@ function missionWindow {
     set c["tipTest"] to cTip:pressed.
     set c["follow"] to pFollow:value.
     set c["soot"] to pSoot:value.
+    set c["fts"] to cFts:pressed.
     set c["textSize"] to pSize:value.
     set c["cleanUI"] to cClean:pressed.
     set c["views"] to cViews:pressed.
@@ -594,6 +597,15 @@ function watchBooster {
         and kuniverse:activevessel <> ship {
         kuniverse:forcesetactivevessel(ship).
         say("camera back on the upper stage").
+    }
+    if exists(dir + "events.txt") {
+        local seen is open(dir + "events.txt"):readall:string.
+        for pre in list("", "CORE ") {
+            if seen:contains(pre + "LANDING ABORT;") and timeline:contains(pre + "BOOSTBACK") and not seen:contains(pre + "BOOSTBACK;") {
+                timeline:remove(timeline:find(pre + "BOOSTBACK")).
+                webcast(missionCfg, true).
+            }
+        }
     }
     if coreTurn and boosterDownAt < 0 {
         local seen is open(dir + "events.txt"):readall:string.
@@ -1184,7 +1196,7 @@ function flyUpper {
     set missionCfg to c.
     set c["t0"] to t0.  // boosters run on the same mission clock
     for tag in list("core", "side1", "side2") {
-        for f in list("heartbeat_", "down_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
+        for f in list("heartbeat_", "down_", "fc_", "abort_", "fts_", "destruct_", "lost_") { if exists(dir + f + tag + ".txt") { deletepath(dir + f + tag + ".txt"). } }
         if ship:partstagged(tag):length > 0 { processor(tag):connection:sendmessage(c). }
     }
     for tag in satTags { processor(tag):connection:sendmessage(c). }
@@ -1566,8 +1578,8 @@ function trimRange {
         lock throttle to thr.
         local t0 is time:seconds.
         waitFor({
-            set thr to clamp((past() - goal + 30) / max(20, fallTime()) / maxAccel(), 0.02, 0.4).
-            return past() < goal or fuelFrac(myTank) < 0.08 or time:seconds - t0 > 15.
+            set thr to clamp((past() - goal + 30) / max(20, fallTime()) / maxAccel(), 0.02, choose 1 if landingOff else 0.4).
+            return past() < goal or fuelFrac(myTank) < 0.08 or time:seconds - t0 > (choose 30 if landingOff else 15).
         }).
         lock throttle to 0.
     }
@@ -1607,18 +1619,92 @@ function boosterEvent {
         if e = "BOOSTBACK" or e = "ENTRY BURN" or e = "LANDING BURN" { log "CORE " + e + ";" + time:seconds to dir + "events.txt". }
         if e = "LANDING" { log "CORE TOUCHDOWN;" + time:seconds to dir + "events.txt". }
         if e = "BOOSTER LOST" { log "CORE LOST;" + time:seconds to dir + "events.txt". }
+        if e = "LANDING ABORT" { log "CORE LANDING ABORT;" + time:seconds to dir + "events.txt". }
     } else if reportsTimeline { log e + ";" + time:seconds to dir + "events.txt". }
 }
 
 local secondCore is false.
 local onCamera is false.
 local lastBeat is 0.
+
+// Flight termination: a booster that has tipped over on its way down and stays that way for 1.5 s is blown up. A core once
+// turned sideways at 3 km and came down 1.4 km from the droneship. Not in thin air, where it can still turn back, and
+// not close to the ground.
+local fts is true.
+local tumbling is -1.        // time it tipped over
+local destruct is false.     // asked for by destruct_<tag>.txt (test)
+function watchTumble {
+    local vel is ship:velocity:surface.
+    local off is choose vang(ship:facing:forevector, -vel) if vel:mag > 100 else tilt().
+    local falling is (stageText = "AERODYNAMIC DESCENT" and ship:q > 0.1) or stageText = "LANDING BURN".
+    if not falling or altitude - landAlt < 100 or (off < 50 and not destruct) { set tumbling to -1. return. }
+    if tumbling < 0 { set tumbling to time:seconds. }
+    if time:seconds - tumbling < 1.5 { return. }
+    lock throttle to 0.
+    boosterEvent("BOOSTER LOST", "[!] out of control at " + km(altitude) + ", " + round(off) + " deg off, flight terminated").
+    writeFile("fts_" + role + ".txt", "1").
+    wait until false.
+}
+
+// Landing abort by the flight controller (abort_<tag>.txt from the launch control window): the booster gives up its pad or
+// the droneship and comes down in the sea east of it. fc_<tag>.txt tells the window what is still possible.
+local wantsPad is false.     // this booster is going to land on a pad or the droneship
+local boostDone is false.    // the boostback is over (or there is none)
+local landingOff is false.   // aborted
+local retrim is false.       // the aim has moved: trim the range again
+local fcState is "".
+// First open water east of the pad: deep enough for 600 m, and far enough from a droneship.
+function seaPoint {
+    local perM is 1 / (body:radius * constant:degtorad).
+    local d is 600.
+    until d > 20000 {
+        local ok is true.
+        for more in list(0, 300, 600) {
+            if latlng(padGeo:lat, padGeo:lng + (d + more) * perM):terrainheight > -5 { set ok to false. }
+        }
+        if ok { break. }
+        set d to d + 200.
+    }
+    return latlng(padGeo:lat, padGeo:lng + (d + 600) * perM).
+}
+// Too short already (over the sea): fall there. Else aim for the water, the range trim burn shortens the flight.
+function goForSea {
+    if not hasPad { return. }
+    local sea is seaPoint().
+    set landAlt to 0.
+    if vdot(impactGeo:position - sea:position, heading(90, 0):vector) > -300 { set hasPad to false. }
+    else { set padGeo to sea. set retrim to true. }
+}
+function canAbort {
+    return wantsPad and not landingOff and stageText <> "LANDING BURN" and stageText <> "LANDED" and stageText <> "SPLASHDOWN"
+        and (ship:verticalspeed > 0 or altitude > 15000).
+}
+function flightController {
+    if exists(dir + "abort_" + role + ".txt") {
+        deletepath(dir + "abort_" + role + ".txt").
+        if canAbort() {
+            local stageBefore is stageText.
+            set landingOff to true.
+            boosterEvent("LANDING ABORT", "[!] landing aborted by the flight controller at " + km(altitude) + ", going for the sea").
+            set stageText to stageBefore.
+            if boostDone { goForSea(). }
+        } else { say("[!] too late to abort the landing"). }
+    }
+    local state is choose "abort" if landingOff else (choose "none" if not wantsPad else (choose "ready" if canAbort() else "late")).
+    if state <> fcState { set fcState to state. writeFile("fc_" + role + ".txt", state). }
+}
+
 function boosterTick {
     updateImpact().
     engineTick().
+    if fts { watchTumble(). }
     flightData(role, (choose horiz(padGeo:position):mag if hasPad and stageText = "LANDING BURN" else missVec():mag), aoaLimit).
     if time:seconds - lastBeat < 1 { return. }
     set lastBeat to time:seconds.
+    if homeconnection:isconnected {
+        if exists(dir + "destruct_" + role + ".txt") { set destruct to true. }
+        flightController().
+    }
     // Without its control unit (interstage or nose cone) or its engines the booster cannot be flown any more.
     if ship:modulesnamed("ModuleCommand"):length = 0 or ship:modulesnamed("ModuleTundraEngineSwitch"):length = 0 {
         boosterEvent("BOOSTER LOST", "[!] booster broke up at " + km(altitude) + ", recovery abandoned").
@@ -1672,7 +1758,7 @@ function boostback {
     lock steering to lookdirup(flipDir, ship:facing:topvector).
     local tf is time:seconds.
     set stageText to "FLIP".
-    until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 {
+    until vang(ship:facing:forevector, burnDir) < 30 or time:seconds - tf > 60 or landingOff {
         boosterTick().
         set burnDir to unit(aimMiss()) + up:vector * 0.05.
         set flipDir to choose unit(aimMiss()) * 0.3 + up:vector if vang(ship:facing:forevector, burnDir) > 100 else burnDir.
@@ -1680,9 +1766,9 @@ function boostback {
         wait 0.
     }
     lock steering to lookdirup(burnDir, ship:facing:topvector).
-    boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip (roll " + round(vdot(ship:angularvel, ship:facing:forevector) * constant:radtodeg) + " deg/s), miss " + km(missVec():mag) + " (" + impactFrom + ")").
+    if not landingOff { boosterEvent("BOOSTBACK", "boostback burn after a " + round(time:seconds - tf) + " s flip (roll " + round(vdot(ship:angularvel, ship:facing:forevector) * constant:radtodeg) + " deg/s), miss " + km(missVec():mag) + " (" + impactFrom + ")"). }
     local best is aimMiss():mag.
-    until false {
+    until landingOff {
         boosterTick().
         local m is aimMiss().
         if m:mag < best { set best to m:mag. }
@@ -1701,6 +1787,7 @@ function flyBooster {
     wait until not core:messages:empty.
     local c is core:messages:pop():content.
     set t0 to c["t0"].
+    set fts to c["fts"].
     local mode is choose c["sideMode"] if role:startswith("side") else c["coreMode"].
     local padName is c[role + "Pad"].
     if mode = "Droneship" { set padName to shipName. }
@@ -1737,6 +1824,7 @@ function flyBooster {
     if c["soot"] = "At separation" { toggleSoot(). }
     if mode = "Expend" { say("expended"). return. }
 
+    set wantsPad to mode = "KSC pad" or mode = "Droneship".
     lock throttle to 0.
     unlock steering.
     rcs on.
@@ -1752,13 +1840,15 @@ function flyBooster {
     set ship:control:neutralize to true.
     brakes on.
 
-    if mode = "KSC pad" or mode = "Droneship" {
+    if (mode = "KSC pad" or mode = "Droneship") and not landingOff {
         local p is c["pads"][padName].
         set padGeo to latlng(p[0], p[1]).
         set landAlt to p[2].
         set hasPad to true.
         boostback().
     }
+    set boostDone to true.
+    if landingOff { goForSea(). }
     set stageText to "GRID FINS DEPLOYED".
     // Above the air: fall engine first without tilt. The cold gas thrusters sit at the top only, so every puff also
     // pushes the booster sideways: holding a tilt with them moved the impact point by 500 m. They fire only when needed.
@@ -1797,7 +1887,7 @@ function flyBooster {
         // "SKIP" lines are for the upper core only: it takes the event off the timeline
         if reportsTimeline and homeconnection:isconnected { log "SKIP ENTRY BURN;" + time:seconds to dir + "events.txt". }
     }
-    if hasPad { trimRange(). }
+    if hasPad { set retrim to false. trimRange(). }
     set stageText to "AERODYNAMIC DESCENT".
     set aoaLimit to 4.
 
@@ -1830,6 +1920,11 @@ function flyBooster {
         set aoaLimit to min(aoaLimit, clamp(3 + ship:q * 100, 3, 10)).
         if altitude < 10000 { set aoaLimit to min(aoaLimit, clamp(bottomHeight() / 100, 3, 15)). }
         wait 0.
+    }
+    if landingOff {   // no spot to reach: straight down from here
+        set hasPad to false.
+        set landAlt to max(0, impactGeo:terrainheight).
+        say("aborted landing: coming down " + (choose "in the sea" if impactGeo:terrainheight < 0 else "on land, too late for the sea")).
     }
     boosterEvent("LANDING BURN", "landing burn at " + round(bottomHeight()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(padGeo:position):mag * (choose 1 if hasPad else 0)) + " m from the pad").
 
@@ -1972,7 +2067,8 @@ function flyBooster {
     set ship:control:neutralize to true.
 
     // RocketFailure test: a booster standing in the water should fall over and be destroyed by the mod.
-    if c["tipTest"] and ship:status = "SPLASHED" {
+    // After an aborted landing too: the mod finishes the booster if the flight controller does not trigger the FTS.
+    if (c["tipTest"] or landingOff) and ship:status = "SPLASHED" {
         local ts is time:seconds.
         local pushed is false.
         until time:seconds - ts > 60 {
