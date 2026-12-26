@@ -2,15 +2,15 @@
 
 - Adds a radial kOS core (CX-4181 radial, boot /boot/falcon.ks) to the S2 tank (tag "upper") and to every
   S1 booster tank (tag "core", plus "side1"/"side2" on the Heavy).
-- Pins Tundra's 1000 t erector platform to the ground with four stock launch clamps hidden in its base (on its own
-  the erector can settle and let the rocket lean). The clamps release on the erector's stage.
+- Puts the rocket on the Falcon pad of Modular Launch Pads instead of Tundra's erector: launch plate, strongback,
+  hold-downs and (Jaguar 9) service tower, taken from that mod's example assemblies. They release, fall back and drop on one stage.
 - Adds HullcamVDS cameras: one on every booster looking down (tags "cam_core", "cam_side1", "cam_side2"), one on the S2
   tank looking at the engine ("cam_engine") and one on the payload adapter looking up at the payload ("cam_payload").
 - Writes a second version of each rocket with satellites under the fairing: one on the Jaguar 9, two on the Heavy. Each
   has its own kOS core (tags "sat1", "sat2"), which opens the solar panels and antennas after the release.
 - Puts the Jaguar skin (make_skins.py) on the boosters: the emblem at the top of the tank, the name below it.
 
-usage: python make_falcon_crafts.py <Tundra Ships/VAB dir> <stock Ships/VAB dir> <output dir>
+usage: python make_falcon_crafts.py <Tundra Ships/VAB dir> <Modular Launch Pads "Craft Files/Bare Assemblies" dir> <output dir>
 """
 import math, os, sys
 
@@ -185,31 +185,48 @@ def satellites(count, adapter):
         parts += more
     return parts
 
-# Stock TT18-A launch clamp: attach node (0, 1.354437, 0.8069194) pointing -Z, which ends up facing away from the parent.
-CLAMP_NODE = (0.0, 1.354437, 0.8069194)
-ANCHOR_RADIUS = 1.6  # metres from the erector centre: inside the platform, under the engine section
-ANCHOR_UP = 0.9      # attach point above the erector origin; the clamp's tower base ends up inside the platform base
+def set_field(b, k, v):
+    i = next(i for i, l in enumerate(b) if l.startswith("\t" + k + " = "))
+    b[i] = "\t%s = %s" % (k, v)
 
-def clamp_part(n, template, parent, direction, istg, radius, up):
-    """direction: outward unit vector in the craft's x/z plane."""
-    ppos = vec(field(parent, "pos"))
-    # yaw that turns the clamp's -Z (node direction) to `direction`
-    rot = yaw(math.degrees(math.atan2(-direction[0], -direction[2])))
-    attach = (ppos[0] + direction[0] * radius, ppos[1] + up, ppos[2] + direction[2] * radius)
-    pos = sub(attach, qrot(rot, CLAMP_NODE))
-    pid = "launchClamp1_%d" % (4294700000 + n)
-    body = [l for l in template[2:] if not l.startswith(("\tpart = ", "\tpartName", "\tpersistentId", "\tpos = ", "\tattPos",
-            "\trot = ", "\tattRot", "\tmir = ", "\tsymMethod", "\tautostrutMode", "\trigidAttachment", "\tistg", "\tresPri",
-            "\tdstg", "\tsidx", "\tsqor", "\tsepI", "\tattm", "\tsameVesselCollision", "\tmodCost", "\tmodMass",
-            "\tmodSize", "\tsym = ", "\tsrfN", "\tlink", "\tattN"))]
-    return pid, header_lines(pid, 100 + n, pos, rot, parent, istg, 0) + body
+# The launch plate's top node is 0.6 m above its origin, the engines' bottom node 1.2808 m below theirs.
+PLATE_TOP, ENGINE_BOTTOM = 0.6, 1.2808
 
-def find_template(stock_vab):
-    for f in sorted(os.listdir(stock_vab)):
-        if not f.endswith(".craft"): continue
-        for b in split(open(os.path.join(stock_vab, f), encoding="utf-8-sig").read().splitlines())[1]:
-            if name_of(b) == "launchClamp1": return b
-    raise SystemExit("no launchClamp1 in stock crafts")
+def launch_pad(assembly, blocks):
+    """Swap Tundra's erector for a pad assembly of Modular Launch Pads. The strongback ends up west of the rocket (-X)."""
+    erector = next(b for b in blocks if name_of(b) == "TE.Ghidorah.Erector")
+    engine = next(b for b in blocks if name_of(b) == "TE.19.F9.S1.Engine" and any(pid_of(erector) in l for l in b))
+    parts = split(open(assembly, encoding="utf-8-sig").read().splitlines())[1]
+    # The Falcon 9 assembly has a service tower too. Its crew arm would reach into the fairing.
+    parts = [b for b in parts if name_of(b) not in ("AM.MLP.ShuttleTowerRodanCrewArm", "AM.MLP.ShuttleLauncherRSSHinge")]
+    kept = {pid_of(b) for b in parts}
+    plate = next(b for b in parts if "LaunchPlate" in name_of(b))
+    at, turn = vec(field(plate, "pos")), qinv(vec(field(plate, "rot")))
+    to = add(vec(field(engine, "pos")), (0, -ENGINE_BOTTOM - PLATE_TOP, 0))
+    stage = field(erector, "istg")
+    for b in parts:
+        set_field(b, "pos", fmt(add(to, qrot(turn, sub(vec(field(b, "pos")), at)))))
+        set_field(b, "rot", fmt(qmul(turn, vec(field(b, "rot")))))
+        for k in ("istg", "dstg", "sqor", "sepI"): set_field(b, k, field(erector, k))
+        b[:] = [l.replace("= Crew Type", "= Fairing Type") for l in b]
+        for i, l in enumerate(b):   # nodes that carried the parts left out
+            if l.startswith("\tattN = "):
+                node, other = l[8:].split(",", 1)
+                pid = "_".join(other.split("_")[:2])
+                if pid not in kept: b[i] = "\tattN = " + node + ",Null_0" + other[len(pid):]
+        b[:] = [l for l in b if not l.startswith("\tlink = ") or l[8:] in kept]
+    # The mission script moves the strongback in two steps, so staging must not play the fallback as well.
+    strongback = next(b for b in parts if "Strongback" in name_of(b))
+    i = strongback.index("\t\tname = ModuleStagedAnimation")
+    i = next(k for k in range(i, len(strongback)) if strongback[k].startswith("\t\tstagingEnabled = "))
+    strongback[i] = "\t\tstagingEnabled = False"
+    set_field(plate, "attPos0", fmt(qrot(qinv(vec(field(engine, "rot"))), sub(to, vec(field(engine, "pos"))))))
+    set_field(plate, "attRot0", fmt(qinv(vec(field(engine, "rot")))))
+    i = next(i for i, l in enumerate(plate) if l.startswith("\tattN = top,Null_0"))
+    plate[i] = plate[i].replace("top,Null_0", "top," + pid_of(engine), 1)
+    for i, l in enumerate(engine): engine[i] = l.replace(pid_of(erector), pid_of(plate))
+    blocks.remove(erector)
+    return parts, int(stage)
 
 def skin(block, decals):
     """Set the decals of a part's soot shader: {1: texture, 2: ..., 3: ...}, None switches one off."""
@@ -220,16 +237,11 @@ def skin(block, decals):
     block[at:at] = [l for n, tex in decals.items() for l in ("\t\tFlag%dActive = %s" % (n, tex is not None),
                                                           "\t\tFlag%dTexturePath = %s" % (n, "FalconTools/" + (tex or "Skins/Emblem")))]
 
-def make(src, clamp_template, dst, name, sats=0):
+def make(src, assembly, dst, name, sats=0):
     header, blocks = split(open(src, encoding="utf-8-sig").read().splitlines())
 
-    # Anchor Tundra's erector platform to the ground with small stock clamps hidden in its base; they release with it.
-    erector = next(b for b in blocks if name_of(b) == "TE.Ghidorah.Erector")
-    release = int(field(erector, "istg"))
-    extra, cores, n = [], [], 0
-    for d in [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)]:
-        cid, part = clamp_part(n, clamp_template, erector, d, release, ANCHOR_RADIUS, ANCHOR_UP)
-        link(erector, cid); extra.append(part); n += 1
+    extra, release = launch_pad(assembly, blocks)
+    cores = []
 
     for b in blocks:
         p = pid_of(b)
@@ -275,12 +287,11 @@ def make(src, clamp_template, dst, name, sats=0):
     for b in blocks: out += b
     for b in extra: out += b
     open(dst, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
-    print(dst, "| cores:", ", ".join(t for t, _ in cores), "| clamps:", n, "on stage", release)
+    print(dst, "| cores:", ", ".join(t for t, _ in cores), "| pad releases on stage", release)
 
 if __name__ == "__main__":
-    tundra, stock, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    tpl = find_template(stock)
-    for src, name, sats in (("Ghidorah 9 - Fairing", "Jaguar 9", 1), ("Ghidorah Heavy - Fairing", "Jaguar Heavy", 2)):
-        src = os.path.join(tundra, src + ".craft")
-        make(src, tpl, os.path.join(out, name + ".craft"), name)
-        make(src, tpl, os.path.join(out, name + " ComSat.craft"), name + " ComSat", sats)
+    tundra, pads, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    for src, pad, name, sats in (("Ghidorah 9 - Fairing", "Falcon 9 Dragon", "Jaguar 9", 1), ("Ghidorah Heavy - Fairing", "Falcon Heavy", "Jaguar Heavy", 2)):
+        src, pad = os.path.join(tundra, src + ".craft"), os.path.join(pads, "MLP Bare Assembly " + pad + ".craft")
+        make(src, pad, os.path.join(out, name + ".craft"), name)
+        make(src, pad, os.path.join(out, name + " ComSat.craft"), name + " ComSat", sats)

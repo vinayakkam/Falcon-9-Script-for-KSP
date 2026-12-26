@@ -825,11 +825,12 @@ function clearRequests {
     }
 }
 
-// Thrust to weight of the rocket without the erector and the clamps that still hold it.
+// Thrust to weight of the rocket without the launch pad parts that still hold it.
 function liftoffTWR {
+    parameter thrust is ship:availablethrust.
     local held is 0.
-    for p in ship:parts { if p:name:contains("Erector") or p:name:startswith("launchClamp") { set held to held + p:mass. } }
-    return ship:availablethrust / ((ship:mass - held) * gravity()).
+    for p in ship:parts { if p:name:startswith("AM.MLP") or p:name:startswith("AM_MLP") { set held to held + p:mass. } }
+    return thrust / ((ship:mass - held) * gravity()).
 }
 
 // Speed change (m/s) the center core would have left after flying back to the pad if it shut down now: cancel the
