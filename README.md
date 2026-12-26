@@ -39,11 +39,21 @@ The communications satellite on station in a 100 km orbit:
 - `FalconTools` plugin (this repo): telemetry overlay, landing pad coordinates.
 
 ## Install
+1. Get the mods: in [CKAN](https://github.com/KSP-CKAN/CKAN) choose *File > Install from .ckan* and open `Jaguar-mods.ckan`. It brings every needed mod and offers the optional ones.
+2. Unpack `Jaguar-<version>.zip` from the [releases](https://github.com/vinayakkam/Falcon-9-Script-for-KSP/releases) into a folder of its own.
+3. Close KSP and double-click `Install.cmd`. It finds KSP (Steam, Epic, GOG, or it asks for the folder), copies everything, puts the rockets into all your saves and tells you which mods are missing. A rocket of the same name that you have changed is kept under another name.
+
+`Uninstall.cmd` takes it all out again, except for the rockets. On Linux and macOS copy `GameData` and `Ships` from the zip into the KSP folder.
+
+To pack the zip yourself: `tools/make_release.ps1 -Version 1.0 -Ksp "<KSP install>"`, result in `dist/`.
+
+### By hand, from this repository
 | From | To |
 |---|---|
 | `Script/*` | `<KSP>/Ships/Script/` (kOS archive `0:/`) |
 | `GameData/FalconTools/StrongParts.cfg` | `<KSP>/GameData/FalconTools/` (ModuleManager patch: Ghidorah parts survive the second stage exhaust, landing legs are stronger, tanks carry 2000 units of battery so long coasts do not run flat; delete it for the original limits) |
 | `GameData/FalconTools/DroneShip.cfg` | `<KSP>/GameData/FalconTools/` (Kerbal Konstructs places Tundra Space Center's barge at a fixed spot in the sea; change its latitude/longitude here to move it) |
+| `GameData/FalconTools/BoosterPlume.cfg` | `<KSP>/GameData/FalconTools/` (engine flames of the boosters, only used with Waterfall) |
 | `GameData/FalconTools/Skins/`, `GameData/FalconTools/Flags/` | `<KSP>/GameData/FalconTools/` (the Jaguar skin and mission flag) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
