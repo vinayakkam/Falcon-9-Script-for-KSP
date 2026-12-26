@@ -1195,7 +1195,7 @@ function flyUpper {
     for tag in list("core", "side1", "side2") {  // all nine engines for liftoff
         if ship:partstagged(tag):length > 0 { writeFile("enginecmd_" + tag + ".txt", "AllEngines"). }
     }
-    lock steering to heading(90, 90).
+    // No steering on the pad: it worked against the clamps, and a Heavy rocked more and more, 1.5 deg after 90 s.
     lock throttle to 0.
     runCountdown(c, satTags).
     phase("Engine startup").
@@ -1217,6 +1217,7 @@ function flyUpper {
     moveStrongback("Full Retract Tower Step 2").
     wait until stage:ready.
     stage.
+    lock steering to heading(90, 90).
     mark("LIFTOFF").
     phase("Liftoff").
     clearRequests().
