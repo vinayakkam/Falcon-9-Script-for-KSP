@@ -1646,8 +1646,10 @@ function waitFor { parameter cond. until cond() { boosterTick(). wait 0. } }
 // Metres past the pad: turning around with the thrusters after the burn costs 450-2000 m, different every time. Too short
 // cannot be corrected any more, so aim well past the pad; the trim burn takes out what is left (see trimRange).
 local aimPast is 1800.
-// An entry burn of 250 m/s at 32 km (core of a Heavy, it peaks above 45 km) makes the booster fall this much shorter.
-local entryLoss is 600.
+// Farther still for the core of a Heavy (it peaks above 45 km): its entry burn ends when it has come back to 600 m, so this
+// sets how much it brakes, 1300 m for 100 m/s. With 600 m here a core launched from 39A fell at 760 m/s through 7 km, where
+// the air pressed so hard on it (1.4 atm) that it rocked more and more and tipped over. Up to 1.1 atm cores fell calmly.
+local entryLoss is 1500.
 // The Falcon 9 booster loses more than the side boosters while it turns over after the boostback: with 1000 m it came
 // down 200 to 350 m short.
 local coreLoss is 850.
