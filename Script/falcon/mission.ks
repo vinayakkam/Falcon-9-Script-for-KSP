@@ -1145,13 +1145,24 @@ function brakeAccel {
 // Air drag of the falling booster (m/s^2) and the side force of its body per degree of tilt and atm of dynamic pressure
 // (kN), both measured on Jaguar 9 test flights.
 function sideForce { return 50 + 100 * clamp((ship:velocity:surface:mag - 200) / 130, 0, 1). }
-// Above the speed of sound the drag per dynamic pressure is lower: 1500 kN up to 450 m/s, 850 kN from 700 m/s.
-// The core of a Heavy falls straighter and has less: 1200 kN up to 400 m/s, 650 kN from 600 m/s. With the higher values
-// it braked too late, was at full thrust from 700 m on and hit the droneship at 24 m/s.
+// Above the speed of sound the drag per dynamic pressure is lower: 1300 kN up to 450 m/s, 850 kN from 700 m/s.
+// Fast boosters fall straighter and have less: 1200 kN up to 400 m/s, 650 kN from 600 m/s. With the higher values the
+// core of a Heavy (peak 62 km) hit the droneship at 24 m/s, and a Jaguar 9 booster that peaked at 41 km arrived too fast
+// to stop over its pad.
 function dragAccel {
     local spd is ship:velocity:surface:mag.
-    local d is choose 1200 - 550 * clamp((spd - 400) / 200, 0, 1) if peak > 45000 else 1500 - 650 * clamp((spd - 450) / 250, 0, 1).
-    return d * ship:q / ship:mass.
+    local slowD is 1300 - 450 * clamp((spd - 450) / 250, 0, 1).
+    local fastD is 1200 - 550 * clamp((spd - 400) / 200, 0, 1).
+    return (slowD + (fastD - slowD) * highPeak(31000, 40000)) * ship:q / ship:mass.
+}
+// Slow boosters lose range on the way down, so they aim farther past the pad while they are high. One that peaked at 41 km
+// lost none of it: it came 118 m too far and hovered back to the droneship. 1 for such a flight, 0 for slow boosters and for
+// the core of a Heavy.
+function keepsRange { return highPeak(31000, 40000) * (1 - highPeak(45000, 60000)). }
+// 0 for a booster that peaked at the first height, 1 from the second on.
+function highPeak {
+    parameter a, b.
+    return clamp((peak - a) / (b - a), 0, 1).
 }
 
 function toggleSoot {
@@ -1246,20 +1257,21 @@ function trimRange {
     // The same burn takes out the sideways error: 130 m left here stayed until the landing burn, and leaning against it
     // all the way down braked the booster until it fell 230 m short. At high speed a core only bears a small tilt.
     set aoaLimit to choose -4 if ship:velocity:surface:mag > 500 else -12.
+    local goal is 250 - 60 * keepsRange().   // m past the pad
     local calm is time:seconds.
     waitFor({
-        set burnSpeed to max(8, (past() - 250) / max(20, fallTime())).
+        set burnSpeed to max(8, (past() - goal) / max(20, fallTime())).
         if vang(ship:facing:forevector, zoneSteer():forevector) > 4 { set calm to time:seconds. }
         return time:seconds - calm > 1.5 or altitude < 14000.
     }).
     local before is past().
-    if before > 350 {
+    if before > goal + 100 {
         local thr is 0.02.
         lock throttle to thr.
         local t0 is time:seconds.
         waitFor({
-            set thr to clamp((past() - 220) / max(20, fallTime()) / maxAccel(), 0.02, 0.4).
-            return past() < 250 or fuelFrac(myTank) < 0.08 or time:seconds - t0 > 15.
+            set thr to clamp((past() - goal + 30) / max(20, fallTime()) / maxAccel(), 0.02, 0.4).
+            return past() < goal or fuelFrac(myTank) < 0.08 or time:seconds - t0 > 15.
         }).
         lock throttle to 0.
     }
@@ -1492,22 +1504,24 @@ function flyBooster {
 
     // Landing burn on 3 engines, as late as is safe: planned with 80 % of the braking power plus half of the air drag
     // (it fades with speed), and lit 0.5 s early for the engine start: about 4.5 km. Below 3 km three engines cannot stop
-    // it any more. The core of a Heavy (90 %, 60 % of its lower drag) starts at about 7.6 km, from 800 m/s. An early burn falls short. The AoA limit shrinks with height below 10 km.
+    // it any more. The higher the booster peaked the later it starts, up to 90 % and 60 % of the drag for the core of a Heavy
+    // (at about 7.6 km, from 800 m/s). An early burn falls short. The AoA limit shrinks with height below 10 km.
     setEngines(1).
     if not hasPad { set landAlt to max(0, ship:geoposition:terrainheight). }
     set bnd to ship:bounds.
     function burnHeight {
-        local fast is peak > 45000.
-        local net is (choose 0.9 if fast else 0.8) * brakeAccel() * cos(min(45, vang(up:vector, -ship:velocity:surface))) - gravity()
-            + dragAccel() * (choose 0.6 if fast else 0.5).
+        local fast is highPeak(31000, 60000).
+        local net is (0.8 + 0.1 * fast) * brakeAccel() * cos(min(45, vang(up:vector, -ship:velocity:surface))) - gravity()
+            + dragAccel() * (0.5 + 0.1 * fast).
         return ship:verticalspeed ^ 2 / (2 * max(3, net)) - ship:verticalspeed * 0.5.
     }
     until altitude - landAlt < 10000 and bottomHeight() <= burnHeight() {
         boosterTick().
         if mode = "Ocean" { set landAlt to max(0, ship:geoposition:terrainheight). }
         // Come in from the far side: boosters that got short on the way down could not make it up again.
-        // The later the burn starts, the less it falls short of the predicted point: 130 m for a booster, 220 m for the core.
-        set aimLong to (choose 190 if peak > 45000 else 90) + 130 * clamp((altitude - 5000) / 12000, 0, 1).
+        // The later the burn starts, the less it falls short of the predicted point: 130 m for a booster, 160 m if it
+        // peaked at 41 km, 220 m for the core.
+        set aimLong to 105 + 45 * highPeak(31000, 40000) + 40 * highPeak(31000, 60000) + 130 * (1 - 0.85 * keepsRange()) * clamp((altitude - 5000) / 12000, 0, 1).
         // Fast in thick air a tilted booster can flip over: flown, 9 deg at 850 m/s could not be steered back.
         // 15 deg up to 500 m/s, 5 deg from 750 m/s.
         set aoaLimit to clamp(15 - (ship:velocity:surface:mag - 500) * 0.04, 5, 15).
