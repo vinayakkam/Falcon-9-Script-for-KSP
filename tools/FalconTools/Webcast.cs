@@ -226,8 +226,8 @@ namespace FalconTools
 
         static readonly Dictionary<string, double> ShipNominal = new Dictionary<string, double>
         {
-            { "MAX-Q", 62 }, { "MECO", 166 }, { "SES-1", 167 }, { "STAGE SEP", 168 }, { "BOOSTBACK", 174 }, { "SECO", 367 }, { "ORBITAL INSERTION", 385 },
-            { "LANDING BURN", 420 }, { "CATCH", 445 }, { "LANDING", 445 }, { "SECO-2", 446 }, { "DEORBIT BURN", 2600 }, { "REENTRY", 3100 }, { "LANDING FLIP", 3500 }, { "SHIP CATCH", 3525 },
+            { "MAX-Q", 62 }, { "MECO", 166 }, { "SES-1", 167 }, { "STAGE SEP", 168 }, { "BOOSTBACK", 174 }, { "SECO", 360 },
+            { "LANDING BURN", 420 }, { "CATCH", 505 }, { "LANDING", 505 }, { "ORBITAL INSERTION", 565 }, { "SECO-2", 577 }, { "DEORBIT BURN", 2600 }, { "REENTRY", 3100 }, { "LANDING FLIP", 3500 }, { "SHIP CATCH", 3525 },
         };
 
         static readonly Dictionary<string, string> ShipCaption = new Dictionary<string, string>

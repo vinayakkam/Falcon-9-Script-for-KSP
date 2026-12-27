@@ -252,6 +252,8 @@ function flyShip {
         local ra is body:radius + apoapsis.
         return sqrt(body:mu / ra) - sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))).
     }
+    // Climb speed left at the end: the ship coasts up to its highest point for over three minutes, so the booster is caught before the insertion.
+    local climbLeft is 60.
     local lastT is time:seconds.
     local least is 9999.
     until toGo() < insertion or (least < 250 and toGo() > least + 3) {
@@ -263,10 +265,10 @@ function flyShip {
         local vh is horiz(ship:velocity:orbit):mag.
         local net is gravity() - vh ^ 2 / radius.
         local left is max(5, sqrt(body:mu / radius) - vh - 35).
-        local fall is max(8, (verticalspeed - 40) / (0.5 * max(0.4, net))).
+        local fall is max(8, (verticalspeed - climbLeft) / (0.5 * max(0.4, net))).
         set thr to clamp(left / fall / maxAccel(), 0.2, 1).
         local acc is thr * maxAccel().
-        local wantUp is (40 - verticalspeed) / max(6, left / acc) + net * (choose 0.5 if verticalspeed > 40 else 1).
+        local wantUp is (climbLeft - verticalspeed) / max(6, left / acc) + net * (choose 0.5 if verticalspeed > climbLeft else 1).
         local want is max(slope - 20, clamp(arcsin(clamp(wantUp / acc, -0.9, 0.9)), -12, 25)).
         set pitch to pitch + clamp(want - pitch, -3 * dt, 3 * dt).
         flightRow(0).
@@ -287,7 +289,7 @@ function flyShip {
     say("insertion needs " + round(toGo()) + " m/s, " + round(burn) + " s on one engine, in " + round(eta:apoapsis - burn / 2) + " s").
     until eta:apoapsis < burn / 2 + 5 or verticalspeed < 0 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
     // Far from the camera the game does not let engines work: wait until the booster is down and the camera is here.
-    until kuniverse:activevessel = ship or time:seconds - ts > 220 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
+    until kuniverse:activevessel = ship or time:seconds - ts > 280 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
     if not (kuniverse:activevessel = ship) { kuniverse:forceactive(ship). wait 2. }
     press(one, "enable actuate out").
     set ts to time:seconds.
