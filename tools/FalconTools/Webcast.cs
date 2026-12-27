@@ -164,10 +164,11 @@ namespace FalconTools
             Vessel felt = separated && s1 != null ? s1 : stage2;
             if (felt != null) gees = Mathf.Lerp(gees, (float)felt.geeForce, k);
             d1Fuel = Mathf.Lerp(d1Fuel, fuel1, k);
+            bool whole = webs[0].there && webs[2].there;   // a Heavy shows its engines only until the side boosters separate
             foreach (Octaweb w in webs)
             {
                 w.shown = Mathf.Lerp(w.shown, w.fuel, k);
-                w.seen = Mathf.MoveTowards(w.seen, w.there ? 1 : 0, dt / 0.6f);
+                w.seen = Mathf.MoveTowards(w.seen, whole && w.there ? 1 : 0, dt / 0.6f);
             }
             apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 2.4f);
             gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
@@ -219,9 +220,19 @@ namespace FalconTools
 
         string EventName(string e) { return IsHeavy && BoosterEvent(e) ? (sidesLand ? "BOOSTER " : "CORE ") + e : e; }
 
+        static readonly Dictionary<string, string> ShipCaption = new Dictionary<string, string>
+        {
+            { "STARTUP", "ALL 33 RAPTOR ENGINES ARE IGNITING" }, { "MECO", "MOST BOOSTER ENGINES HAVE SHUT DOWN" },
+            { "SES-1", "STARSHIP HAS IGNITED ITS ENGINES FOR HOT STAGING" }, { "STAGE SEP", "STARSHIP HAS SEPARATED FROM SUPER HEAVY" },
+            { "BOOSTBACK", "SUPER HEAVY IS FLYING BACK TOWARDS THE COAST" }, { "LANDING BURN", "SUPER HEAVY HAS STARTED ITS LANDING BURN" },
+            { "LANDING", "SUPER HEAVY IS DOWN IN THE WATER" }, { "SECO-1", "STARSHIP HAS SHUT DOWN ITS ENGINES" },
+            { "SES-2", "STARSHIP IS CIRCULARIZING ITS ORBIT" }, { "SECO", "STARSHIP IS IN ORBIT" },
+        };
+
         string EventCaption(string e)
         {
             string text;
+            if (IsStarship && ShipCaption.TryGetValue(e, out text)) return text;
             if (FlightTermination.Fired && (e == "BOOSTER LOST" || e == "CORE LOST")) return "THE FLIGHT TERMINATION SYSTEM HAS DESTROYED THE BOOSTER";
             if (IsHeavy && HeavyCaption.TryGetValue(e, out text)) return text;
             if (!Caption.TryGetValue(e, out text)) return "";
@@ -233,8 +244,11 @@ namespace FalconTools
         }
 
         // Whose speed, altitude and engines the left block shows.
+        bool IsStarship { get { return title.StartsWith("STARSHIP"); } }
+
         string FirstStageLabel(Vessel v)
         {
+            if (IsStarship) return "SUPER HEAVY";
             if (!IsHeavy || v == stage2) return "STAGE 1";
             if (stage1 != null && v == stage1) return FindTagged(v, "side1") != null ? "STAGE 1" : "CENTER CORE";
             return "BOOSTER";
@@ -602,7 +616,7 @@ namespace FalconTools
 
             // Up to separation: speed and altitude of the rocket on the left, G-force and engines on the right. Then the engines move
             // over to the left, into the place of the speed, and the gauges of stage 2 come up on the right.
-            // A Heavy shows the engines of its three boosters, so all numbers are on the left; each diagram goes when its booster does.
+            // A Heavy shows the engines of its three boosters, so all numbers are on the left; the diagrams go when the side boosters do.
             Vessel s1 = FirstStage();
             bool three = IsHeavy, left = apart <= 0 || s1 != null;
             float ry = H - 94 * s, one = Mathf.Clamp01(1 - apart / 0.3f), two = Mathf.Clamp01((apart - 0.6f) / 0.4f);
@@ -683,7 +697,7 @@ namespace FalconTools
             {
                 RingText(W - 315 * s, up, "SPEED", KmH(d2Spd), "KM/H");
                 RingText(W - 149 * s, up, "ALTITUDE", Kilometers(d2Alt), "KM");
-                Text(W - 232 * s, up + 67 * s, "STAGE 2", 15, true, TextAnchor.MiddleCenter);
+                Text(W - 232 * s, up + 67 * s, IsStarship ? "STARSHIP" : "STAGE 2", 15, true, TextAnchor.MiddleCenter);
             }
             fade = 1;
             for (int i = 0; i < marks.Count; i++)
