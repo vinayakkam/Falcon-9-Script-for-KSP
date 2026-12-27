@@ -24,10 +24,9 @@ namespace FalconTools
         // Seconds after T0 where an event is expected, used to place events that have not happened yet.
         static readonly Dictionary<string, double> Nominal = new Dictionary<string, double>
         {
-            { "STARTUP", -3 }, { "LIFTOFF", 0 }, { "MAX-Q", 60 }, { "BECO", 125 }, { "MECO", 140 },
-            { "STAGE SEP", 143 }, { "BOOSTBACK", 160 }, { "SES-1", 150 }, { "FAIRING", 190 }, { "SECO-1", 200 },
-            { "ENTRY BURN", 290 }, { "LANDING BURN", 340 }, { "LANDING", 355 }, { "CORE ENTRY BURN", 360 }, { "CORE TOUCHDOWN", 365 }, { "SES-2", 380 }, { "SECO", 400 },
-            { "SAT DEPLOY", 440 }, { "SAT 2 DEPLOY", 440 }, { "SAT 1 DEPLOY", 470 }, { "DEORBIT BURN", 520 },
+            { "STARTUP", -3 }, { "LIFTOFF", 0 }, { "MAX-Q", 50 }, { "MECO", 90 }, { "STAGE SEP", 91 }, { "SES-1", 94 }, { "BOOSTBACK", 107 },
+            { "ENTRY BURN", 180 }, { "SECO-1", 191 }, { "FAIRING", 194 }, { "LANDING BURN", 209 }, { "LANDING", 259 }, { "SES-2", 320 }, { "SECO", 345 },
+            { "SAT DEPLOY", 385 }, { "DEORBIT BURN", 465 },
         };
 
         static readonly Dictionary<string, string> Caption = new Dictionary<string, string>
@@ -334,7 +333,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && (!active || t0 != oldT0)) { happened.Clear(); fullTank.Clear(); places.Clear(); sides.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); fullTank.Clear(); places.Clear(); sides.Clear(); learnedFor = null; everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
             if (want && !active) flight = t0;
             active = Active = want;
             CoreExpended = active && Get(kv, "core", "") == "expended";
@@ -378,6 +377,7 @@ namespace FalconTools
                         && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out ut))
                     {
                         happened[p[0].Trim()] = ut;
+                        if (Math.Abs(ut - Planetarium.GetUniversalTime()) < 5) Learn(p[0].Trim(), ut - t0);
                         if (ut >= lastEventUT && p[0].Trim() != "SEP VIEW") { lastEvent = p[0].Trim(); lastEventUT = ut; }
                     }
                 }
@@ -751,13 +751,17 @@ namespace FalconTools
         // kept after "now" and after the previous event so upcoming markers never overlap or go backwards.
         List<KeyValuePair<string, float>> PlaceEvents(double now)
         {
+            // If the flight runs early or late, the rest of the plan moves along with the latest event.
+            double shift = 0, latest = double.MinValue, nom;
+            foreach (KeyValuePair<string, double> h in happened)
+                if (h.Value > latest && Array.IndexOf(timeline, h.Key) >= 0 && Planned(h.Key, out nom)) { latest = h.Value; shift = h.Value - t0 - nom; }
+            shift = Math.Max(-60, Math.Min(60, shift));
             List<KeyValuePair<string, double>> times = new List<KeyValuePair<string, double>>();
             foreach (string e in timeline)
             {
                 // actual time if it happened, so events that come in another order than planned stay in the right order
-                double nom, ut;
-                if (!happened.TryGetValue(e, out ut))
-                    ut = Math.Max(t0 + (IsHeavy && HeavyNominal.TryGetValue(e, out nom) || Nominal.TryGetValue(e, out nom) ? nom : 0), now + 6 + times.Count * 0.001);
+                double ut;
+                if (!happened.TryGetValue(e, out ut)) ut = Math.Max(now + 0.001 * (times.Count + 1), t0 + (Planned(e, out nom) ? nom : 0) + shift);
                 times.Add(new KeyValuePair<string, double>(e, ut));
             }
             times = times.OrderBy(t => t.Value).ToList();   // stable: events of the same moment stay in the planned order
@@ -780,17 +784,21 @@ namespace FalconTools
                 pos[i] = pos[i - 1] + gap;
             }
             // "Now" moves evenly from one marker to the next, however far apart they are drawn. That way nothing ever jumps.
+            // An event that is late is approached ever more slowly, so the mark arrives exactly when it happens.
             float here;
-            if (now <= at[0]) here = (float)(now - at[0]) * ArcDegPerSecond;
-            else if (now >= at[n - 1]) here = pos[n - 1] + (float)(now - at[n - 1]) * ArcDegPerSecond;
+            int k = -1;
+            while (k < n - 1 && happened.ContainsKey(times[k + 1].Key)) k++;
+            if (k < 0) here = (float)(now - at[0]) * ArcDegPerSecond;
+            else if (k == n - 1) here = pos[k] + (float)(now - at[k]) * ArcDegPerSecond;
             else
             {
-                int k = 0;
-                while (k < n - 2 && now >= at[k + 1]) k++;
-                here = Mathf.Lerp(pos[k], pos[k + 1], (float)((now - at[k]) / Math.Max(0.01, at[k + 1] - at[k])));
+                double due = t0 + (Planned(times[k + 1].Key, out nom) ? nom : 0) + shift, all = Math.Max(3, due - at[k]);
+                float x = (float)((now - at[k]) / all);
+                if (x > 0.85f) x = 1 - 0.15f * Mathf.Exp(-(x - 0.85f) / 0.15f);
+                here = Mathf.Lerp(pos[k], pos[k + 1], x);
             }
             // Changes of plan (an event comes early, late or in another order) glide into place; a label that changes sides fades over.
-            float ease = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 4);
+            float ease = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 2);
             for (int i = 0; i < n; i++)
             {
                 string e = times[i].Key;
@@ -800,6 +808,53 @@ namespace FalconTools
                 res.Add(new KeyValuePair<string, float>(e, places[e]));
             }
             return res;
+        }
+
+        // When events are due, seconds after liftoff: as they came on the last flight of this rocket to this orbit and these landing
+        // spots, else a typical flight. Every flight updates its times, so the mark on the timeline runs right.
+        readonly Dictionary<string, double> learned = new Dictionary<string, double>();
+        string learnedFor;
+
+        static string TimesFile { get { return Path.Combine(Files.Dir, "eventtimes.txt"); } }
+
+        string Flight { get { return title + "/" + mission + "/" + string.Join("/", Pads.OrderBy(p => p.Key).Select(p => p.Value).ToArray()); } }
+
+        void LoadTimes()
+        {
+            if (learnedFor == Flight) return;
+            learnedFor = Flight;
+            learned.Clear();
+            try
+            {
+                if (!File.Exists(TimesFile)) return;
+                foreach (string line in File.ReadAllLines(TimesFile))
+                {
+                    string[] p = line.Split(';');
+                    double v;
+                    if (p.Length == 3 && p[0] == learnedFor && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out v)) learned[p[1]] = v;
+                }
+            }
+            catch (IOException) { }
+        }
+
+        void Learn(string e, double after)
+        {
+            LoadTimes();
+            try
+            {
+                List<string> lines = File.Exists(TimesFile) ? File.ReadAllLines(TimesFile).ToList() : new List<string>();
+                string head = learnedFor + ";" + e + ";";
+                lines.RemoveAll(l => l.StartsWith(head));
+                lines.Add(head + after.ToString("F1", CultureInfo.InvariantCulture));
+                File.WriteAllLines(TimesFile, lines.ToArray());
+            }
+            catch (IOException) { }
+        }
+
+        bool Planned(string e, out double after)
+        {
+            LoadTimes();
+            return learned.TryGetValue(e, out after) || IsHeavy && HeavyNominal.TryGetValue(e, out after) || Nominal.TryGetValue(e, out after);
         }
 
         readonly Dictionary<string, float> places = new Dictionary<string, float>(), sides = new Dictionary<string, float>();
