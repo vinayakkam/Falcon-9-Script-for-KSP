@@ -16,7 +16,7 @@ local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point in the sea off the KSC coast
 local dropRing is true.                      // the hot staging ring leaves the booster after the boostback
-local brakeShort is 700.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
+local brakeShort is 990.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
 local ringShort is 4500.                     // m before the goal, so that the ring falls into the sea
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
 local insertion is 50.                       // m/s left for the single engine after SECO
@@ -586,6 +586,8 @@ function flyBooster {
             if braking and z < slowAt and 3 * 535 / ship:mass > 11.3 {
                 engineMode("Center").
                 set braking to false.
+                set steeringmanager:pitchts to 1.5.
+                set steeringmanager:yawts to 1.5.
                 say("3 engines, " + round(z) + " m above the arms, " + round(off:mag, 1) + " m off").
             }
             local av is 0.
@@ -598,10 +600,14 @@ function flyBooster {
                 set ah to off * (6 / tgo ^ 2) - hs * (4 / tgo).
             } else {
                 // Slow part: move over the goal at a speed that can still be stopped, and stay above the arms until everything is lined up.
+                // The booster leans over about two seconds later than it is told, so it steers by where it will be: without that it sways.
+                local push is horiz(ship:facing:forevector) * gravity() / max(0.8, vdot(ship:facing:forevector, up:vector)).
                 local far is off:mag.
-                set ah to (unit(off) * min(15, min(0.32 * far, sqrt(1.1 * far))) - hs) * 0.7.
+                local offSoon is off - hs * 0.4.
+                set ah to (unit(offSoon) * min(15, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5.
                 local down is min(slow, 0.7 + 0.18 * max(0, z) ^ 0.85).
                 if (far > 2.5 or hs:mag > 1) and z > holdAt - 8 { set down to max(-2, min(down, 0.3 * (z - holdAt - 1.6 * max(0, far - 12)))). }   // sinks along a slope towards the tower
+                else if z > 5 and far > 3 { set down to 0. }   // between the arms: waits until it is back in the middle
                 set av to gravity() - down - verticalspeed.
             }
             set av to clamp(av, 1, 60).
