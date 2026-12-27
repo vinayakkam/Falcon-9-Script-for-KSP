@@ -414,6 +414,7 @@ function flyBooster {
     local catchAlt is 0.
     local beside is spot.
     local gate is spot.
+    local towerPad is "".
     if catching {
         set catchAlt to body:altitudeof(tagged("arms")[0]:position) + 5.7 - 15.74.   // of the middle of the tank, pins on the rails
         set finTo to bearing(horiz(fin:position - tank:position)).
@@ -422,6 +423,7 @@ function flyBooster {
         set beside to body:geopositionof(tank:position + away * 130).
         // In front of the open arms: here it sinks until its engines are below them, then it slides in along the middle.
         set gate to body:geopositionof(tank:position + away * 30).
+        set towerPad to "pad_core=TOWER;" + spot:lat + ";" + spot:lng + ";" + catchAlt + ";" + bearing(away).   // for the camera at the tower
     }
     wait until tagged("upper"):length = 0 and tagged("mount"):length = 0.
     if exists(dir + "webcast.txt") { for line in open(dir + "webcast.txt"):readall:string:split(nl) { if line:startswith("t0=") { set t0 to line:substring(3, line:length - 3):tonumber(t0). } } }
@@ -433,7 +435,9 @@ function flyBooster {
     lock steering to lookdirup(ship:velocity:surface, ship:facing:topvector).
     say("separated at " + km(altitude) + ", " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %, " + tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):getfield("mode")).
     set goal to seaPoint.
-    if catching { set goal to body:geopositionof(beside:position + unit(horiz(beside:position)) * brakeShort). }
+    // braking against its motion brings the booster down before the point where it would fall
+    function aimFor { parameter p. return body:geopositionof(p:position + unit(horiz(p:position)) * brakeShort). }
+    set goal to aimFor(choose beside if catching else seaPoint).
     // turn around the long axis that brings the fins back to where they were on the pad
     local finDir is vxcl(ship:facing:forevector, fin:position - tank:position):normalized.
     local offTurn is vang(finDir, ship:facing:topvector) * (choose 1 if vdot(vcrs(finDir, ship:facing:topvector), ship:facing:forevector) > 0 else -1).
@@ -489,6 +493,13 @@ function flyBooster {
         }
         set thr to 0.
     }
+    function toOcean {   // the booster gives up the tower
+        parameter why.
+        say("check 1: NO GO," + why + " landing in the ocean").
+        mark("OCEAN LANDING").
+        set catching to false.
+        set goal to aimFor(seaPoint).
+    }
     burnBack(choose ringShort if dropRing else 120, 0.05).
     if dropRing {
         // The hot staging ring leaves while the impact point is still offshore: the booster stands up, the ring goes off upwards
@@ -505,10 +516,32 @@ function flyBooster {
         say("hot staging ring dropped at " + km(altitude) + ", " + km(missVec():mag) + " short of the goal, " + round(ship:mass) + " t").
         wait 3.
         engineMode("Center").
+        // First check. Up to here the booster would come down in the ocean, and that is where it goes if anything is wrong.
+        if catching {
+            local trouble is "".
+            if boosterFuel() < 0.1 { set trouble to trouble + " fuel " + round(boosterFuel() * 100, 1) + " %,". }
+            if ship:availablethrust < 1500 { set trouble to trouble + " center engines " + round(ship:availablethrust) + " kN,". }
+            if vang(ship:facing:forevector, up:vector) > 45 { set trouble to trouble + " attitude,". }
+            if missVec():mag > 16000 { set trouble to trouble + " " + km(missVec():mag) + " to go,". }
+            if trouble = "" {
+                say("check 1: GO for the tower, fuel " + round(boosterFuel() * 100, 1) + " %, " + km(missVec():mag) + " to go").
+                mark("GO FOR CATCH").
+            } else { toOcean(trouble). }
+        }
         set m to missVec().
         set flipDir to unit(m) + up:vector * 0.35.
         burnBack(120, 0.35).
         engineMode("Middle").
+    }
+    if catching and (missVec():mag > 500 or boosterFuel() < 0.08) {
+        toOcean(" " + round(missVec():mag) + " m off after the boostback, fuel " + round(boosterFuel() * 100, 1) + " %,").
+        burnBack(300, 0.35).
+    }
+    if catching { if homeconnection:isconnected { log towerPad to dir + "webcast.txt". } }
+    else {
+        // the same landing, over the water: the engines end up just above the surface
+        set beside to seaPoint.
+        set catchAlt to 28.
     }
     say("boostback done, impact " + round(missVec():mag) + " m from the landing point, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %").
 
@@ -584,10 +617,10 @@ function flyBooster {
             local hs is horiz(ship:velocity:surface).
             if not decided and z < slowAt + 30 {
                 set decided to true.
-                set go to off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
-                if go { set goal to gate. }
+                set go to catching and off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
+                if go { set goal to gate. } else if catching { mark("CATCH ABORTED"). }
                 set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
-                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
+                say((choose "check 2: GO for catch" if go else choose "check 2: NO GO, landing beside the tower" if catching else "ocean landing") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
             }
             if braking and z < slowAt and 3 * 535 / ship:mass > 11.3 {
                 engineMode("Center").
@@ -652,56 +685,14 @@ function flyBooster {
         set thr to 0.
         local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
         wait 2.
-        local held is abs(over()) < 2 and ship:velocity:surface:mag < 0.5.
+        local held is catching and abs(over()) < 2 and ship:velocity:surface:mag < 0.5.
         mark(choose "CATCH" if held else "LANDING").
-        say((choose "caught" if held else "not caught") + ": " + round(over(), 2) + " m above the rails, " + round(off:mag, 2) + " m off, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %").
+        say((choose "caught" if held else choose "not caught" if catching else "down in the ocean") + ": " + round(over(), 2) + " m above the rails, " + round(off:mag, 2) + " m off, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %").
         unlock steering.
         wait 3.
         for t in shiplist() { if t:name = "Starship" { kuniverse:forceactive(t). } }
     }
-    local bottom is 27.   // engines below the control unit
-    if catching { landInArms(). return. }
-    function height { return max(0.1, altitude - bottom). }
-    function needed {
-        // braking with the inner 13 engines at 85 %, the speed that is lost to the air left out
-        local v2 is ship:velocity:surface:sqrmagnitude.
-        return v2 / 2 / max(1, 0.85 * inner() / ship:mass - gravity()).
-    }
-    function inner { return 13 * 535. }
-    until height() < needed() + 60 and altitude < 15000 {
-        set m to missVec().
-        local lean is clamp(m:mag / max(200, height()) * 60, 0, 12) * clamp(ship:q * 12, 0, 1).
-        set aim to -ship:velocity:surface:normalized * cos(lean) - unit(m) * sin(lean).
-        flightRow(m:mag).
-        wait 0.
-    }
-
-    mark("LANDING BURN").
-    say("landing burn at " + round(height()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(missVec():mag) + " m off, " + round(ship:mass) + " t, engines: " + tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):getfield("mode")).
-    set steeringmanager:maxstoppingtime to 3.
-    until ship:status = "SPLASHED" or ship:status = "LANDED" or (height() < 3 and verticalspeed > -3) {
-        local off is horiz(seaPoint:position).
-        local hs is horiz(ship:velocity:surface).
-        local g is gravity().
-        // Speed to have at this height: constant braking down to 4 m/s just above the water.
-        local wantV is -sqrt(2 * 0.85 * max(2, 0.85 * inner() / ship:mass - g) * max(0, height() - 6) + 16).
-        local av is clamp(g + (wantV - verticalspeed) * 1.2 + (choose verticalspeed ^ 2 / 2 / max(6, height() - 6) if verticalspeed < -8 else 0) * 0.7, 0, 45).
-        local ttg is clamp(2 * height() / max(5, -verticalspeed), 4, 20).
-        local ah is off * (2 / ttg ^ 2) - hs * (3 / ttg).
-        local most is av * tan(choose 14 if height() > 150 else 5).
-        if ah:mag > most { set ah to ah:normalized * most. }
-        local acc is up:vector * max(1, av) + ah.
-        set aim to acc:normalized.
-        set thr to clamp(acc:mag * ship:mass / max(1, ship:availablethrust), 0.02, 1).
-        flightRow(off:mag).
-        wait 0.
-    }
-    set thr to 0.
-    mark("LANDING").
-    say("down at " + round(verticalspeed, 1) + " m/s, " + round(groundspeed, 1) + " m/s sideways, " + round(horiz(seaPoint:position):mag) + " m from the point, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, fuel " + round(boosterFuel() * 100) + " %").
-    unlock steering.
-    wait 12.
-    for t in shiplist() { if t:name = "Starship" { kuniverse:forceactive(t). } }
+    landInArms().
 }
 function shiplist { local all is list(). list targets in all. return all. }
 

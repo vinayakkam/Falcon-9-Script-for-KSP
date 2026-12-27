@@ -235,7 +235,8 @@ namespace FalconTools
             { "STARTUP", "ALL 33 RAPTOR ENGINES ARE IGNITING" }, { "MECO", "MOST BOOSTER ENGINES HAVE SHUT DOWN" },
             { "SES-1", "STARSHIP HAS IGNITED ITS ENGINES FOR HOT STAGING" }, { "STAGE SEP", "STARSHIP HAS SEPARATED FROM SUPER HEAVY" },
             { "BOOSTBACK", "SUPER HEAVY IS FLYING BACK TOWARDS THE COAST" }, { "LANDING BURN", "SUPER HEAVY HAS STARTED ITS LANDING BURN" },
-            { "LANDING", "SUPER HEAVY IS DOWN IN THE WATER" }, { "SECO-1", "STARSHIP HAS SHUT DOWN ITS ENGINES" },
+            { "GO FOR CATCH", "SUPER HEAVY IS COMING BACK TO THE LAUNCH TOWER" }, { "OCEAN LANDING", "NO GO FOR THE CATCH, SUPER HEAVY LANDS IN THE OCEAN" },
+            { "CATCH ABORTED", "NO GO, SUPER HEAVY COMES DOWN BESIDE THE TOWER" }, { "LANDING", "SUPER HEAVY IS DOWN" }, { "SECO-1", "STARSHIP HAS SHUT DOWN ITS ENGINES" },
             { "SECO", "STARSHIP HAS SHUT DOWN ITS ENGINES JUST SHORT OF ORBIT" },
             { "ORBITAL INSERTION", "ONE RAPTOR IS BURNING TO PUT STARSHIP INTO ORBIT" }, { "SECO-2", "STARSHIP IS IN ORBIT" },
             { "RING SEP", "SUPER HEAVY HAS DROPPED THE HOT STAGING RING" }, { "CATCH", "THE TOWER HAS CAUGHT SUPER HEAVY" }, { "DEORBIT BURN", "ONE RAPTOR IS BURNING TO BRING STARSHIP BACK TO THE LAUNCH SITE" },
@@ -258,6 +259,7 @@ namespace FalconTools
 
         // Whose speed, altitude and engines the left block shows.
         bool IsStarship { get { return title.StartsWith("STARSHIP"); } }
+        public static bool TowerCatch { get { return Pads.ContainsKey("core") && Pads["core"].StartsWith("TOWER"); } }   // its booster is on the way to the tower
 
         string FirstStageLabel(Vessel v)
         {

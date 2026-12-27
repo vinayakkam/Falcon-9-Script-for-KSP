@@ -52,6 +52,9 @@ namespace FalconTools
             string name; double lat, lon, alt;
             if (!Target(tag, out name, out lat, out lon, out alt)) return false;
             CelestialBody body = v.mainBody;
+            double facing;
+            string[] spec = Webcast.Pads[tag].Split(';');
+            if (spec.Length > 4 && Number(spec[4], out facing)) { Tower(body.GetWorldSurfacePosition(lat, lon, alt), (float)facing, body, v, out pos, out rot, out fov); return true; }
             string key = Webcast.Pads[tag];
             Spot s;
             if (!Spots.TryGetValue(key, out s))
@@ -83,6 +86,23 @@ namespace FalconTools
             if (off > most) dir = Vector3.RotateTowards(dir, to.normalized, (off - most) * Mathf.Deg2Rad, 0);
             rot = Quaternion.LookRotation(dir, Vector3.Cross(dir, right));
             return true;
+        }
+
+        // The launch tower: beside the open side of the arms, a little above them, on the side where the sun is behind the camera.
+        // It follows the booster down and shows arms and booster together for the catch.
+        static void Tower(Vector3 caught, float facing, CelestialBody body, Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
+        {
+            Vector3 up = (caught - (Vector3)body.position).normalized, north = Vector3.ProjectOnPlane(body.transform.up, up).normalized;
+            Vector3 open = Quaternion.AngleAxis(facing, up) * north, side = Vector3.Cross(up, open);
+            if (Vector3.Dot(Planetarium.fetch.Sun.position - body.position, side) < 0) side = -side;
+            pos = caught + side * 52 + open * 42 + up * 24;
+            Vector3 to = v.CoM - pos, arms = caught + up * 4 - pos;
+            float near = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(260, 60, (v.CoM - caught).magnitude));
+            Vector3 dir = Vector3.Slerp(to.normalized, arms.normalized, near);
+            fov = Mathf.Lerp(Mathf.Clamp(2 * Mathf.Atan(34 / to.magnitude) * Mathf.Rad2Deg, 1.5f, 60), 56, near);
+            float off = Vector3.Angle(dir, to), most = fov * 0.3f;
+            if (off > most) dir = Vector3.RotateTowards(dir, to.normalized, (off - most) * Mathf.Deg2Rad, 0);
+            rot = Quaternion.LookRotation(dir, up);
         }
 
         // A place 14 to 24 m from the pad's center at about the same height, with a clear view of it.

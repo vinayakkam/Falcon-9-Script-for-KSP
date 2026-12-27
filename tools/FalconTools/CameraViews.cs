@@ -108,6 +108,8 @@ namespace FalconTools
                 }
                 landing = want.Count > 0;
                 if (landing) max = 2;
+                // The catch: the camera at the tower on one half, the booster from close by on the other.
+                if (Webcast.TowerCatch && want.Count == 1) want.Add(new View { vessel = want[0].vessel, label = "SUPER HEAVY" });
                 if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = main, pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
