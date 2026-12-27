@@ -334,7 +334,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && (!active || t0 != oldT0)) { happened.Clear(); fullTank.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); fullTank.Clear(); places.Clear(); sides.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
             if (want && !active) flight = t0;
             active = Active = want;
             CoreExpended = active && Get(kv, "core", "") == "expended";
@@ -708,7 +708,7 @@ namespace FalconTools
                 Vector2 p = OnLine(cx, top, m.Value, 0);
                 Matrix4x4 keep = GUI.matrix;
                 GUIUtility.RotateAroundPivot(m.Value * bend, p);
-                Text(p.x, p.y + (Array.IndexOf(timeline, m.Key) % 2 == 0 ? -19 : 19) * s, EventName(m.Key), 14, true, TextAnchor.MiddleCenter, 0, a);
+                Text(p.x, p.y + 19 * Mathf.Sign(sides[m.Key]) * s, EventName(m.Key), 14, true, TextAnchor.MiddleCenter, 0, a * Mathf.Abs(sides[m.Key]));
                 GUI.matrix = keep;
             }
             DrawClock(now, cx, H - 96 * s);
@@ -761,26 +761,55 @@ namespace FalconTools
                 times.Add(new KeyValuePair<string, double>(e, ut));
             }
             times = times.OrderBy(t => t.Value).ToList();   // stable: events of the same moment stay in the planned order
+            int n = times.Count;
             List<KeyValuePair<string, float>> res = new List<KeyValuePair<string, float>>();
-            double prev = double.MinValue;
-            foreach (KeyValuePair<string, double> t in times)
+            if (n == 0) return res;
+            double[] at = new double[n];
+            float[] wide = new float[n], pos = new float[n];   // label widths and marker places in degrees along the line
+            for (int i = 0; i < n; i++)
             {
-                double ut = happened.ContainsKey(t.Key) ? t.Value : Math.Max(t.Value, prev + 12);
-                prev = ut;
-                res.Add(new KeyValuePair<string, float>(t.Key, (float)(ut - now) * ArcDegPerSecond));
+                at[i] = happened.ContainsKey(times[i].Key) || i == 0 ? times[i].Value : Math.Max(times[i].Value, at[i - 1] + 12);
+                wide[i] = (LabelWidth(times[i].Key) + 22 * s) / (LineRadius * s) * Mathf.Rad2Deg;
             }
-            // Spread markers that are closer than MinGapDeg, anchored on the event nearest to "now" so the
-            // current position on the timeline stays honest: earlier events move left, later ones move right.
-            int anchor = 0;
-            for (int i = 1; i < res.Count; i++)
-                if (Mathf.Abs(res[i].Value) < Mathf.Abs(res[anchor].Value)) anchor = i;
-            for (int i = anchor + 1; i < res.Count; i++)
-                if (res[i].Value < res[i - 1].Value + MinGapDeg)
-                    res[i] = new KeyValuePair<string, float>(res[i].Key, res[i - 1].Value + MinGapDeg);
-            for (int i = anchor - 1; i >= 0; i--)
-                if (res[i].Value > res[i + 1].Value - MinGapDeg)
-                    res[i] = new KeyValuePair<string, float>(res[i].Key, res[i + 1].Value - MinGapDeg);
+            // Labels alternate above and below, so every second one shares a side: each gap takes half of the room those two need.
+            for (int i = 1; i < n; i++)
+            {
+                float gap = Mathf.Max(MinGapDeg, (float)(at[i] - at[i - 1]) * ArcDegPerSecond);
+                if (i >= 2) gap = Mathf.Max(gap, (wide[i - 2] + wide[i]) / 4);
+                if (i + 1 < n) gap = Mathf.Max(gap, (wide[i - 1] + wide[i + 1]) / 4);
+                pos[i] = pos[i - 1] + gap;
+            }
+            // "Now" moves evenly from one marker to the next, however far apart they are drawn. That way nothing ever jumps.
+            float here;
+            if (now <= at[0]) here = (float)(now - at[0]) * ArcDegPerSecond;
+            else if (now >= at[n - 1]) here = pos[n - 1] + (float)(now - at[n - 1]) * ArcDegPerSecond;
+            else
+            {
+                int k = 0;
+                while (k < n - 2 && now >= at[k + 1]) k++;
+                here = Mathf.Lerp(pos[k], pos[k + 1], (float)((now - at[k]) / Math.Max(0.01, at[k + 1] - at[k])));
+            }
+            // Changes of plan (an event comes early, late or in another order) glide into place; a label that changes sides fades over.
+            float ease = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 4);
+            for (int i = 0; i < n; i++)
+            {
+                string e = times[i].Key;
+                float target = pos[i] - here, side = i % 2 == 0 ? -1 : 1, was;
+                places[e] = places.TryGetValue(e, out was) ? Mathf.Lerp(was, target, ease) : target;
+                sides[e] = sides.TryGetValue(e, out was) ? Mathf.MoveTowards(was, side, Time.unscaledDeltaTime * 4) : side;
+                res.Add(new KeyValuePair<string, float>(e, places[e]));
+            }
             return res;
+        }
+
+        readonly Dictionary<string, float> places = new Dictionary<string, float>(), sides = new Dictionary<string, float>();
+
+        float LabelWidth(string e)
+        {
+            style.font = fontBold;
+            style.fontSize = Mathf.RoundToInt(14 * s);
+            style.wordWrap = false;
+            return style.CalcSize(new GUIContent(EventName(e))).x;
         }
 
         static readonly Color Go = new Color(0.49f, 1f, 0.6f), NoGo = new Color(1f, 0.45f, 0.38f);
