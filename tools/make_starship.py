@@ -60,7 +60,7 @@ PLACED = {"mount": (0, -11.368477, 0), "base": (-20.838713, 3.900005, -0.56905),
           "arms": (7.52765, 72.278374, 0.968577), "quick": (1.321331, 49.515839, -0.788441)}
 
 TOWER = ("plate", "base", "tower", "top", "arms", "quick")
-BOOSTER_FUEL = 0.85       # part of the full tank
+BOOSTER_FUEL = 1.0       # part of the full tank
 GROUND = 7.029            # height of the mount's origin above the ground
 
 

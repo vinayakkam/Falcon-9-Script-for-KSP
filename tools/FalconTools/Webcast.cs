@@ -114,6 +114,9 @@ namespace FalconTools
         float split;   // 0..1, fading to the two large pictures of a landing
         float apart;   // 0..1, from the single rocket's layout (straight timeline) to the two stages' (arc)
         float fade = 1;   // opacity of what is being drawn
+        float shipTurn;   // 0..1, from the booster's engine diagram to the ship's
+        int shipSea, shipVac;   // the ship's burning engines, 3 of each kind
+        float shipFuel;
         int cluster;   // Super Heavy: how many of its 33 engines are burning, -1 = another booster
 
         Material mat;
@@ -170,6 +173,8 @@ namespace FalconTools
                 w.seen = Mathf.MoveTowards(w.seen, whole && w.there ? 1 : 0, dt / 0.6f);
             }
             apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 2.4f);
+            // Starship: once the booster is caught, down or lost, the ship's engines take the place of the booster's
+            shipTurn = Mathf.MoveTowards(shipTurn, IsStarship && apart >= 1 && (happened.ContainsKey("CATCH") || happened.ContainsKey("LANDING") || FirstStage() == null) ? 1 : 0, dt / 2.4f);
             gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
             split = Mathf.MoveTowards(split, SplitReady() ? 1 : 0, dt * 2.5f);
         }
@@ -414,6 +419,18 @@ namespace FalconTools
         {
             for (int i = 0; i < 9; i++) engines1[i] = false;
             cluster = -1;
+            shipSea = shipVac = 0;
+            if (IsStarship && stage2 != null)
+            {
+                shipFuel = Fuel(stage2, "upper");
+                foreach (Part p in stage2.parts)
+                {
+                    bool sea = p.partInfo.name.Contains("RAPTOR2.SL"), vac = p.partInfo.name.Contains("RAPTOR.VAC");
+                    ModuleEngines e = sea || vac ? p.FindModuleImplementing<ModuleEngines>() : null;
+                    if (e == null || !e.EngineIgnited || e.finalThrust <= 0.01f) continue;
+                    if (sea) shipSea++; else shipVac++;
+                }
+            }
             Vessel s1 = FirstStage();
             if (s1 != null) Mark(s1);
             if (s1 != null && FindTagged(s1, "core") != null) fuel1 = Fuel(s1, "core");
@@ -624,19 +641,26 @@ namespace FalconTools
             float a1 = (three ? Mathf.Lerp(114, 149, move) : 149) * s, a2 = (three ? Mathf.Lerp(270, 315, move) : 315) * s;
             float a3 = three ? 426 * s : W - 315 * s;
             float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt, keepSpeed = three ? 1 : one;
+            float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1);
             if (left)
             {
                 fade = keepSpeed;
                 DrawRing(a1, ry, speed / 8000);
-                fade = 1;
+                fade = boosterFade;
                 DrawRing(a2, ry, height / 120000);
                 if (!three)
                 {
                     float x = Mathf.Lerp(W - 149 * s, 149 * s, move);
-                    fade = Mathf.Lerp(0.12f, 1, Mathf.Clamp01((Mathf.Abs(x - W / 2) - 300 * s) / (260 * s)));   // faint while it passes the clock
+                    fade = boosterFade * Mathf.Lerp(0.12f, 1, Mathf.Clamp01((Mathf.Abs(x - W / 2) - 300 * s) / (260 * s)));   // faint while it passes the clock
                     DrawRing(x, ry, d1Fuel);   // the ring around the engines is the fuel left
                     DrawEngines(x, ry, engines1);
                 }
+            }
+            if (shipFade > 0)
+            {
+                fade = shipFade;
+                DrawRing(149 * s, ry, shipFuel);
+                DrawShipEngines(149 * s, ry);
             }
             fade = one;
             DrawRing(a3, ry, gees / 5);
@@ -686,13 +710,16 @@ namespace FalconTools
             {
                 fade = keepSpeed;
                 RingText(a1, ry, "SPEED", KmH(speed), "KM/H");
-                fade = 1;
+                fade = boosterFade;
                 RingText(a2, ry, "ALTITUDE", Kilometers(height), "KM");
             }
             fade = one;
             RingText(a3, ry, "G-FORCE", gees.ToString("F1", CultureInfo.InvariantCulture), "G");
-            fade = two;
+            fade = shipFade;
+            if (shipFade > 0) Text(149 * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
+            fade = two * boosterFade;
             if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
+            fade = two;
             if (stage2 != null)
             {
                 RingText(W - 315 * s, up, "SPEED", KmH(d2Spd), "KM/H");
@@ -1122,6 +1149,19 @@ namespace FalconTools
             {
                 Vector2 p = i == 8 ? new Vector2(x, y) : OnArc(x, y, 34 * s, 22.5f + i * 45f);
                 Disc(p.x, p.y, 10.5f * s, on[i] ? Color.white : off);
+            }
+        }
+
+        // Starship: three sea level engines in the middle, three large vacuum engines around them
+        void DrawShipEngines(float x, float y)
+        {
+            Color off = new Color(0.36f, 0.36f, 0.36f);
+            Strip(x, y, 59 * s, 1.2f * s, 0, 360, d => new Color(1, 1, 1, 0.22f));
+            for (int i = 0; i < 3; i++)
+            {
+                Vector2 v = OnArc(x, y, 35 * s, 120f * i), c = OnArc(x, y, 13 * s, 60 + 120f * i);
+                Disc(v.x, v.y, 15 * s, i < shipVac ? Color.white : off);
+                Disc(c.x, c.y, 8 * s, i < shipSea ? Color.white : off);
             }
         }
 

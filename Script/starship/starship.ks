@@ -12,12 +12,13 @@ local dir is "0:/falcon/".
 local nl is char(10).
 
 // ---- settings
-local orbitAlt is 100000.
+local orbitAlt is 200000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point, in the sea off the KSC coast
 local liftoffTWR is 1.55.
 local qLimit is 0.20.                        // atm
-local stagingFuel is 0.20.                   // booster fuel left at hot staging, part of a full tank
+local stagingAlt is 64000.                   // hot staging
+local stagingFuel is 0.16.                   // or earlier, when the booster has only this part of a full tank left for its way back
 
 local t0 is time:seconds + countFrom.
 local done is lexicon().
@@ -113,7 +114,7 @@ function webcast {
     if exists(dir + "webcast.txt") { deletepath(dir + "webcast.txt"). }
     log "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl + "title=STARSHIP" + nl + "mission=" + round(orbitAlt / 1000) + " KM ORBIT" + nl
         + "hideui=1" + nl + "views=1" + nl + "hold=0" + nl + "scrub=0" + nl + "final=0" + nl + "holdset=0" + nl + "holdat=0" + nl + "control=0" + nl + "core=recovered" + nl
-        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,LANDING BURN,LANDING,SECO-1,SES-2,SECO" to dir + "webcast.txt".
+        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,SECO,ORBITAL INSERTION,LANDING BURN,LANDING" to dir + "webcast.txt".
 }
 
 function flyShip {
@@ -194,15 +195,15 @@ function flyShip {
     local topPitch is 90.
     lock steering to heading(90, topPitch, 0).
     local topQ is 0.
-    until boosterFuel() < stagingFuel {
-        set topPitch to max(38, 90 - 62 * (clamp((altitude - ground - 180) / 45000, 0, 1)) ^ 0.62).
+    until altitude > stagingAlt or boosterFuel() < stagingFuel {
+        set topPitch to 90 - 62 * clamp((altitude - ground - 180) / 45000, 0, 1) ^ 0.55.
         climbTick().
         if ship:q > topQ { set topQ to ship:q. }
         if ship:q < topQ - 0.01 and topQ > 0.05 { mark("MAX-Q"). }
         wait 0.
     }
     function climbTick {
-        local want is clamp(liftoffTWR + (altitude - ground) / 20000, liftoffTWR, 2.4) * ship:mass * gravity() / max(1, ship:availablethrust).
+        local want is clamp(liftoffTWR + (altitude - ground) / 20000, liftoffTWR, 2) * ship:mass * gravity() / max(1, ship:availablethrust).
         set thr to clamp(want * clamp(1 - (ship:q - qLimit) * 6, 0.5, 1), 0.3, 1).
         flightRow(0).
     }
@@ -213,10 +214,11 @@ function flyShip {
     local hold is ship:facing.
     lock steering to hold.
     set thr to 0.5.
-    wait 1.2.
+    wait 0.8.
+    press(tagged("hotstage")[0], "activate engine").   // the flames that shoot out of the ring's openings
     for e in tagged("ship_vac") { e:activate. }
     mark("SES-1").
-    wait 0.3.
+    wait 1.2.
     if not press(tagged("hotstage")[0], "decouple") { say("[!] the hot staging ring does not release"). }
     wait 0.05.
     mark("STAGE SEP").
@@ -228,37 +230,55 @@ function flyShip {
     longRange().
     wait 3.
 
-    // To the target apogee: the pitch comes down as the apogee comes up.
+    // First burn, all six engines, along the flight path: the nose comes down to the horizon, but never far below the path.
     local pitch is 90 - vang(up:vector, ship:facing:forevector).
     lock steering to heading(90, pitch, 0).
+    set steeringmanager:maxstoppingtime to 3.
+    local lastT is time:seconds.
     until apoapsis > orbitAlt {
-        local want is clamp(35 * (1 - apoapsis / orbitAlt) + clamp((50 - eta:apoapsis) / 2, -8, 20), 0, 40).
-        if eta:apoapsis > eta:periapsis { set want to 40. }
-        set pitch to pitch + clamp(want - pitch, -0.05, 0.05).
-        set thr to choose 1 if apoapsis < orbitAlt - 3000 else 0.25.
-        flightRow(0).
-        wait 0.
-    }
-    set thr to 0.
-    mark("SECO-1").
-    say("SECO-1, orbit " + km(apoapsis) + " x " + km(periapsis) + ", fuel " + round(tagged("upper")[0]:resources[1]:amount / tagged("upper")[0]:resources[1]:capacity * 100) + " %").
-    lock steering to lookdirup(horiz(ship:velocity:orbit), up:vector).
-    until altitude > body:atm:height { flightRow(0). wait 0.2. }
-    function toGo { local ra is body:radius + apoapsis. return sqrt(body:mu / ra) - sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))). }
-    until eta:apoapsis < toGo() / maxAccel() / 2 + 0.5 or verticalspeed < 0 { flightRow(0). wait 0.1. }
-    mark("SES-2").
-    local best is ship:obt:eccentricity + 1.
-    until periapsis > orbitAlt - 1500 or ship:obt:eccentricity > best + 0.002 {
-        set best to min(best, ship:obt:eccentricity).
-        local lean is clamp(-verticalspeed / 8, -15, 15).
-        lock steering to lookdirup(horiz(ship:velocity:orbit):normalized * cos(lean) + up:vector * sin(lean), up:vector).
-        set thr to clamp((orbitAlt - periapsis) / 60000, 0.08, 1).
+        local path is 90 - vang(up:vector, ship:velocity:surface).
+        local dt is time:seconds - lastT.
+        set lastT to time:seconds.
+        set pitch to pitch + clamp(max(0, path - 12) - pitch, -3 * dt, 3 * dt).
+        set thr to choose 1 if apoapsis < orbitAlt - 10000 else 0.4.
         flightRow(0).
         wait 0.
     }
     set thr to 0.
     mark("SECO").
-    say("Orbit " + km(apoapsis) + " x " + km(periapsis)).
+    say("SECO at " + km(altitude) + ", orbit " + km(apoapsis) + " x " + km(periapsis) + ", " + round(ship:mass) + " t").
+
+    // Orbital insertion around the highest point: one sea level engine swings out and burns alone.
+    for e in tagged("ship_vac") { e:shutdown. }
+    for e in tagged("ship_sea") { e:shutdown. }
+    local one is tagged("ship_sea")[0].
+    local aim is horiz(ship:velocity:orbit):normalized.
+    lock steering to lookdirup(aim, up:vector).
+    function toGo { local ra is body:radius + apoapsis. return sqrt(body:mu / ra) - sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))). }
+    local burn is toGo() / (560 / ship:mass).
+    say("insertion needs " + round(toGo()) + " m/s, " + round(burn) + " s on one engine, in " + round(eta:apoapsis - burn / 2) + " s").
+    until eta:apoapsis < burn / 2 + 5 or verticalspeed < 0 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
+    press(one, "enable actuate out").
+    local ts is time:seconds.
+    until time:seconds - ts > 4 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0. }
+    one:activate.
+    mark("ORBITAL INSERTION").
+    set ts to time:seconds.
+    local bestE is 9.
+    until periapsis > orbitAlt - 6000 or ship:obt:eccentricity > bestE + 0.003 or time:seconds - ts > 300 {
+        set bestE to min(bestE, ship:obt:eccentricity).
+        // holds the height: up when it sinks before the orbital speed is reached, down when it still climbs late in the burn
+        local lean is clamp(-verticalspeed / 6, -15, 15).
+        set aim to horiz(ship:velocity:orbit):normalized * cos(lean) + up:vector * sin(lean).
+        set thr to 1.
+        flightRow(0).
+        wait 0.
+    }
+    set thr to 0.
+    one:shutdown.
+    press(one, "disable actuate out").
+    mark("SECO-2").
+    say("orbit " + km(apoapsis) + " x " + km(periapsis) + " after " + round(time:seconds - ts) + " s on one engine, " + round(ship:mass) + " t").
     lock steering to lookdirup(ship:velocity:orbit, up:vector).
     wait 20.
     webcast(false).
@@ -286,7 +306,6 @@ function flyBooster {
     lock steering to lookdirup(ship:velocity:surface, ship:facing:topvector).
     say("separated at " + km(altitude) + ", " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %, " + tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):getfield("mode")).
     // Flip at once: the three center engines swing it over the top while it still climbs, the boostback follows without a pause.
-    if addons:tr:available { addons:tr:settarget(seaPoint). set addons:tr:retrograde to true. }
     set steeringmanager:maxstoppingtime to 10.
     local m is missVec().
     local home is unit(horiz(seaPoint:position)).
@@ -297,6 +316,7 @@ function flyBooster {
     local ang is vang(flipDir, home).
     local rate is 0.
     local seen is false.
+    local aimed is false.
     until vang(ship:facing:forevector, home) < 40 or time:seconds - ts > 45 {
         local dt is time:seconds - lastT.
         set lastT to time:seconds.
@@ -304,7 +324,14 @@ function flyBooster {
         set ang to max(4, ang - rate * dt).
         set flipDir to home * cos(ang) + up:vector * sin(ang).
         set thr to choose 0.3 if time:seconds - ts < 0.7 else 1.
-        if not seen and time:seconds - ts > 1 { kuniverse:forceactive(ship). set seen to true. }
+        if not seen and time:seconds - ts > 1 {
+            kuniverse:forceactive(ship).
+            set seen to true.
+        }
+        if seen and not aimed and kuniverse:activevessel = ship {   // Trajectories only listens to the active vessel
+            set aimed to true.
+            if addons:tr:available { addons:tr:settarget(seaPoint). set addons:tr:retrograde to true. }
+        }
         flightRow(missVec():mag).
         wait 0.
     }
@@ -314,7 +341,7 @@ function flyBooster {
     set flipDir to unit(m) + up:vector * 0.05.
     mark("BOOSTBACK").
     local best is m:mag.
-    until m:mag < 120 or (m:mag > best + 250 and best < 6000) or boosterFuel() < 0.07 {
+    until m:mag < 120 or (m:mag > best + 250 and best < 6000) or boosterFuel() < 0.04 {
         set m to missVec().
         set best to min(best, m:mag).
         if m:mag > 800 { set flipDir to unit(m) + up:vector * 0.05. }
