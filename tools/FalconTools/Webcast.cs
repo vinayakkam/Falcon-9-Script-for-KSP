@@ -114,7 +114,7 @@ namespace FalconTools
         float split;   // 0..1, fading to the two large pictures of a landing
         float apart;   // 0..1, from the single rocket's layout (straight timeline) to the two stages' (arc)
         float fade = 1;   // opacity of what is being drawn
-        float shipTurn;   // 0..1, from the booster's engine diagram to the ship's
+        float shipTurn;   // 0..1, from the booster's gauges to the ship's altitude
         int shipSea, shipVac;   // the ship's burning engines, 3 of each kind
         float shipFuel;
         int cluster;   // Super Heavy: how many of its 33 engines are burning, -1 = another booster
@@ -668,8 +668,7 @@ namespace FalconTools
             if (shipFade > 0)
             {
                 fade = shipFade;
-                DrawRing(149 * s, ry, shipFuel);
-                DrawShipEngines(149 * s, ry);
+                DrawRing(149 * s, ry, d2Alt / 200000);
             }
             fade = one;
             DrawRing(a3, ry, gees / 5);
@@ -686,7 +685,8 @@ namespace FalconTools
             if (stage2 != null)
             {
                 DrawRing(W - 315 * s, up, d2Spd / 28000);
-                DrawRing(W - 149 * s, up, d2Alt / 200000);
+                DrawRing(W - 149 * s, up, IsStarship ? shipFuel : d2Alt / 200000);   // Starship shows its engines there, its fuel around them
+                if (IsStarship) DrawShipEngines(W - 149 * s, up);
             }
             fade = 1;
 
@@ -725,14 +725,18 @@ namespace FalconTools
             fade = one;
             RingText(a3, ry, "G-FORCE", gees.ToString("F1", CultureInfo.InvariantCulture), "G");
             fade = shipFade;
-            if (shipFade > 0) Text(149 * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
+            if (shipFade > 0)
+            {
+                RingText(149 * s, ry, "ALTITUDE", Kilometers(d2Alt), "KM");
+                Text(149 * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
+            }
             fade = two * boosterFade;
             if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
             fade = two;
             if (stage2 != null)
             {
                 RingText(W - 315 * s, up, "SPEED", KmH(d2Spd), "KM/H");
-                RingText(W - 149 * s, up, "ALTITUDE", Kilometers(d2Alt), "KM");
+                if (!IsStarship) RingText(W - 149 * s, up, "ALTITUDE", Kilometers(d2Alt), "KM");
                 Text(W - 232 * s, up + 67 * s, IsStarship ? "STARSHIP" : "STAGE 2", 15, true, TextAnchor.MiddleCenter);
             }
             fade = 1;

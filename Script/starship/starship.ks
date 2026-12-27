@@ -16,6 +16,7 @@ local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point in the sea off the KSC coast
 local dropRing is true.                      // the hot staging ring leaves the booster after the boostback
+local brakeShort is 700.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
 local ringShort is 4500.                     // m before the goal, so that the ring falls into the sea
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
 local insertion is 50.                       // m/s left for the single engine after SECO
@@ -281,11 +282,15 @@ function flyShip {
     local one is tagged("ship_sea")[0].
     local aim is horiz(ship:velocity:orbit):normalized.
     lock steering to lookdirup(aim, up:vector).
+    local ts is time:seconds.
     local burn is toGo() / (560 / ship:mass).
     say("insertion needs " + round(toGo()) + " m/s, " + round(burn) + " s on one engine, in " + round(eta:apoapsis - burn / 2) + " s").
     until eta:apoapsis < burn / 2 + 5 or verticalspeed < 0 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
+    // Far from the camera the game does not let engines work: wait until the booster is down and the camera is here.
+    until kuniverse:activevessel = ship or time:seconds - ts > 220 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
+    if not (kuniverse:activevessel = ship) { kuniverse:forceactive(ship). wait 2. }
     press(one, "enable actuate out").
-    local ts is time:seconds.
+    set ts to time:seconds.
     until time:seconds - ts > 4 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0. }
     one:activate.
     mark("ORBITAL INSERTION").
@@ -324,7 +329,7 @@ function bellyFirst {
 function comeHome {
     // the booster first: it has the camera until it hangs in the arms or is down
     local ts is time:seconds.
-    wait until time:seconds - ts > 25 and (kuniverse:activevessel = ship or time:seconds - ts > 260).
+    wait until time:seconds - ts > 25.
     kuniverse:forceactive(ship).
     wait 5.
     local ahead is mod(seaPoint:lng - ship:longitude + 720, 360).
@@ -422,7 +427,8 @@ function flyBooster {
     sas off. rcs on.
     lock steering to lookdirup(ship:velocity:surface, ship:facing:topvector).
     say("separated at " + km(altitude) + ", " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %, " + tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):getfield("mode")).
-    set goal to choose beside if catching else seaPoint.
+    set goal to seaPoint.
+    if catching { set goal to body:geopositionof(beside:position + unit(horiz(beside:position)) * brakeShort). }
     // turn around the long axis that brings the fins back to where they were on the pad
     local finDir is vxcl(ship:facing:forevector, fin:position - tank:position):normalized.
     local offTurn is vang(finDir, ship:facing:topvector) * (choose 1 if vdot(vcrs(finDir, ship:facing:topvector), ship:facing:forevector) > 0 else -1).
@@ -509,6 +515,7 @@ function flyBooster {
     local aim is up:vector.
     lock steering to lookdirup(aim, ship:facing:topvector).
     local slowAt is 90.     // m above the rails: end of the hard braking
+    local holdAt is 45.     // m above the rails: waits there until it is over the right spot
     local slow is 8.        // m/s there
     function over { return body:altitudeof(tank:position) - catchAlt. }
     function landInArms {
@@ -562,15 +569,19 @@ function flyBooster {
         local closing is false.
         local ts is time:seconds.
         set steeringmanager:maxstoppingtime to 3.
-        until ship:status = "LANDED" or ship:status = "SPLASHED" or over() < -3 or time:seconds - ts > 90 {
+        until ship:status = "LANDED" or ship:status = "SPLASHED" or over() < -3 or time:seconds - ts > 130 {
             local z is over().
             local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
             local hs is horiz(ship:velocity:surface).
             if not decided and z < 2500 {
                 set decided to true.
-                set go to off:mag < 1300 and boosterFuel() > 0.03 and vang(ship:facing:forevector, up:vector) < 25.
+                set goal to beside.
+                set off to horiz(beside:altitudeposition(body:altitudeof(tank:position)) - tank:position).
+                set off to off - hs * (0.8 * (z - slowAt) / (slow - verticalspeed)).   // where it stops if it only brakes
+                set go to off:mag < 400 and boosterFuel() > 0.03 and vang(ship:facing:forevector, up:vector) < 25.
                 if go { set goal to spot. }
-                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m to go, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
+                set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
+                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, stopping " + round(off:mag) + " m from the point beside the tower, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
             }
             if braking and verticalspeed > -slow - 4 and 3 * 535 / ship:mass > 10.5 {
                 engineMode("Center").
@@ -586,16 +597,26 @@ function flyBooster {
                 local tgo is max(3.5, 2 * (z - slowAt) / (slow - verticalspeed)).
                 set ah to off * (6 / tgo ^ 2) - hs * (4 / tgo).
             } else {
-                set av to gravity() - min(slow, 0.7 + 0.22 * max(0, z) ^ 0.85) - verticalspeed.
-                local ttg is clamp(max(0, z - 25) / max(3, -verticalspeed) * 1.6, 4, 14).
-                set ah to off * (2.5 / ttg ^ 2) - hs * (3.2 / ttg).
+                // Slow part: move over the goal at a speed that can still be stopped, and stay above the arms until everything is lined up.
+                local far is off:mag.
+                set ah to (unit(off) * min(12, min(0.32 * far, sqrt(1.1 * far))) - hs) * 0.7.
+                local down is min(slow, 0.7 + 0.22 * max(0, z) ^ 0.85).
+                if (far > 2.5 or hs:mag > 1) and z > holdAt - 8 { set down to max(-2, min(slow, 0.35 * (z - holdAt))). }
+                set av to gravity() - down - verticalspeed.
             }
             set av to clamp(av, 1, 60).
-            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 5 if z > 20 else 2).
+            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 9 if z > 30 else 3).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
+            if ship:velocity:surface:mag > 40 {
+                // Fast air holds the booster in line with its motion: against it only as much as the engines can win.
+                local back is -ship:velocity:surface:normalized.
+                local free is choose 0 if ship:q > 0.45 else min(16, 1.2 / max(0.01, ship:q)).
+                local lean is vang(aim, back).
+                if lean > free { set aim to (back * cos(free) + vxcl(back, aim):normalized * sin(free)):normalized. }
+            }
             set thr to clamp(av / max(0.9, vdot(ship:facing:forevector, up:vector)) * ship:mass / max(1, ship:availablethrust), 0.02, 1).
-            if go and not closing and z < 28 and off:mag < 3 and hs:mag < 2 {
+            if go and not closing and z < 34 and off:mag < 3 and hs:mag < 2 {
                 set closing to true.
                 log "close" to dir + "tower.txt".
                 say("arms closing, " + round(z, 1) + " m above the rails, " + round(off:mag, 2) + " m off, " + round(-verticalspeed, 1) + " m/s").
