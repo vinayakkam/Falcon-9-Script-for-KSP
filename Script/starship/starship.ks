@@ -430,13 +430,43 @@ function flyBooster {
     local aim is up:vector.
     lock steering to lookdirup(aim, ship:facing:topvector).
     local slowAt is 90.     // m above the rails: end of the hard braking
-    local slow is 9.        // m/s there
+    local slow is 8.        // m/s there
     function over { return body:altitudeof(tank:position) - catchAlt. }
     function landInArms {
         local push13 is 13 * 535.
         lock steering to lookdirup(aim, rolled(aim)).
-        local v2 is 0.
-        until over() < (ship:velocity:surface:sqrmagnitude - slow ^ 2) / 2 / max(1, 0.8 * push13 / ship:mass - gravity()) + slowAt + 25 and altitude < 15000 {
+        // Drag area in m2, measured on the way down: what slows the booster more than gravity speeds it up.
+        local dragArea is 25.
+        local lastV is ship:velocity:surface.
+        local lastT is time:seconds.
+        function stopHeight {
+            // m above the rails where a burn from now on would have slowed it down, the falling air pressure and mass included
+            local z is over().
+            local speed is ship:velocity:surface:mag.
+            local down is -verticalspeed / max(1, speed).
+            local tons is ship:mass.
+            local air is ship:q / max(1, speed ^ 2).
+            local n is 0.
+            until speed <= slow or z < -3000 or n > 100 {
+                local acc is 0.9 * push13 / tons + 0.85 * dragArea * air * speed ^ 2 * 101.325 / tons - 9.75.
+                set z to z - (speed - acc / 2) * down.
+                set air to air * constant:e ^ ((speed - acc / 2) * down / 5600).
+                set speed to speed - acc.
+                set tons to tons - 0.9 * push13 / 3240.
+                set n to n + 1.
+            }
+            return z.
+        }
+        until altitude < 30000 and stopHeight() < slowAt + 60 {
+            if time:seconds - lastT > 1 {
+                if ship:q > 0.01 {
+                    local pull is (ship:velocity:surface - lastV) / (time:seconds - lastT) + up:vector * gravity().
+                    local found is clamp(vdot(pull, -ship:velocity:surface:normalized) * ship:mass / (ship:q * 101.325), 8, 80).
+                    set dragArea to dragArea * 0.7 + found * 0.3.
+                }
+                set lastV to ship:velocity:surface.
+                set lastT to time:seconds.
+            }
             set m to missVec().
             local lean is clamp(m:mag / max(200, over()) * 60, 0, 12) * clamp(ship:q * 12, 0, 1).
             set aim to -ship:velocity:surface:normalized * cos(lean) - unit(m) * sin(lean).
@@ -445,11 +475,11 @@ function flyBooster {
         }
         set m to missVec().
         // Only a booster that is where it should be goes to the tower. Otherwise it stays beside it.
-        local go is m:mag < 180 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
-        if go { set goal to spot. }
+        local go is m:mag < 400 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
         mark("LANDING BURN").
-        say("landing burn " + round(over()) + " m above the arms, " + round(ship:velocity:surface:mag) + " m/s, " + round(m:mag) + " m from the point beside the tower, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %, " + (choose "GO for catch" if go else "NO GO, staying beside the tower")).
+        say("landing burn " + round(over()) + " m above the arms, " + round(ship:velocity:surface:mag) + " m/s, " + round(m:mag) + " m from the point beside the tower, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %, drag area " + round(dragArea) + " m2").
         local inner is true.
+        local decided is false.
         local closing is false.
         local ts is time:seconds.
         set steeringmanager:maxstoppingtime to 3.
@@ -457,21 +487,32 @@ function flyBooster {
             local z is over().
             local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
             local hs is horiz(ship:velocity:surface).
+            if not decided and z < 2500 {
+                set decided to true.
+                set go to off:mag < 1300 and boosterFuel() > 0.03 and vang(ship:facing:forevector, up:vector) < 25.
+                if go { set goal to spot. }
+                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m to go, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
+            }
             if inner and verticalspeed > -slow - 4 and 3 * 535 / ship:mass > 10.5 {
                 engineMode("Center").
                 set inner to false.
                 say("3 engines, " + round(z) + " m above the arms, " + round(off:mag, 1) + " m off").
             }
-            local wantV is -min(slow, 0.7 + 0.22 * max(0, z) ^ 0.85).
-            local ahead is 0.
-            if z > slowAt {
-                set wantV to -sqrt(2 * 0.85 * max(2, 0.8 * push13 / ship:mass - gravity()) * (z - slowAt) + slow ^ 2).
-                set ahead to (wantV ^ 2 - slow ^ 2) / 2 / max(10, z - slowAt) * 0.9.
+            local av is 0.
+            local ah is v(0, 0, 0).
+            if z > slowAt and verticalspeed < -slow - 1 {
+                // even braking to the slow descent, the air does its part; sideways to a stop over the goal in the same time
+                local drag is 0.85 * dragArea * ship:q * 101.325 / ship:mass.
+                set av to gravity() + (verticalspeed ^ 2 - slow ^ 2) / 2 / max(8, z - slowAt) - drag.
+                local tgo is max(3.5, 2 * (z - slowAt) / (slow - verticalspeed)).
+                set ah to off * (6 / tgo ^ 2) - hs * (4 / tgo).
+            } else {
+                set av to gravity() - min(slow, 0.7 + 0.22 * max(0, z) ^ 0.85) - verticalspeed.
+                local ttg is clamp(max(0, z - 25) / max(3, -verticalspeed) * 1.6, 4, 14).
+                set ah to off * (2.5 / ttg ^ 2) - hs * (3.2 / ttg).
             }
-            local av is clamp(gravity() + ahead + (wantV - verticalspeed), 1, 60).
-            local ttg is clamp(max(0, z - 25) / max(3, -verticalspeed) * 1.6, 4, 14).
-            local ah is off * (2.5 / ttg ^ 2) - hs * (3.2 / ttg).
-            local most is max(6, av) * tan(choose 14 if z > slowAt else choose 5 if z > 20 else 2).
+            set av to clamp(av, 1, 60).
+            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 5 if z > 20 else 2).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             set thr to clamp(av / max(0.9, vdot(ship:facing:forevector, up:vector)) * ship:mass / max(1, ship:availablethrust), 0.02, 1).
