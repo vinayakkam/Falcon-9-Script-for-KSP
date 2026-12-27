@@ -487,7 +487,7 @@ function flyBooster {
             set m to missVec().
             set best to min(best, m:mag).
             if m:mag > 800 { set flipDir to unit(m) + up:vector * climb. }
-            set thr to clamp((30 - vang(ship:facing:forevector, flipDir)) / 20, 0, 1) * clamp((m:mag - stopAt + 120) / 60 / maxAccel(), 0.05, 1).
+            set thr to clamp((30 - vang(ship:facing:forevector, flipDir)) / 20, 0, 1) * clamp((m:mag - stopAt + 60) / 240 / maxAccel(), 0.05, 1).
             flightRow(m:mag).
             wait 0.
         }
