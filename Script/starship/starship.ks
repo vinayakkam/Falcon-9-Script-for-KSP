@@ -416,7 +416,7 @@ function flyBooster {
         set finTo to bearing(horiz(fin:position - tank:position)).
         // Until all is well the booster aims beside the tower, on the open side of the arms.
         local away is horiz(tagged("mount")[0]:position - tagged("tower_core")[0]:position):normalized.
-        set beside to body:geopositionof(tank:position + away * 90).
+        set beside to body:geopositionof(tank:position + away * 130).
     }
     wait until tagged("upper"):length = 0 and tagged("mount"):length = 0.
     if exists(dir + "webcast.txt") { for line in open(dir + "webcast.txt"):readall:string:split(nl) { if line:startswith("t0=") { set t0 to line:substring(3, line:length - 3):tonumber(t0). } } }
@@ -514,9 +514,9 @@ function flyBooster {
     say("falling, tilt " + round(vang(ship:facing:forevector, up:vector)) + " deg, " + km(altitude) + ", " + round(missVec():mag) + " m off").
     local aim is up:vector.
     lock steering to lookdirup(aim, ship:facing:topvector).
-    local slowAt is 90.     // m above the rails: end of the hard braking
+    local slowAt is 400.    // m above the rails, about 500 m above the ground: end of the hard braking, at the point beside the tower
     local holdAt is 45.     // m above the rails: waits there until it is over the right spot
-    local slow is 8.        // m/s there
+    local slow is 20.       // m/s there; from there it moves over to the tower while it sinks
     function over { return body:altitudeof(tank:position) - catchAlt. }
     function landInArms {
         local push13 is 13 * 535.
@@ -562,6 +562,7 @@ function flyBooster {
         set m to missVec().
         // Only a booster that is where it should be goes to the tower. Otherwise it stays beside it.
         local go is m:mag < 400 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
+        set goal to beside.
         mark("LANDING BURN").
         say("landing burn " + round(over()) + " m above the arms, " + round(ship:velocity:surface:mag) + " m/s, " + round(m:mag) + " m from the point beside the tower, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %, drag area " + round(dragArea) + " m2").
         local braking is true.
@@ -573,17 +574,14 @@ function flyBooster {
             local z is over().
             local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
             local hs is horiz(ship:velocity:surface).
-            if not decided and z < 2500 {
+            if not decided and z < slowAt + 30 {
                 set decided to true.
-                set goal to beside.
-                set off to horiz(beside:altitudeposition(body:altitudeof(tank:position)) - tank:position).
-                set off to off - hs * (0.8 * (z - slowAt) / (slow - verticalspeed)).   // where it stops if it only brakes
-                set go to off:mag < 400 and boosterFuel() > 0.03 and vang(ship:facing:forevector, up:vector) < 25.
+                set go to off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
                 if go { set goal to spot. }
                 set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
-                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, stopping " + round(off:mag) + " m from the point beside the tower, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
+                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the point beside the tower, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
             }
-            if braking and verticalspeed > -slow - 4 and 3 * 535 / ship:mass > 10.5 {
+            if braking and z < slowAt and 3 * 535 / ship:mass > 11.3 {
                 engineMode("Center").
                 set braking to false.
                 say("3 engines, " + round(z) + " m above the arms, " + round(off:mag, 1) + " m off").
@@ -599,9 +597,9 @@ function flyBooster {
             } else {
                 // Slow part: move over the goal at a speed that can still be stopped, and stay above the arms until everything is lined up.
                 local far is off:mag.
-                set ah to (unit(off) * min(12, min(0.32 * far, sqrt(1.1 * far))) - hs) * 0.7.
-                local down is min(slow, 0.7 + 0.22 * max(0, z) ^ 0.85).
-                if (far > 2.5 or hs:mag > 1) and z > holdAt - 8 { set down to max(-2, min(slow, 0.35 * (z - holdAt))). }
+                set ah to (unit(off) * min(15, min(0.32 * far, sqrt(1.1 * far))) - hs) * 0.7.
+                local down is min(slow, 0.7 + 0.18 * max(0, z) ^ 0.85).
+                if (far > 2.5 or hs:mag > 1) and z > holdAt - 8 { set down to max(-2, min(down, 0.3 * (z - holdAt - 1.6 * max(0, far - 12)))). }   // sinks along a slope towards the tower
                 set av to gravity() - down - verticalspeed.
             }
             set av to clamp(av, 1, 60).
