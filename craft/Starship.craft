@@ -1,0 +1,1241 @@
+ship = Starship
+version = 1.12.5
+description = Block 2 Starship on Super Heavy, with launch mount and tower
+type = VAB
+size = 30.2,88.6,14.9
+steamPublishedFileId = 0
+persistentId = 1999501
+rot = 0,0,0,0
+missionFlag = Squad/Flags/default
+vesselType = Ship
+OverrideDefault = False,False,False,False
+OverrideActionControl = 0,0,0,0
+OverrideAxisControl = 0,0,0,0
+OverrideGroupNames = ,,,
+PART
+{
+	part = SEP.25.SHIP.CORE_4294500000
+	partName = Part
+	persistentId = 1999510
+	pos = 0,73.10928,0
+	attPos = 0,0,0
+	attPos0 = 0,73.10928,0
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0.7071068,0,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Heaviest
+	rigidAttachment = False
+	istg = -1
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = -1
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SEP.25.SHIP.PEZ_4294500002
+	link = SEP.25.SHIP.AFT.RIGHT.FLAP_4294500004
+	link = SEP.25.SHIP.AFT.LEFT.FLAP_4294500006
+	link = SEP.23.RAPTOR2.SL.RC_4294500012
+	link = SEP.23.RAPTOR2.SL.RC_4294500014
+	link = SEP.23.RAPTOR2.SL.RC_4294500016
+	link = SEP.23.RAPTOR.VAC_4294500018
+	link = SEP.23.RAPTOR.VAC_4294500020
+	link = SEP.23.RAPTOR.VAC_4294500022
+	link = SEP.25.BOOSTER.HSR_4294500024
+	attN = node_top,SEP.25.SHIP.PEZ_4294500002_0|10.8315|0_0|1|0_0|10.8315|0_0|1|0
+	attN = node_fin_right,SEP.25.SHIP.AFT.RIGHT.FLAP_4294500004_3.20867|-6.50436|0_1|0|0_3.20867|-6.50436|0_1|0|0
+	attN = node_fin_left,SEP.25.SHIP.AFT.LEFT.FLAP_4294500006_-3.20867|-6.50436|0_-1|0|0_-3.20867|-6.50436|0_-1|0|0
+	attN = node_R2_1,SEP.23.RAPTOR2.SL.RC_4294500012_0|-8.310431|-0.601707_0|-1|0_0|-8.310431|-0.601707_0|-1|0
+	attN = node_R2_2,SEP.23.RAPTOR2.SL.RC_4294500014_0.521094|-8.310431|0.300855_0|-1|0_0.521094|-8.310431|0.300855_0|-1|0
+	attN = node_R2_3,SEP.23.RAPTOR2.SL.RC_4294500016_-0.521094|-8.310431|0.300855_0|-1|0_-0.521094|-8.310431|0.300855_0|-1|0
+	attN = node_rvac_1,SEP.23.RAPTOR.VAC_4294500018_0|-7.399599|1.884509_0|-1|0_0|-7.399599|1.884509_0|-1|0
+	attN = node_rvac_2,SEP.23.RAPTOR.VAC_4294500020_1.632033|-7.399599|-0.942253_0|-1|0_1.632033|-7.399599|-0.942253_0|-1|0
+	attN = node_rvac_3,SEP.23.RAPTOR.VAC_4294500022_-1.632033|-7.399599|-0.942253_0|-1|0_-1.632033|-7.399599|-0.942253_0|-1|0
+	attN = node_bottom,SEP.25.BOOSTER.HSR_4294500024_0|-10.29375|0_0|-1|0_0|-10.29375|0_0|-1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = SEP_Docking_Switch
+		currentSubtype = QD
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = SEP_Raptor_VAC
+		currentSubtype = 3RVAC
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = SEP_Engine_Shield
+		currentSubtype = shieled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = upper
+	}
+	MODULE
+	{
+		name = kOSProcessor
+		isEnabled = True
+		bootFile = /boot/starship.ks
+	}
+}
+PART
+{
+	part = SEP.25.SHIP.PEZ_4294500002
+	partName = Part
+	persistentId = 1999511
+	pos = 0,89.39947,0
+	attPos = 0,0,0
+	attPos0 = 0,16.29019,0
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = -1
+	resPri = -1
+	dstg = 0
+	sidx = -1
+	sqor = -1
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SEP.25.SHIP.FWD.RIGHT.FLAP_4294500008
+	link = SEP.25.SHIP.FWD.LEFT.FLAP_4294500010
+	attN = node_bottom,SEP.25.SHIP.CORE_4294500000_0|-5.45869|0_0|-1|0_0|-5.45869|0_0|-1|0
+	attN = node_fin_right,SEP.25.SHIP.FWD.RIGHT.FLAP_4294500008_2.296388|1.667686|-0.835818_0.883022|0.34202|-0.321394_2.296388|1.667686|-0.835818_0.883022|0.34202|-0.321394
+	attN = node_fin_left,SEP.25.SHIP.FWD.LEFT.FLAP_4294500010_-2.296388|1.667686|-0.835818_-0.883022|0.34202|-0.321394_-2.296388|1.667686|-0.835818_-0.883022|0.34202|-0.321394
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_nose
+	}
+}
+PART
+{
+	part = SEP.25.SHIP.AFT.RIGHT.FLAP_4294500004
+	partName = Part
+	persistentId = 1999512
+	pos = 0,66.60492,-3.20867
+	attPos = 0,0,0
+	attPos0 = 3.20867,-6.50436,0
+	rot = 0.5,0.5,0.5,0.5
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0.7071068,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = -1
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = -1
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_fin_right,SEP.25.SHIP.CORE_4294500000_0|0|0_0|1|0_0|0|0_0|1|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = flap_aft_right
+	}
+}
+PART
+{
+	part = SEP.25.SHIP.AFT.LEFT.FLAP_4294500006
+	partName = Part
+	persistentId = 1999513
+	pos = 0,66.60492,3.20867
+	attPos = 0,0,0
+	attPos0 = -3.20867,-6.50436,0
+	rot = -0.5,0.5,-0.5,0.5
+	attRot = 0,0,0,1
+	attRot0 = 0,0,-0.7071068,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = -1
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = -1
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_fin_left,SEP.25.SHIP.CORE_4294500000_0|0|0_0|1|0_0|0|0_0|1|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = flap_aft_left
+	}
+}
+PART
+{
+	part = SEP.25.SHIP.FWD.RIGHT.FLAP_4294500008
+	partName = Part
+	persistentId = 1999514
+	pos = -0.835818,91.06715,-2.296388
+	attPos = 0,0,0
+	attPos0 = 2.296388,1.667686,-0.835818
+	rot = 0.656085,0.479843,0.490472,0.31423
+	attRot = 0,0,0,1
+	attRot0 = 0.1171061,0.1171061,0.8107382,0.5614944
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = -1
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = -1
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_fin_right,SEP.25.SHIP.PEZ_4294500002_0|0|0_0|1|0_0|0|0_0|1|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = flap_fwd_right
+	}
+}
+PART
+{
+	part = SEP.25.SHIP.FWD.LEFT.FLAP_4294500010
+	partName = Part
+	persistentId = 1999515
+	pos = -0.835818,91.06715,2.296388
+	attPos = 0,0,0
+	attPos0 = -2.296388,1.667686,-0.835818
+	rot = -0.490472,0.31423,-0.656085,0.479843
+	attRot = 0,0,0,1
+	attRot0 = 0.1171061,-0.1171061,-0.8107382,0.5614944
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = -1
+	resPri = 0
+	dstg = 0
+	sidx = -1
+	sqor = -1
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_fin_left,SEP.25.SHIP.PEZ_4294500002_0|0|0_0|1|0_0|0|0_0|1|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = flap_fwd_left
+	}
+}
+PART
+{
+	part = SEP.23.RAPTOR2.SL.RC_4294500012
+	partName = Part
+	persistentId = 1999516
+	pos = -0.601707,64.04185,0
+	attPos = 0,0,0
+	attPos0 = 0,-9.067431,-0.601707
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 6
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.757|0_0|1|0_0|0.757|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = CoverSwitch
+		currentSubtype = Shielded Ship
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = CoverNumbers
+		currentSubtype = E1
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_sea
+	}
+}
+PART
+{
+	part = SEP.23.RAPTOR2.SL.RC_4294500014
+	partName = Part
+	persistentId = 1999517
+	pos = 0.300855,64.04185,-0.521094
+	attPos = 0,0,0
+	attPos0 = 0.521094,-9.067431,0.300855
+	rot = 0,-0.258819,0,0.9659258
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.8660254,0,0.5
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 7
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.757|0_0|1|0_0|0.757|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = CoverSwitch
+		currentSubtype = Shielded Ship
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = CoverNumbers
+		currentSubtype = E2
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_sea
+	}
+}
+PART
+{
+	part = SEP.23.RAPTOR2.SL.RC_4294500016
+	partName = Part
+	persistentId = 1999518
+	pos = 0.300855,64.04185,0.521094
+	attPos = 0,0,0
+	attPos0 = -0.521094,-9.067431,0.300855
+	rot = 0,-0.9659258,0,0.258819
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.8660254,0,-0.5
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 8
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.757|0_0|1|0_0|0.757|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = CoverSwitch
+		currentSubtype = Shielded Ship
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = CoverNumbers
+		currentSubtype = E3
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_sea
+	}
+}
+PART
+{
+	part = SEP.23.RAPTOR.VAC_4294500018
+	partName = Part
+	persistentId = 1999519
+	pos = 1.884509,64.96887,0
+	attPos = 0,0,0
+	attPos0 = 0,-8.140402,1.884509
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 9
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|0.740803|0_0|1|0_0|0.740803|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = ShieldSwitch
+		currentSubtype = Shielded
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_vac
+	}
+}
+PART
+{
+	part = SEP.23.RAPTOR.VAC_4294500020
+	partName = Part
+	persistentId = 1999520
+	pos = -0.942253,64.96887,-1.632033
+	attPos = 0,0,0
+	attPos0 = 1.632033,-8.140402,-0.942253
+	rot = 0,-0.9659258,0,0.258819
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.8660254,0,-0.5
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 10
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|0.740803|0_0|1|0_0|0.740803|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = ShieldSwitch
+		currentSubtype = Shielded
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_vac
+	}
+}
+PART
+{
+	part = SEP.23.RAPTOR.VAC_4294500022
+	partName = Part
+	persistentId = 1999521
+	pos = -0.942253,64.96887,1.632033
+	attPos = 0,0,0
+	attPos0 = -1.632033,-8.140402,-0.942253
+	rot = 0,-0.258819,0,0.9659258
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.8660254,0,0.5
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 11
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|0.740803|0_0|1|0_0|0.740803|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = ShieldSwitch
+		currentSubtype = Shielded
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = ship_vac
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.HSR_4294500024
+	partName = Part
+	persistentId = 1999522
+	pos = 0,62.41553,0
+	attPos = 0,0,0
+	attPos0 = 0,-10.69375,0
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 12
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SEP.25.BOOSTER.CORE_4294500026
+	attN = node_top,SEP.25.SHIP.CORE_4294500000_0|0.4|0_0|1|0_0|0.4|0_0|1|0
+	attN = node_bottom,SEP.25.BOOSTER.CORE_4294500026_0|-0.737225|0_0|-1|0_0|-0.737225|0_0|-1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = DockingSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = hotstage
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.CORE_4294500026
+	partName = Part
+	persistentId = 1999523
+	pos = 0,44.51803,0
+	attPos = 0,0,0
+	attPos0 = 0,-17.8975,0
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 13
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SEP.25.BOOSTER.CLUSTER_4294500028
+	link = SEP.25.BOOSTER.GRIDFIN_4294500030
+	link = SEP.25.BOOSTER.GRIDFIN_4294500032
+	link = SEP.25.BOOSTER.GRIDFIN_4294500034
+	link = SEP.25.BOOSTER.GRIDFIN_4294500036
+	attN = node_top,SEP.25.BOOSTER.HSR_4294500024_0|17.16027|0_0|1|0_0|17.16027|0_0|1|0
+	attN = node_bottom,SEP.25.BOOSTER.CLUSTER_4294500028_0|-24.24405|0_0|-1|0_0|-24.24405|0_0|-1|0
+	attN = node_gridfin_1,SEP.25.BOOSTER.GRIDFIN_4294500030_2.364776|16.56403|-1.365306_0.866025|0|-0.5_2.364776|16.56403|-1.365306_0.866025|0|-0.5
+	attN = node_gridfin_2,SEP.25.BOOSTER.GRIDFIN_4294500032_2.364776|16.56403|1.365306_0.866025|0|0.5_2.364776|16.56403|1.365306_0.866025|0|0.5
+	attN = node_gridfin_3,SEP.25.BOOSTER.GRIDFIN_4294500034_-2.364776|16.56403|1.365306_-0.866025|0|0.5_-2.364776|16.56403|1.365306_-0.866025|0|0.5
+	attN = node_gridfin_4,SEP.25.BOOSTER.GRIDFIN_4294500036_-2.364776|16.56403|-1.365306_-0.866025|0|-0.5_-2.364776|16.56403|-1.365306_-0.866025|0|-0.5
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = DockingSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = core
+	}
+	MODULE
+	{
+		name = kOSProcessor
+		isEnabled = True
+		bootFile = /boot/starship.ks
+	}
+	RESOURCE
+	{
+		name = LqdMethane
+		amount = 334050
+		maxAmount = 393000
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+	RESOURCE
+	{
+		name = Oxidizer
+		amount = 111350
+		maxAmount = 131000
+		flowState = True
+		isTweakable = True
+		hideFlow = False
+		isVisible = True
+		flowMode = Both
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.CLUSTER_4294500028
+	partName = Part
+	persistentId = 1999524
+	pos = 0,18.39748,0
+	attPos = 0,0,0
+	attPos0 = 0,-26.12055,0
+	rot = 0,0.7071068,0,0.7071068
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 14
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SLE.SS.OLM_4294500038
+	attN = node_top,SEP.25.BOOSTER.CORE_4294500026_0|1.876504|0_0|1|0_0|1.876504|0_0|1|0
+	attN = node_bottom,SLE.SS.OLM_4294500038_0|0.07941|0_0|-1|0_0|0.07941|0_0|-1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = nozzleSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = DockingSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = booster_engines
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.GRIDFIN_4294500030
+	partName = Part
+	persistentId = 1999525
+	pos = -1.474103,61.08206,-2.553218
+	attPos = 0,0,0
+	attPos0 = 2.553218,16.56403,-1.474103
+	rot = 0.5,0,-0.866025,0
+	attRot = 0,0,0,1
+	attRot0 = 0.9659255,0,-0.2588188,0
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 15
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_gridfin,SEP.25.BOOSTER.CORE_4294500026_-0.217594|0|0_-1|0|0_-0.217594|0|0_-1|0|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = gridfin
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.GRIDFIN_4294500032
+	partName = Part
+	persistentId = 1999526
+	pos = 1.474103,61.08206,-2.553218
+	attPos = 0,0,0
+	attPos0 = 2.553218,16.56403,1.474103
+	rot = 0.866025,0,-0.5,0
+	attRot = 0,0,0,1
+	attRot0 = 0.9659255,0,0.2588188,0
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 16
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_gridfin,SEP.25.BOOSTER.CORE_4294500026_-0.217594|0|0_-1|0|0_-0.217594|0|0_-1|0|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = gridfin
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.GRIDFIN_4294500034
+	partName = Part
+	persistentId = 1999527
+	pos = 1.474103,61.08206,2.553218
+	attPos = 0,0,0
+	attPos0 = -2.553218,16.56403,1.474103
+	rot = 0.866025,0,0.5,0
+	attRot = 0,0,0,1
+	attRot0 = 0.2588188,0,0.9659255,0
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 17
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_gridfin,SEP.25.BOOSTER.CORE_4294500026_-0.217594|0|0_-1|0|0_-0.217594|0|0_-1|0|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = gridfin
+	}
+}
+PART
+{
+	part = SEP.25.BOOSTER.GRIDFIN_4294500036
+	partName = Part
+	persistentId = 1999528
+	pos = -1.474103,61.08206,2.553218
+	attPos = 0,0,0
+	attPos0 = -2.553218,16.56403,-1.474103
+	rot = 0.5,0,0.866025,0
+	attRot = 0,0,0,1
+	attRot0 = -0.2588188,0,0.9659255,0
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 18
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_gridfin,SEP.25.BOOSTER.CORE_4294500026_-0.217594|0|0_-1|0|0_-0.217594|0|0_-1|0|0
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = gridfin
+	}
+}
+PART
+{
+	part = SLE.SS.OLM_4294500038
+	partName = Part
+	persistentId = 1999529
+	pos = 0,7.029,0
+	attPos = 0,0,0
+	attPos0 = 0,-11.36848,0
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,-0.7071068,0,0.7071068
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 19
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SLE.SS.SteelPlate_4294500040
+	link = SLE.SS.OLIT.Base_4294500042
+	attN = node_stack_top,SEP.25.BOOSTER.CLUSTER_4294500028_0|11.24788|0_0|1|0_0|11.24788|0_0|1|0
+	attN = connect01,Null_0_0|0.412074|0_0|1|0_0|0.412074|0_0|1|0
+	attN = connect01,Null_0_0|0.412074|0_0|1|0_0|0.412074|0_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = OLM Texture Switch
+		currentSubtype = dirty
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = ClampSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = mount
+	}
+	MODULE
+	{
+		name = kOSProcessor
+		isEnabled = True
+		bootFile = /boot/starship.ks
+	}
+}
+PART
+{
+	part = SLE.SS.SteelPlate_4294500040
+	partName = Part
+	persistentId = 1999530
+	pos = 0,7.441074,0
+	attPos = 0,0,0
+	attPos0 = 0,0.412074,0
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 20
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = bottom,SLE.SS.OLM_4294500038_0|0|0_0|-1|0_0|0|0_0|-1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = puddles
+		currentSubtype = Puddles
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = plate
+	}
+}
+PART
+{
+	part = SLE.SS.OLIT.Base_4294500042
+	partName = Part
+	persistentId = 1999531
+	pos = -20.83871,10.929,-0.56905
+	attPos = 0,0,0
+	attPos0 = -20.83871,3.900005,-0.56905
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 21
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SLE.SS.OLIT.Core_4294500044
+	attN = bottom,SLE.SS.OLM_4294500038_-0.002522|-3.5|0.00971_0|-1|0_-0.002522|-3.5|0.00971_0|-1|0
+	attN = top,SLE.SS.OLIT.Core_4294500044_-0.002522|3.495994|0.009708_0|1|0_-0.002522|3.495994|0.009708_0|1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = tower
+	}
+}
+PART
+{
+	part = SLE.SS.OLIT.Core_4294500044
+	partName = Part
+	persistentId = 1999532
+	pos = -20.83783,14.44795,-0.594092
+	attPos = 0,0,0
+	attPos0 = 0.000885,3.518948,-0.025042
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 22
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	link = SLE.SS.OLIT.Top_4294500046
+	link = SLE.SS.OLIT.MZ_4294500048
+	link = SLE.SS.OLIT.SQD_4294500050
+	attN = bottom,SLE.SS.OLIT.Base_4294500042_-0.003336|-0.02295|0.034762_0|-1|0_-0.003336|-0.02295|0.034762_0|-1|0
+	attN = top,SLE.SS.OLIT.Top_4294500046_-0.005071|73.4|0.021607_0|1|0_-0.005071|73.4|0.021607_0|1|0
+	attN = node_stack_connect01,SLE.SS.OLIT.MZ_4294500048_5.455114|71.10205|0.709499_0.992447|0|0.122678_5.455114|71.10205|0.709499_0.992447|0|0.122678
+	attN = node_stack_connect02,SLE.SS.OLIT.SQD_4294500050_-5.551083|45.48029|-0.850655_-0.999632|0|0.027107_-5.551083|45.48029|-0.850655_-0.999632|0|0.027107
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = railSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = arm switch
+		currentSubtype = Disabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = lightningrodSwitch
+		currentSubtype = Disabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = cameraSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = tower_core
+	}
+}
+PART
+{
+	part = SLE.SS.OLIT.Top_4294500046
+	partName = Part
+	persistentId = 1999533
+	pos = -20.83792,87.84795,-0.594088
+	attPos = 0,0,0
+	attPos0 = -8.8e-05,73.39999,4e-06
+	rot = 0,0,0,1
+	attRot = 0,0,0,1
+	attRot0 = 0,0,0,1
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 23
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = bottom,SLE.SS.OLIT.Core_4294500044_-0.000293|0|0.021604_0|-1|0_-0.000293|0|0.021604_0|-1|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = railSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = lightningrodSwitch
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = tower_top
+	}
+}
+PART
+{
+	part = SLE.SS.OLIT.MZ_4294500048
+	partName = Part
+	persistentId = 1999534
+	pos = -13.31018,86.72633,0.374485
+	attPos = 0,0,0
+	attPos0 = 7.52765,72.27837,0.968577
+	rot = 0.707082,-0.005883,-0.005883,-0.707083
+	attRot = 0,0,0,1
+	attRot0 = 0.707082,-0.005883,-0.005883,-0.707083
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 24
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_stack_connect01,SLE.SS.OLIT.Core_4294500044_-2.067948|0.293592|-1.175591_-0.990268|0.139174|0_-2.067948|0.293592|-1.175591_-0.990268|0.139174|0
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = MZPulleyToggle
+		currentSubtype = Enabled
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = StickLengthToggle
+		currentSubtype = Long
+	}
+	MODULE
+	{
+		name = ModuleB9PartSwitch
+		isEnabled = True
+		moduleID = Stbls2AxisToggle
+		currentSubtype = Single axis
+	}
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = arms
+	}
+	MODULE
+	{
+		name = ModuleSLEController
+		isEnabled = True
+		OpenClose = True
+		CurrentOpenCloseLimit = 96
+		OpenCloseLimit = 96
+		ExtensionLimit = 8.5
+		CurrentExtensionLimit = 8.5
+	}
+}
+PART
+{
+	part = SLE.SS.OLIT.SQD_4294500050
+	partName = Part
+	persistentId = 1999535
+	pos = -19.5165,63.96379,-1.382533
+	attPos = 0,0,0
+	attPos0 = 1.321331,49.51584,-0.788441
+	rot = 0,0.99703,0,0.077012
+	attRot = 0,0,0,1
+	attRot0 = 0,0.99703,0,0.077012
+	mir = 1,1,1
+	symMethod = Radial
+	autostrutMode = Off
+	rigidAttachment = False
+	istg = 0
+	resPri = 0
+	dstg = 0
+	sidx = 25
+	sqor = 0
+	sepI = 0
+	attm = 0
+	sameVesselCollision = False
+	modCost = 0
+	modMass = 0
+	modSize = 0,0,0
+	attN = node_stack_connect02,SLE.SS.OLIT.Core_4294500044_6.800529|-4.03555|-0.993909_-0.983612|0|0.180295_6.800529|-4.03555|-0.993909_-0.983612|0|0.180295
+	MODULE
+	{
+		name = KOSNameTag
+		isEnabled = True
+		nameTag = quick
+	}
+}
