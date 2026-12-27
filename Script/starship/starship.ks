@@ -1,0 +1,399 @@
+// Starship mission: launch, hot staging, booster return, ship to orbit.
+// The same script runs on three control units (kOS), the name tag picks the role:
+//   upper  the ship: countdown, ascent of the whole stack, hot staging, orbit
+//   core   the booster: flip, boostback, descent, landing burn, soft splashdown at the landing point
+//   mount  the launch mount: clears the tower after liftoff
+// It feeds the same overlay as the Jaguar missions (Ships/Script/falcon: webcast.txt, events.txt, log.txt).
+@lazyglobal off.
+clearscreen.
+set config:ipu to 2000.
+local role is core:tag.
+local dir is "0:/falcon/".
+local nl is char(10).
+
+// ---- settings
+local orbitAlt is 100000.
+local countFrom is 30.                       // seconds
+local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point, in the sea off the KSC coast
+local liftoffTWR is 1.55.
+local qLimit is 0.20.                        // atm
+local stagingFuel is 0.20.                   // booster fuel left at hot staging, part of a full tank
+
+local t0 is time:seconds + countFrom.
+local done is lexicon().
+
+function clamp { parameter x, lo, hi. return max(lo, min(hi, x)). }
+function unit { parameter vec. return choose vec:normalized if vec:mag > 0.001 else v(0, 0, 0). }
+function horiz { parameter vec. return vxcl(up:vector, vec). }
+function gravity { return body:mu / (body:radius + altitude) ^ 2. }
+function maxAccel { return max(0.001, ship:availablethrust / ship:mass). }
+function km { parameter m. return round(m / 1000, 1) + " km". }
+
+function clock {
+    local s is round(time:seconds - t0).
+    local a is abs(s).
+    function two { parameter n. return (choose "0" if n < 10 else "") + n. }
+    return (choose "T- " if s < 0 else "T+ ") + two(floor(a / 60)) + ":" + two(mod(a, 60)).
+}
+function say {
+    parameter msg.
+    local line is "[" + role + " " + clock() + "] " + msg.
+    print line.
+    if homeconnection:isconnected { log line to dir + "log.txt". }
+}
+function mark {
+    parameter e.
+    if done:haskey(e) { return. }
+    done:add(e, time:seconds).
+    if homeconnection:isconnected { log e + ";" + time:seconds to dir + "events.txt". }
+}
+function tagged { parameter t. return ship:partstagged(t). }
+function press {
+    // fires an event or action of a part, on the first module that offers it
+    parameter p, name.
+    local i is 0.
+    until i >= p:modules:length {
+        local m is p:getmodulebyindex(i).
+        if m:hasevent(name) { m:doevent(name). return true. }
+        if m:hasaction(name) { m:doaction(name, true). return true. }
+        set i to i + 1.
+    }
+    return false.
+}
+function setModuleField {
+    parameter p, moduleName, name, value.
+    if p:hasmodule(moduleName) and p:getmodule(moduleName):hasfield(name) { p:getmodule(moduleName):setfield(name, value). }
+}
+// Sets a field of a part, on the first module that has it.
+function setField {
+    parameter p, name, value.
+    local i is 0.
+    until i >= p:modules:length {
+        if p:getmodulebyindex(i):hasfield(name) { p:getmodulebyindex(i):setfield(name, value). return. }
+        set i to i + 1.
+    }
+}
+function boosterFuel {
+    for r in tagged("core")[0]:resources { if r:name = "Oxidizer" { return r:amount / r:capacity. } }
+    return 0.
+}
+// The booster's engine switch goes round: all 33, the inner 13, the center 3.
+function engineMode {
+    parameter want.
+    local m is tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch").
+    local i is 0.
+    until m:getfield("mode"):contains(want) or i > 5 { m:doaction("next engine mode", true). set i to i + 1. wait 0. }
+    return m:getfield("mode").
+}
+
+local nextRow is 0.
+function flightRow {
+    parameter miss.
+    if time:seconds < nextRow or not homeconnection:isconnected { return. }
+    set nextRow to time:seconds + 1.
+    local f is dir + "flight_" + role + ".csv".
+    if not exists(f) { log "t,alt,vs,hs,lat,lon,miss,q,retro,tilt,thr,availThrust,mass,apo,peri,steer" to f. }
+    log list(round(time:seconds - t0, 1), round(altitude), round(verticalspeed, 1), round(groundspeed, 1), round(latitude, 5), round(longitude, 5), round(miss),
+        round(ship:q, 3), round(vang(ship:facing:forevector, -ship:velocity:surface), 1), round(vang(ship:facing:forevector, up:vector), 1), round(throttle, 2),
+        round(ship:availablethrust), round(ship:mass, 1), round(apoapsis), round(periapsis), round(steeringmanager:angleerror, 1)):join(",") to f.
+}
+function longRange {
+    // both stages keep flying while the camera is at the other one
+    for d in list(kuniverse:defaultloaddistance, ship:loaddistance) {
+        for s in list(d:flying, d:suborbital, d:orbit, d:splashed, d:landed) {
+            set s:unload to 900000. set s:load to 899000. wait 0.
+            set s:pack to 500000. set s:unpack to 498000. wait 0.
+        }
+    }
+}
+
+// ---------------------------------------------------------------- ship
+function webcast {
+    parameter on.
+    if exists(dir + "webcast.txt") { deletepath(dir + "webcast.txt"). }
+    log "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl + "title=STARSHIP" + nl + "mission=" + round(orbitAlt / 1000) + " KM ORBIT" + nl
+        + "hideui=1" + nl + "views=1" + nl + "hold=0" + nl + "scrub=0" + nl + "final=0" + nl + "holdset=0" + nl + "holdat=0" + nl + "control=0" + nl + "core=recovered" + nl
+        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,LANDING BURN,LANDING,SECO-1,SES-2,SECO" to dir + "webcast.txt".
+}
+
+function flyShip {
+    if ship:partstagged("mount"):length = 0 { say("no launch mount: nothing to do"). return. }
+    for f in list("log.txt", "events.txt", "camera.txt", "flight_upper.csv", "flight_core.csv") { if exists(dir + f) { deletepath(dir + f). } }
+    longRange().
+    webcast(true).
+    say("Starship on the mount, " + round(ship:mass) + " t with the tower, booster fuel " + round(boosterFuel() * 100) + " %").
+    local mount is tagged("mount")[0].
+    local ground is altitude.
+    local flying is ship:mass.
+    for t in list("mount", "plate", "tower", "tower_core", "tower_top", "arms", "quick") { for p in tagged(t) { set flying to flying - p:mass. } }
+    local thr is 0.
+    lock throttle to thr.
+    sas off.     // no steering while the clamps hold: the control wheels would rock the rocket on its mount
+    say("rocket " + round(flying) + " t, engines: " + engineMode("Outer")).
+
+    // The pair of arms points at 8.5 deg and stands 96 deg open, the widest that fits around that angle.
+    local arms is tagged("arms")[0].
+    function fieldOf {
+        parameter p, name.
+        local i is 0.
+        until i >= p:modules:length {
+            if p:getmodulebyindex(i):hasfield(name) { return p:getmodulebyindex(i):getfield(name). }
+            set i to i + 1.
+        }
+        return -1.
+    }
+    function armsOpen {   // the button says "close arms" once they are open; "current angle" is where the pair points
+        local i is 0.
+        until i >= arms:modules:length {
+            if arms:getmodulebyindex(i):hasevent("close arms") { return fieldOf(arms, "arms open angle") > 90 and abs(fieldOf(arms, "current angle") - 8.5) < 1.5. }
+            set i to i + 1.
+        }
+        return false.
+    }
+    setField(arms, "arms open angle", 96).
+    wait 0.1.
+    setField(arms, "target angle", 8.5).
+    press(arms, "open arms").
+    press(tagged("quick")[0], "full retraction").
+
+    local steps is list(
+        list(6, { for m in list(mount, tagged("plate")[0]) { waterOn(m). } })).
+    function waterOn {   // the first one is the water jet, the others on these parts are vents
+        parameter p.
+        local i is 0.
+        until i >= p:modules:length {
+            local m is p:getmodulebyindex(i).
+            if m:name = "ModuleEnginesFX" { if m:hasevent("activate engine") { m:doevent("activate engine"). } return. }
+            set i to i + 1.
+        }
+    }
+    local nextTilt is 0.
+    until time:seconds > t0 - 3 {
+        if time:seconds > nextTilt { say("tilt on the mount " + round(vang(up:vector, ship:facing:forevector), 2) + " deg, arms " + round(fieldOf(arms, "arms open angle"), 1) + " deg open, pointing at " + round(fieldOf(arms, "current angle"), 1) + " deg"). set nextTilt to time:seconds + 5. }
+        if steps:length > 0 and t0 - time:seconds < steps[0][0] { steps[0][1](). steps:remove(0). }
+        wait 0.1.
+    }
+    if not armsOpen() { say("[!] the arms are not open, launch stopped"). webcast(false). return. }
+    mark("STARTUP").
+    tagged("booster_engines")[0]:activate.
+    until time:seconds > t0 { set thr to clamp((time:seconds - t0 + 3) / 2.5, 0.05, 1) * 0.8. wait 0. }
+    local push is ship:availablethrust.
+    set thr to clamp(liftoffTWR * flying * gravity() / push, 0.3, 1).
+    say("33 engines, " + round(push) + " kN, throttle " + round(thr * 100) + " %").
+    wait 0.3.
+    if not press(mount, "release clamp") { say("[!] the mount does not release"). set thr to 0. return. }
+    local top0 is ship:facing:topvector.
+    lock steering to lookdirup(up:vector, top0).
+    mark("LIFTOFF").
+    say("liftoff").
+    wait 0.2.
+    local mass0 is ship:mass.
+
+    // Straight up past the tower, then over to the east.
+    until altitude - ground > 180 { climbTick(). wait 0. }
+    local topPitch is 90.
+    lock steering to heading(90, topPitch, 0).
+    local topQ is 0.
+    until boosterFuel() < stagingFuel {
+        set topPitch to max(38, 90 - 62 * (clamp((altitude - ground - 180) / 45000, 0, 1)) ^ 0.62).
+        climbTick().
+        if ship:q > topQ { set topQ to ship:q. }
+        if ship:q < topQ - 0.01 and topQ > 0.05 { mark("MAX-Q"). }
+        wait 0.
+    }
+    function climbTick {
+        local want is clamp(liftoffTWR + (altitude - ground) / 20000, liftoffTWR, 2.4) * ship:mass * gravity() / max(1, ship:availablethrust).
+        set thr to clamp(want * clamp(1 - (ship:q - qLimit) * 6, 0.5, 1), 0.3, 1).
+        flightRow(0).
+    }
+
+    // Hot staging: the booster keeps its three center engines at low thrust, the ship lights its engines, then the ring lets go.
+    say("MECO at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, apogee " + km(apoapsis) + ", engines: " + engineMode("Center")).
+    mark("MECO").
+    local hold is ship:facing.
+    lock steering to hold.
+    set thr to 0.5.
+    wait 1.2.
+    for e in tagged("ship_vac") { e:activate. }
+    mark("SES-1").
+    wait 0.3.
+    if not press(tagged("hotstage")[0], "decouple") { say("[!] the hot staging ring does not release"). }
+    wait 0.05.
+    mark("STAGE SEP").
+    rcs on.
+    set thr to 1.
+    for e in tagged("ship_sea") { e:activate. }
+    set ship:name to "Starship".
+    say("hot staging, ship " + round(ship:mass) + " t, " + round(ship:availablethrust) + " kN").
+    longRange().
+    wait 3.
+
+    // To the target apogee: the pitch comes down as the apogee comes up.
+    local pitch is 90 - vang(up:vector, ship:facing:forevector).
+    lock steering to heading(90, pitch, 0).
+    until apoapsis > orbitAlt {
+        local want is clamp(35 * (1 - apoapsis / orbitAlt) + clamp((50 - eta:apoapsis) / 2, -8, 20), 0, 40).
+        if eta:apoapsis > eta:periapsis { set want to 40. }
+        set pitch to pitch + clamp(want - pitch, -0.05, 0.05).
+        set thr to choose 1 if apoapsis < orbitAlt - 3000 else 0.25.
+        flightRow(0).
+        wait 0.
+    }
+    set thr to 0.
+    mark("SECO-1").
+    say("SECO-1, orbit " + km(apoapsis) + " x " + km(periapsis) + ", fuel " + round(tagged("upper")[0]:resources[1]:amount / tagged("upper")[0]:resources[1]:capacity * 100) + " %").
+    lock steering to lookdirup(horiz(ship:velocity:orbit), up:vector).
+    until altitude > body:atm:height { flightRow(0). wait 0.2. }
+    function toGo { local ra is body:radius + apoapsis. return sqrt(body:mu / ra) - sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))). }
+    until eta:apoapsis < toGo() / maxAccel() / 2 + 0.5 or verticalspeed < 0 { flightRow(0). wait 0.1. }
+    mark("SES-2").
+    local best is ship:obt:eccentricity + 1.
+    until periapsis > orbitAlt - 1500 or ship:obt:eccentricity > best + 0.002 {
+        set best to min(best, ship:obt:eccentricity).
+        local lean is clamp(-verticalspeed / 8, -15, 15).
+        lock steering to lookdirup(horiz(ship:velocity:orbit):normalized * cos(lean) + up:vector * sin(lean), up:vector).
+        set thr to clamp((orbitAlt - periapsis) / 60000, 0.08, 1).
+        flightRow(0).
+        wait 0.
+    }
+    set thr to 0.
+    mark("SECO").
+    say("Orbit " + km(apoapsis) + " x " + km(periapsis)).
+    lock steering to lookdirup(ship:velocity:orbit, up:vector).
+    wait 20.
+    webcast(false).
+}
+
+// ---------------------------------------------------------------- booster
+local impactGeo is ship:geoposition.
+function updateImpact {
+    if addons:tr:available and kuniverse:activevessel = ship and addons:tr:hasimpact { set impactGeo to addons:tr:impactpos. return. }
+    // without the Trajectories mod: a free fall over the turning planet
+    local g is gravity().
+    local tf is max(0, (verticalspeed + sqrt(verticalspeed ^ 2 + 2 * g * max(0, altitude))) / g).
+    set impactGeo to body:geopositionof(ship:position + horiz(ship:velocity:surface) * tf).
+}
+function missVec { updateImpact(). return horiz(seaPoint:position - impactGeo:position). }
+
+function flyBooster {
+    wait until tagged("upper"):length = 0 and tagged("mount"):length = 0.
+    if exists(dir + "webcast.txt") { for line in open(dir + "webcast.txt"):readall:string:split(nl) { if line:startswith("t0=") { set t0 to line:substring(3, line:length - 3):tonumber(t0). } } }
+    set ship:name to "Super Heavy".
+    longRange().
+    local thr is 0.
+    lock throttle to thr.
+    sas off. rcs on.
+    lock steering to lookdirup(ship:velocity:surface, ship:facing:topvector).
+    say("separated at " + km(altitude) + ", " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %, " + tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):getfield("mode")).
+    // Flip at once: the three center engines swing it over the top while it still climbs, the boostback follows without a pause.
+    if addons:tr:available { addons:tr:settarget(seaPoint). set addons:tr:retrograde to true. }
+    set steeringmanager:maxstoppingtime to 10.
+    local m is missVec().
+    local home is unit(horiz(seaPoint:position)).
+    local flipDir is ship:facing:forevector.
+    lock steering to lookdirup(flipDir, ship:facing:topvector).
+    local ts is time:seconds.
+    local lastT is ts.
+    local ang is vang(flipDir, home).
+    local rate is 0.
+    local seen is false.
+    until vang(ship:facing:forevector, home) < 40 or time:seconds - ts > 45 {
+        local dt is time:seconds - lastT.
+        set lastT to time:seconds.
+        if vang(ship:facing:forevector, flipDir) < 25 { set rate to min(15, rate + 5 * dt). } else { set rate to 0. }
+        set ang to max(4, ang - rate * dt).
+        set flipDir to home * cos(ang) + up:vector * sin(ang).
+        set thr to choose 0.3 if time:seconds - ts < 0.7 else 1.
+        if not seen and time:seconds - ts > 1 { kuniverse:forceactive(ship). set seen to true. }
+        flightRow(missVec():mag).
+        wait 0.
+    }
+    say("flip took " + round(time:seconds - ts, 1) + " s, " + km(altitude) + ", engines: " + engineMode("Middle")).
+    set steeringmanager:maxstoppingtime to 4.
+    set m to missVec().
+    set flipDir to unit(m) + up:vector * 0.05.
+    mark("BOOSTBACK").
+    local best is m:mag.
+    until m:mag < 120 or (m:mag > best + 250 and best < 6000) or boosterFuel() < 0.07 {
+        set m to missVec().
+        set best to min(best, m:mag).
+        if m:mag > 800 { set flipDir to unit(m) + up:vector * 0.05. }
+        set thr to clamp((30 - vang(ship:facing:forevector, flipDir)) / 20, 0, 1) * clamp(m:mag / 60 / maxAccel(), 0.05, 1).
+        flightRow(m:mag).
+        wait 0.
+    }
+    set thr to 0.
+    say("boostback done, impact " + round(missVec():mag) + " m from the landing point, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %").
+
+    // Fall engines first. In the air the body leans away from the point it should move to: the air pushes it over.
+    set steeringmanager:maxstoppingtime to 6.
+    lock steering to lookdirup(up:vector, ship:facing:topvector).
+    until verticalspeed < -60 { flightRow(missVec():mag). wait 0.1. }
+    say("falling, tilt " + round(vang(ship:facing:forevector, up:vector)) + " deg, " + km(altitude) + ", " + round(missVec():mag) + " m off").
+    local aim is up:vector.
+    lock steering to lookdirup(aim, ship:facing:topvector).
+    local bottom is 27.   // engines below the control unit
+    function height { return max(0.1, altitude - bottom). }
+    function needed {
+        // braking with the inner 13 engines at 85 %, the speed that is lost to the air left out
+        local v2 is ship:velocity:surface:sqrmagnitude.
+        return v2 / 2 / max(1, 0.85 * inner() / ship:mass - gravity()).
+    }
+    function inner { return 13 * 535. }
+    until height() < needed() + 60 and altitude < 15000 {
+        set m to missVec().
+        local lean is clamp(m:mag / max(200, height()) * 60, 0, 12) * clamp(ship:q * 12, 0, 1).
+        set aim to -ship:velocity:surface:normalized * cos(lean) - unit(m) * sin(lean).
+        flightRow(m:mag).
+        wait 0.
+    }
+
+    mark("LANDING BURN").
+    say("landing burn at " + round(height()) + " m, " + round(ship:velocity:surface:mag) + " m/s, " + round(missVec():mag) + " m off, " + round(ship:mass) + " t, engines: " + tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):getfield("mode")).
+    set steeringmanager:maxstoppingtime to 3.
+    until ship:status = "SPLASHED" or ship:status = "LANDED" or (height() < 3 and verticalspeed > -3) {
+        local off is horiz(seaPoint:position).
+        local hs is horiz(ship:velocity:surface).
+        local g is gravity().
+        // Speed to have at this height: constant braking down to 4 m/s just above the water.
+        local wantV is -sqrt(2 * 0.85 * max(2, 0.85 * inner() / ship:mass - g) * max(0, height() - 6) + 16).
+        local av is clamp(g + (wantV - verticalspeed) * 1.2 + (choose verticalspeed ^ 2 / 2 / max(6, height() - 6) if verticalspeed < -8 else 0) * 0.7, 0, 45).
+        local ttg is clamp(2 * height() / max(5, -verticalspeed), 4, 20).
+        local ah is off * (2 / ttg ^ 2) - hs * (3 / ttg).
+        local most is av * tan(choose 14 if height() > 150 else 5).
+        if ah:mag > most { set ah to ah:normalized * most. }
+        local acc is up:vector * max(1, av) + ah.
+        set aim to acc:normalized.
+        set thr to clamp(acc:mag * ship:mass / max(1, ship:availablethrust), 0.02, 1).
+        flightRow(off:mag).
+        wait 0.
+    }
+    set thr to 0.
+    mark("LANDING").
+    say("down at " + round(verticalspeed, 1) + " m/s, " + round(groundspeed, 1) + " m/s sideways, " + round(horiz(seaPoint:position):mag) + " m from the point, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, fuel " + round(boosterFuel() * 100) + " %").
+    unlock steering.
+    wait 12.
+    for t in shiplist() { if t:name = "Starship" { kuniverse:forceactive(t). } }
+}
+function shiplist { local all is list(). list targets in all. return all. }
+
+// ---------------------------------------------------------------- launch mount
+function flyMount {
+    wait until tagged("upper"):length = 0 and tagged("core"):length = 0.
+    set ship:name to "Launch tower".
+    set ship:type to "Base".
+    press(tagged("mount")[0], "close clamps + qd").
+    wait 12.
+    for t in list("mount", "plate", "tower_core") {
+        for p in tagged(t) {
+            local i is 0.
+            until i >= p:modules:length {
+                local m is p:getmodulebyindex(i).
+                if m:name = "ModuleEnginesFX" and m:hasevent("shutdown engine") { m:doevent("shutdown engine"). }
+                set i to i + 1.
+            }
+        }
+    }
+}
+
+if role = "upper" { flyShip(). } else if role = "core" { flyBooster(). } else if role = "mount" { flyMount(). }
