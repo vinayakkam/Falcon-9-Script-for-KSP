@@ -16,7 +16,7 @@ local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point in the sea off the KSC coast
 local dropRing is true.                      // the hot staging ring leaves the booster after the boostback
-local brakeShort is 990.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
+local brakeShort is 900.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
 local ringShort is 4500.                     // m before the goal, so that the ring falls into the sea
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
 local insertion is 50.                       // m/s left for the single engine after SECO
