@@ -246,18 +246,18 @@ function flyShip {
     local least is 9999.
     until toGo() < insertion or (least < 250 and toGo() > least + 3) {
         set least to min(least, toGo()).
-        local path is 90 - vang(up:vector, ship:velocity:surface).
+        local slope is 90 - vang(up:vector, ship:velocity:surface).
         local dt is time:seconds - lastT.
         set lastT to time:seconds.
-        local r is body:radius + altitude.
+        local radius is body:radius + altitude.
         local vh is horiz(ship:velocity:orbit):mag.
-        local net is gravity() - vh ^ 2 / r.
-        local left is max(5, sqrt(body:mu / r) - vh - 35).
+        local net is gravity() - vh ^ 2 / radius.
+        local left is max(5, sqrt(body:mu / radius) - vh - 35).
         local fall is max(8, (verticalspeed - 40) / (0.5 * max(0.4, net))).
         set thr to clamp(left / fall / maxAccel(), 0.3, 1).
         local acc is thr * maxAccel().
         local wantUp is (40 - verticalspeed) / max(6, left / acc) + net * (choose 0.5 if verticalspeed > 40 else 1).
-        local want is max(path - 20, clamp(arcsin(clamp(wantUp / acc, -0.9, 0.9)), -12, 25)).
+        local want is max(slope - 20, clamp(arcsin(clamp(wantUp / acc, -0.9, 0.9)), -12, 25)).
         set pitch to pitch + clamp(want - pitch, -3 * dt, 3 * dt).
         flightRow(0).
         wait 0.

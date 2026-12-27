@@ -57,7 +57,7 @@ PARTS += [
 ]
 # The mount and tower parts, whose drawn place differs from their nodes: measured offsets from the parent.
 PLACED = {"mount": (0, -11.368477, 0), "base": (-20.838713, 3.900005, -0.56905), "tower": (0.000885, 3.518948, -0.025042), "top": (-0.000088, 73.399994, 0.000004),
-          "arms": (7.52765, 72.278374, 0.968577), "quick": (1.321331, 49.515839, -0.788441)}
+          "arms": (7.52765, 72.278374, 0.968577), "quick": (1.321331, 47.340839, -0.878441)}   # quick: 2.175 m below the usual place, so that its plate meets the port of the Block 2 ship
 
 TOWER = ("plate", "base", "tower", "top", "arms", "quick")
 BOOSTER_FUEL = 1.0       # part of the full tank
