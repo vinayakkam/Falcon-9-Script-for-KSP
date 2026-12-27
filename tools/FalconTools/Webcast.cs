@@ -224,13 +224,22 @@ namespace FalconTools
 
         string EventName(string e) { return IsHeavy && BoosterEvent(e) ? (sidesLand ? "BOOSTER " : "CORE ") + e : e; }
 
+        static readonly Dictionary<string, double> ShipNominal = new Dictionary<string, double>
+        {
+            { "MAX-Q", 62 }, { "MECO", 166 }, { "SES-1", 167 }, { "STAGE SEP", 168 }, { "BOOSTBACK", 174 }, { "SECO", 367 }, { "ORBITAL INSERTION", 385 },
+            { "LANDING BURN", 420 }, { "CATCH", 445 }, { "LANDING", 445 }, { "SECO-2", 446 }, { "DEORBIT BURN", 2600 }, { "REENTRY", 3100 }, { "LANDING FLIP", 3500 }, { "SHIP CATCH", 3525 },
+        };
+
         static readonly Dictionary<string, string> ShipCaption = new Dictionary<string, string>
         {
             { "STARTUP", "ALL 33 RAPTOR ENGINES ARE IGNITING" }, { "MECO", "MOST BOOSTER ENGINES HAVE SHUT DOWN" },
             { "SES-1", "STARSHIP HAS IGNITED ITS ENGINES FOR HOT STAGING" }, { "STAGE SEP", "STARSHIP HAS SEPARATED FROM SUPER HEAVY" },
             { "BOOSTBACK", "SUPER HEAVY IS FLYING BACK TOWARDS THE COAST" }, { "LANDING BURN", "SUPER HEAVY HAS STARTED ITS LANDING BURN" },
             { "LANDING", "SUPER HEAVY IS DOWN IN THE WATER" }, { "SECO-1", "STARSHIP HAS SHUT DOWN ITS ENGINES" },
-            { "SES-2", "STARSHIP IS CIRCULARIZING ITS ORBIT" }, { "SECO", "STARSHIP IS IN ORBIT" },
+            { "SECO", "STARSHIP HAS SHUT DOWN ITS ENGINES JUST SHORT OF ORBIT" },
+            { "ORBITAL INSERTION", "ONE RAPTOR IS BURNING TO PUT STARSHIP INTO ORBIT" }, { "SECO-2", "STARSHIP IS IN ORBIT" },
+            { "CATCH", "THE TOWER HAS CAUGHT SUPER HEAVY" }, { "DEORBIT BURN", "ONE RAPTOR IS BURNING TO BRING STARSHIP BACK TO THE LAUNCH SITE" },
+            { "REENTRY", "STARSHIP IS ENTERING THE ATMOSPHERE BELLY FIRST" }, { "LANDING FLIP", "THREE RAPTORS ARE TURNING STARSHIP UPRIGHT" }, { "SHIP CATCH", "THE TOWER HAS CAUGHT STARSHIP" },
         };
 
         string EventCaption(string e)
@@ -387,7 +396,7 @@ namespace FalconTools
                     }
                 }
             }
-            InOrbit = happened.ContainsKey("SECO");
+            InOrbit = happened.ContainsKey(IsStarship ? "SECO-2" : "SECO");
             PayloadPhase = happened.ContainsKey("SAT DEPLOY") || happened.ContainsKey("SAT 2 DEPLOY");
             Deorbiting = happened.ContainsKey("DEORBIT BURN");
             // Interstage camera: from shortly before MECO until the second stage has lit its engine and is on its way.
@@ -881,7 +890,7 @@ namespace FalconTools
         bool Planned(string e, out double after)
         {
             LoadTimes();
-            return learned.TryGetValue(e, out after) || IsHeavy && HeavyNominal.TryGetValue(e, out after) || Nominal.TryGetValue(e, out after);
+            return learned.TryGetValue(e, out after) || IsHeavy && HeavyNominal.TryGetValue(e, out after) || IsStarship && ShipNominal.TryGetValue(e, out after) || Nominal.TryGetValue(e, out after);
         }
 
         readonly Dictionary<string, float> places = new Dictionary<string, float>(), sides = new Dictionary<string, float>();
