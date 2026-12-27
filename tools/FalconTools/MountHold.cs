@@ -1,5 +1,6 @@
 // Starship on its launch mount: the rocket stands on a single joint to the mount, which is far too soft for its weight, and Kerbal
-// Joint Reinforcement leaves launch clamps alone. So every large part of the rocket is held to the mount until the clamps let go.
+// Joint Reinforcement leaves launch clamps alone. So every part of the rocket is put where it belongs and held
+// to the mount until the clamps let go.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -36,16 +37,33 @@ namespace FalconTools
         void Tie(Vessel v, Part mount)
         {
             if (mount.rb == null) return;
-            foreach (Part p in v.parts)
+            // The joints give way as soon as physics starts: back to the places from the craft file first, so that nothing stands off or leans.
+            Quaternion back = mount.transform.rotation * Quaternion.Inverse(mount.orgRot);
+            float most = 0;
+            string which = "";
+            List<Part> rocket = new List<Part>();
+            foreach (Part p in v.parts) if (p.rb != null && !OnMount(p, mount)) rocket.Add(p);
+            foreach (Part p in rocket)
             {
-                if (p.rb == null || p.mass + p.GetResourceMass() < 3 || OnMount(p, mount)) continue;
+                Vector3 place = mount.transform.position + back * (p.orgPos - mount.orgPos);
+                float off = (p.transform.position - place).magnitude;
+                if (off > most) { most = off; which = p.partInfo.name; }
+                p.transform.position = place;
+                p.transform.rotation = back * p.orgRot;
+                p.rb.position = place;
+                p.rb.rotation = p.transform.rotation;
+                p.rb.velocity = mount.rb.velocity;
+                p.rb.angularVelocity = Vector3.zero;
+            }
+            foreach (Part p in rocket)
+            {
                 FixedJoint j = p.gameObject.AddComponent<FixedJoint>();
                 j.connectedBody = mount.rb;
                 j.breakForce = j.breakTorque = float.PositiveInfinity;
                 j.enableCollision = false;
                 holds.Add(new Hold { mount = mount, part = p, joint = j });
             }
-            Debug.Log("[FalconTools] launch mount holds " + holds.Count + " parts of " + v.vesselName);
+            Debug.Log("[FalconTools] launch mount holds " + holds.Count + " parts of " + v.vesselName + ", up to " + most.ToString("0.000") + " m out of place before (" + which + ")");
         }
 
         // The mount itself and what stands on it: tower, arms, plate
