@@ -531,6 +531,16 @@ function flyBooster {
         set m to missVec().
         set flipDir to unit(m) + up:vector * 0.35.
         burnBack(120, 0.35).
+        // Still off: up to three short corrections, straight towards the goal.
+        local tries is 0.
+        until missVec():mag < 200 or tries = 3 or boosterFuel() < 0.09 {
+            set tries to tries + 1.
+            set flipDir to unit(missVec()) + up:vector * 0.35.
+            local t1 is time:seconds.
+            until vang(ship:facing:forevector, flipDir) < 8 or time:seconds - t1 > 15 { set flipDir to unit(missVec()) + up:vector * 0.35. flightRow(missVec():mag). wait 0. }
+            burnBack(100, 0.35).
+            say("aim corrected to " + round(missVec():mag) + " m").
+        }
         engineMode("Middle").
     }
     if catching and (missVec():mag > 500 or boosterFuel() < 0.08) {
@@ -547,11 +557,15 @@ function flyBooster {
 
     // Fall engines first. In the air the body leans away from the point it should move to: the air pushes it over.
     set steeringmanager:maxstoppingtime to 6.
-    lock steering to lookdirup(up:vector, ship:facing:topvector).
+    // It also rolls to the way it stood on the pad, so that the catch pins point at the rails of the arms.
+    function rollOff { return choose vang(vxcl(ship:facing:forevector, ship:facing:topvector), vxcl(ship:facing:forevector, rolled(ship:facing:forevector))) if finTo > 0 else 0. }
+    local turned is rollOff().
+    lock steering to lookdirup(up:vector, rolled(up:vector)).
     until verticalspeed < -60 { flightRow(missVec():mag). wait 0.1. }
+    say("rolled for the catch pins: " + round(turned) + " deg off before, " + round(rollOff(), 1) + " deg now").
     say("falling, tilt " + round(vang(ship:facing:forevector, up:vector)) + " deg, " + km(altitude) + ", " + round(missVec():mag) + " m off").
     local aim is up:vector.
-    lock steering to lookdirup(aim, ship:facing:topvector).
+    lock steering to lookdirup(aim, rolled(aim)).
     local slowAt is 400.    // m above the rails, about 500 m above the ground: end of the hard braking, at the point beside the tower
     local holdAt is 9.      // m above the rails: height for sliding in between the arms, engines and exhaust far below them
     local armsTime is 9.5.  // s that the arms need to close
@@ -617,10 +631,10 @@ function flyBooster {
             local hs is horiz(ship:velocity:surface).
             if not decided and z < slowAt + 30 {
                 set decided to true.
-                set go to catching and off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
+                set go to catching and off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25 and rollOff() < 8.
                 if go { set goal to gate. } else if catching { mark("CATCH ABORTED"). }
                 set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
-                say((choose "check 2: GO for catch" if go else choose "check 2: NO GO, landing beside the tower" if catching else "ocean landing") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
+                say((choose "check 2: GO for catch" if go else choose "check 2: NO GO, landing beside the tower" if catching else "ocean landing") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %, pins " + round(rollOff(), 1) + " deg off").
             }
             if braking and z < slowAt and 3 * 535 / ship:mass > 11.3 {
                 engineMode("Center").
