@@ -76,9 +76,9 @@ namespace FalconTools
         };
 
         const float ArcDegPerSecond = 0.11f;   // timeline arc rotation speed
-        const float ArcHalfAngle = 34f;        // visible part of the arc, degrees each side of the top
+        const float ArcHalfAngle = 26f;        // visible part of the arc, degrees each side of the top
         const float Unlit = 0.3f;              // brightness of the timeline where the events are still to come
-        const float MinGapDeg = 7f;            // minimum spacing between markers so labels never overlap
+        const float MinGapDeg = 4.6f;          // minimum spacing between markers; labels alternate above and below the line
         const double CaptionSeconds = 9;
 
         bool active, hideUI, weHidUI, playerWantsUI;
@@ -99,8 +99,10 @@ namespace FalconTools
         Vessel stage1, stage2;
         bool sidesLand;    // Heavy: the side boosters are recovered, the plain booster events are theirs
         Vessel onScreen;   // the booster the camera follows (a Heavy has three), null while it follows the upper stage
+        class Octaweb { public readonly bool[] on = new bool[9]; public float throttle, shown; public bool there; }
+        static readonly string[] HeavyBoosters = { "side1", "core", "side2" };
+        readonly Octaweb[] webs = { new Octaweb(), new Octaweb(), new Octaweb() };   // the Heavy's three boosters, left to right
         readonly bool[] engines1 = new bool[9];   // octaweb: 0..7 outer ring clockwise from the top, 8 = centre
-        bool engine2;
 
         // Player staging is locked from liftoff until the webcast ends: the script owns the staging sequence.
         const string StagingLock = "FalconToolsStaging";
@@ -108,8 +110,12 @@ namespace FalconTools
         bool everSeparated;   // the stages have flown apart: a missing booster is lost, not "still attached"
 
         // Animated display state (eased towards the live values every frame)
-        float d1Spd, d1Alt, d2Spd, d2Alt, throttle1, throttle2;
-        float s2Slide;   // 0..1, stage 2 block sliding in after separation
+        float d1Spd, d1Alt, d2Spd, d2Alt;
+        float d1Thr, gees;
+        float split;   // 0..1, fading to the two large pictures of a landing
+        float apart;   // 0..1, from the single rocket's layout (straight timeline) to the two stages' (arc)
+        float fade = 1;   // opacity of what is being drawn
+        int cluster;   // Super Heavy: how many of its 33 engines are burning, -1 = another booster
 
         Material mat;
         Font font, fontBold;
@@ -148,16 +154,22 @@ namespace FalconTools
             {
                 d1Spd = Mathf.Lerp(d1Spd, (float)s1.srfSpeed * 3.6f, k);
                 d1Alt = Mathf.Lerp(d1Alt, (float)s1.altitude, k);
-                throttle1 = Mathf.Lerp(throttle1, s1.ctrlState.mainThrottle, k);
             }
-            if (separated)
+            // The right block flies with the second stage from the start: until separation it shows the whole rocket.
+            if (stage2 != null)
             {
-                d2Spd = Mathf.Lerp(d2Spd, (float)stage2.obt_speed * 3.6f, k);
+                d2Spd = Mathf.Lerp(d2Spd, (float)(separated ? stage2.obt_speed : stage2.srfSpeed) * 3.6f, k);
                 d2Alt = Mathf.Lerp(d2Alt, (float)stage2.altitude, k);
-                throttle2 = Mathf.Lerp(throttle2, stage2.ctrlState.mainThrottle, k);
             }
+            Vessel felt = s1 != null ? s1 : stage2;
+            if (felt != null) gees = Mathf.Lerp(gees, (float)felt.geeForce, k);
+            bool burning = cluster > 0;
+            foreach (bool on in engines1) burning |= on;
+            d1Thr = Mathf.Lerp(d1Thr, burning && s1 != null ? s1.ctrlState.mainThrottle : 0, k);
+            foreach (Octaweb w in webs) w.shown = Mathf.Lerp(w.shown, w.throttle, k);
+            apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 1.6f);
             gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
-            s2Slide = Mathf.MoveTowards(s2Slide, separated ? 1 : 0, dt * 1.6f);
+            split = Mathf.MoveTowards(split, SplitReady() ? 1 : 0, dt * 2.5f);
         }
 
         void SetStagingLock(bool on)
@@ -221,9 +233,9 @@ namespace FalconTools
         // Whose speed, altitude and engines the left block shows.
         string FirstStageLabel(Vessel v)
         {
-            if (!IsHeavy || v == stage2) return "STAGE 1 TELEMETRY";
-            if (stage1 != null && v == stage1) return FindTagged(v, "side1") != null ? "STAGE 1 TELEMETRY" : "CENTER CORE TELEMETRY";
-            return "BOOSTER TELEMETRY";
+            if (!IsHeavy || v == stage2) return "STAGE 1";
+            if (stage1 != null && v == stage1) return FindTagged(v, "side1") != null ? "STAGE 1" : "CENTER CORE";
+            return "BOOSTER";
         }
 
         static float Ease(float x) { x = Mathf.Clamp01(x); return 1 - (1 - x) * (1 - x) * (1 - x); }
@@ -306,7 +318,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; s2Slide = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
             if (want && !active) flight = t0;
             active = Active = want;
             CoreExpended = active && Get(kv, "core", "") == "expended";
@@ -380,31 +392,67 @@ namespace FalconTools
             }
         }
 
-        // Which engines are firing. Tundra's Octopus has one ModuleEnginesFX per mode: AllEngines (9),
-        // ThreeLanding (centre + two opposite outer engines) and CenterOnly. Any other engine counts as stage 2.
+        // Which first stage engines are firing. Tundra's Octopus has one ModuleEnginesFX per mode: AllEngines (9),
+        // ThreeLanding (centre + two opposite outer engines) and CenterOnly.
         void ReadEngines()
         {
             for (int i = 0; i < 9; i++) engines1[i] = false;
-            engine2 = false;
+            cluster = -1;
             Vessel s1 = FirstStage();
-            if (s1 != null) Mark(s1, true);
-            if (stage2 != null && stage2 != s1) Mark(stage2, false);
+            if (s1 != null) Mark(s1);
+            if (IsHeavy) for (int i = 0; i < 3; i++) Mark(webs[i], HeavyBoosters[i]);
         }
 
-        void Mark(Vessel v, bool isStage1)
+        // The engines of one of the Heavy's boosters, attached or not: those nearest to the tank that carries its control unit.
+        void Mark(Octaweb web, string tag)
         {
-            if (v == null) return;
+            for (int i = 0; i < 9; i++) web.on[i] = false;
+            web.throttle = 0;
+            Vessel v = FindTagged(tag);
+            web.there = v != null && FindTagged(v, tag).parent != null;
+            if (!web.there) return;
             foreach (Part p in v.parts)
                 foreach (PartModule pm in p.Modules)
                 {
                     ModuleEngines e = pm as ModuleEngines;
+                    if (e == null || !e.EngineIgnited || e.finalThrust <= 0.01f || Nearest(v, p) != tag) continue;
+                    int[] lit = e.engineID == "AllEngines" ? new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 } : e.engineID == "ThreeLanding" ? new[] { 0, 4, 8 } : e.engineID == "CenterOnly" ? new[] { 8 } : new int[0];
+                    foreach (int i in lit) web.on[i] = true;
+                    if (lit.Length > 0) web.throttle = e.currentThrottle;
+                }
+        }
+
+        static string Nearest(Vessel v, Part engine)
+        {
+            string best = null;
+            float least = float.MaxValue;
+            foreach (string tag in HeavyBoosters)
+            {
+                Part unit = FindTagged(v, tag);
+                if (unit == null || unit.parent == null) continue;
+                float d = Vector3.ProjectOnPlane(engine.transform.position - unit.parent.transform.position, unit.parent.transform.up).sqrMagnitude;
+                if (d < least) { least = d; best = tag; }
+            }
+            return best;
+        }
+
+        void Mark(Vessel v)
+        {
+            foreach (Part p in v.parts)
+                foreach (PartModule pm in p.Modules)
+                {
+                    ModuleEngines e = pm as ModuleEngines;
+                    bool heavy = e != null && (e.engineID == "OuterTwenty" || e.engineID == "MiddleTen" || e.engineID == "CenterThree");
+                    if (heavy) cluster = Mathf.Max(cluster, 0);
                     if (e == null || !e.EngineIgnited || e.finalThrust <= 0.01f) continue;
                     switch (e.engineID)
                     {
+                        case "OuterTwenty": cluster += 20; break;
+                        case "MiddleTen": cluster += 10; break;
+                        case "CenterThree": cluster += 3; break;
                         case "AllEngines": for (int i = 0; i < 9; i++) engines1[i] = true; break;
                         case "ThreeLanding": engines1[8] = engines1[0] = engines1[4] = true; break;
                         case "CenterOnly": engines1[8] = true; break;
-                        default: if (!isStage1 || p.partInfo.name.Contains("S2")) engine2 = true; break;
                     }
                 }
         }
@@ -447,22 +495,53 @@ namespace FalconTools
         }
 
         // ------------------------------------------------------------------ drawing
-        // Extra camera views (CameraViews.cs) on the right, under each other, with a thin frame and a label.
+        // Extra camera views (CameraViews.cs) on the right, under each other, with a thin dark frame and a label.
         void DrawViews(float W)
         {
             float w = (CameraViews.Views.Count > 2 ? 392 : 520) * s, h = w * 9 / 16, x = W - w - 40 * s, y = 40 * s;
             foreach (CameraViews.View v in CameraViews.Views)
             {
                 if (!v.ready) continue;
-                float a = Mathf.Clamp01((Time.unscaledTime - v.since) * 1.5f);
-                GUI.color = new Color(1, 1, 1, 0.85f * a);
-                GUI.DrawTexture(new Rect(x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s), Texture2D.whiteTexture);
-                GUI.color = new Color(1, 1, 1, a);
-                GUI.DrawTexture(new Rect(x, y, w, h), v.tex, ScaleMode.StretchToFill, false);
-                GUI.color = Color.white;
-                Text(x + w / 2, y + h - 18 * s, v.label, 16, true, TextAnchor.MiddleCenter);
+                float a = Mathf.Clamp01((Time.unscaledTime - v.since) * 1.5f) * (1 - split);
+                Picture(v, new Rect(x, y, w, h), a);
+                Text(x + w / 2, y + h - 18 * s, v.label, 15, true, TextAnchor.MiddleCenter, 0, a);
                 y += h + 14 * s;
             }
+        }
+
+        // A booster comes in to land: its onboard camera and the one at its landing spot (or both landing spots) fill the picture.
+        static bool SplitReady()
+        {
+            return CameraViews.Split && CameraViews.Views.Count == 2 && CameraViews.Views.TrueForAll(v => v.ready);
+        }
+
+        void DrawSplit()
+        {
+            float c = Screen.width / 2f, w = 926 * s, h = 672 * s, y = 168 * s;
+            for (int i = 0; i < CameraViews.Views.Count && i < 2; i++)
+                if (CameraViews.Views[i].ready)
+                    Picture(CameraViews.Views[i], new Rect(i == 0 ? c - w - 6 * s : c + 6 * s, y, w, h), split);
+        }
+
+        void Picture(CameraViews.View v, Rect r, float alpha)
+        {
+            GUI.color = new Color(0.16f, 0.2f, 0.22f, alpha);
+            GUI.DrawTexture(new Rect(r.x - 2 * s, r.y - 2 * s, r.width + 4 * s, r.height + 4 * s), Texture2D.whiteTexture);
+            GUI.color = new Color(1, 1, 1, alpha);
+            GUI.DrawTexture(r, v.tex, ScaleMode.ScaleAndCrop, false);
+            GUI.color = Color.white;
+        }
+
+        // Dark backdrop with a fine grid behind the two pictures.
+        void Backdrop(float W, float H)
+        {
+            Color top = new Color(0.045f, 0.05f, 0.048f, split), bottom = new Color(0.015f, 0.018f, 0.018f, split), line = new Color(1, 1, 1, 0.045f * split);
+            GL.Begin(GL.QUADS);
+            Quad(0, 0, W, H, top, bottom);
+            float step = 101 * s, c = W / 2;
+            for (float x = c % step; x < W; x += step) Quad(x, 0, x + s, H, line, line);
+            for (float y = 26 * s; y < H; y += step) Quad(0, y, W, y + s, line, line);
+            GL.End();
         }
 
         public static bool ShowViews;   // the overlay is on and the mission asks for extra camera views
@@ -487,38 +566,57 @@ namespace FalconTools
             float W = Screen.width, H = Screen.height + 360 * s * slide;
             if (gone >= 1) { StandingDown(); return; }
 
-            // Bottom shade so white text reads over bright scenery.
             GL.PushMatrix();
             mat.SetPass(0);
             GL.LoadPixelMatrix(0, W, H, 0);
+            if (split > 0) Backdrop(W, H);
+            // Bottom shade so white text reads over bright scenery.
             GL.Begin(GL.QUADS);
-            Quad(0, H - 300 * s, W, H, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.55f));
+            Color none = new Color(0, 0, 0, 0), shade = new Color(0, 0, 0, 0.6f), deep = new Color(0, 0, 0, 0.88f);
+            Quad(0, H - 330 * s, W, H - 150 * s, none, shade);
+            Quad(0, H - 150 * s, W, H, shade, deep);
             GL.End();
 
-            bool separated = Separated();
+            // Up to separation: speed and altitude on the left, G-force and engines on the right. Then stage 1 (its engines and
+            // altitude) on the left and stage 2 (speed and altitude) on the right.
             Vessel s1 = FirstStage();
-
-            // Stage 1 (left) and stage 2 (right, after separation) rings
-            float ry = H - 150 * s;
-            float dx = (1 - Ease(s2Slide)) * 560 * s;   // stage 2 block slides in from the right
-            bool showS2 = stage2 != null && s2Slide > 0.01f;
-            if (s1 != null)
+            float ry = H - 94 * s, one = Mathf.Clamp01(1 - 2 * apart), two = Mathf.Clamp01(2 * apart - 1);
+            // A Heavy shows the engines of its three boosters, so all numbers are on the left.
+            bool three = IsHeavy;
+            float a1 = (three ? 114 : 149) * s, a2 = (three ? 270 : 315) * s, a3 = three ? 426 * s : W - 315 * s;
+            if (one > 0)
             {
-                DrawRing(130 * s, ry, d1Spd / 8000);
-                DrawRing(300 * s, ry, d1Alt / 120000);
-                DrawOctaweb(445 * s, ry);
+                fade = one;
+                DrawRing(a1, ry, d1Spd / 8000);
+                DrawRing(a2, ry, d1Alt / 120000);
+                DrawRing(a3, ry, gees / 5);
+                if (!three) { DrawRing(W - 149 * s, ry, d1Thr); DrawEngines(W - 149 * s, ry, engines1); }
+                else for (int i = 0; i < 3; i++)
+                    if (webs[i].there)
+                    {
+                        float x = W - (426 - 156 * i) * s;
+                        DrawRing(x, ry, webs[i].shown);
+                        DrawEngines(x, ry, webs[i].on);
+                    }
             }
-            if (showS2)
+            fade = two;
+            if (two > 0 && s1 != null)
             {
-                DrawRing(W - 300 * s + dx, ry, d2Spd / 28000);
-                DrawRing(W - 130 * s + dx, ry, d2Alt / 200000);
-                DrawEngine(W - 420 * s + dx, ry, 13 * s, engine2, throttle2);
+                DrawRing(149 * s, ry, d1Thr);
+                DrawEngines(149 * s, ry, engines1);
+                DrawRing(315 * s, ry, d1Alt / 120000);
             }
+            if (two > 0 && stage2 != null)
+            {
+                DrawRing(W - 315 * s, ry, d2Spd / 28000);
+                DrawRing(W - 149 * s, ry, d2Alt / 200000);
+            }
+            fade = 1;
 
-            // Timeline arc
-            float R = 1500 * s;
-            float cx = W / 2, cy = H - 128 * s + R;
-            DrawArcBand(cx, cy, R);
+            // Timeline: straight at first, an arc once the stages fly on their own
+            float cx = W / 2, top = H - 152 * s;
+            bend = Mathf.Max(0.001f, apart * apart * (3 - 2 * apart));
+            DrawTimeline(cx, top);
             List<KeyValuePair<string, float>> marks = PlaceEvents(now);
             string next = null;
             foreach (KeyValuePair<string, float> m in marks) if (!happened.ContainsKey(m.Key)) { next = m.Key; break; }
@@ -527,53 +625,61 @@ namespace FalconTools
             {
                 float ang = m.Value;
                 if (Mathf.Abs(ang) > ArcHalfAngle) continue;
-                Vector2 p = OnArc(cx, cy, R, ang);
+                Vector2 p = OnLine(cx, top, ang, 0);
                 bool done = happened.ContainsKey(m.Key);
-                if (m.Key == next)  // upcoming event: pulsing halo
-                    Strip(p.x, p.y, (13 + 5 * pulse) * s, 2f * s, 0, 360, d => new Color(1, 1, 1, 0.5f * (1 - pulse)));
-                Circle(p.x, p.y, 9 * s, 2.2f * s, new Color(1, 1, 1, Lit(done, ang)), Color.black);
-                if (done) Disc(p.x, p.y, 4.5f * s, Color.white);
+                Circle(p.x, p.y, 6.2f * s, 1.6f * s, new Color(1, 1, 1, Lit(done, ang)), new Color(0.02f, 0.02f, 0.02f));
+                if (done) Disc(p.x, p.y, 2.2f * s, Color.white);
             }
-            if (hold > 0 && !scrubbed) Pause(cx - ClockWidth(now) / 2 - 32 * s, H - 82 * s, 0.6f + 0.4f * pulse);
+            if (hold > 0 && !scrubbed) Pause(cx - ClockWidth(now) / 2 - 30 * s, H - 96 * s, 0.6f + 0.4f * pulse);
             GL.PopMatrix();
 
-            DrawViews(W + 620 * s * slide);
+            if (split < 1) DrawViews(W + 620 * s * slide);
+            if (split > 0) DrawSplit();
 
             // ---- text
-            if (s1 != null)
+            if (one > 0)
             {
-                RingText(130 * s, ry, "SPEED", Grouped(d1Spd), "KM/H");
-                RingText(300 * s, ry, "ALTITUDE", (d1Alt / 1000).ToString("F1", CultureInfo.InvariantCulture), "KM");
-                Text(215 * s, ry + 92 * s, FirstStageLabel(s1), 17, true, TextAnchor.MiddleCenter);
-                Text(445 * s, ry + 62 * s, EngineCount(), 12, false, TextAnchor.MiddleCenter);
+                fade = one;
+                RingText(a1, ry, "SPEED", KmH(d1Spd), "KM/H");
+                RingText(a2, ry, "ALTITUDE", Kilometers(d1Alt), "KM");
+                RingText(a3, ry, "G-FORCE", gees.ToString("F1", CultureInfo.InvariantCulture), "G");
             }
-            if (showS2)
+            fade = two;
+            if (two > 0 && s1 != null)
             {
-                RingText(W - 300 * s + dx, ry, "SPEED", Grouped(d2Spd), "KM/H");
-                RingText(W - 130 * s + dx, ry, "ALTITUDE", (d2Alt / 1000).ToString("F1", CultureInfo.InvariantCulture), "KM");
-                Text(W - 215 * s + dx, ry + 92 * s, "STAGE 2 TELEMETRY", 17, true, TextAnchor.MiddleCenter);
+                RingText(315 * s, ry, "ALTITUDE", Kilometers(d1Alt), "KM");
+                Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
             }
-            foreach (KeyValuePair<string, float> m in marks)
+            if (two > 0 && stage2 != null)
             {
-                if (Mathf.Abs(m.Value) > ArcHalfAngle) continue;
-                Vector2 p = OnArc(cx, cy, R, m.Value);
+                RingText(W - 315 * s, ry, "SPEED", KmH(d2Spd), "KM/H");
+                RingText(W - 149 * s, ry, "ALTITUDE", Kilometers(d2Alt), "KM");
+                Text(W - 232 * s, H - 27 * s, "STAGE 2", 15, true, TextAnchor.MiddleCenter);
+            }
+            fade = 1;
+            for (int i = 0; i < marks.Count; i++)
+            {
+                KeyValuePair<string, float> m = marks[i];
+                float a = LabelAlpha(happened.ContainsKey(m.Key), m.Key == next, m.Value);
+                if (Mathf.Abs(m.Value) > ArcHalfAngle || a <= 0) continue;
+                Vector2 p = OnLine(cx, top, m.Value, 0);
                 Matrix4x4 keep = GUI.matrix;
-                GUIUtility.RotateAroundPivot(m.Value, p);
-                Text(p.x, p.y - 26 * s, EventName(m.Key), 15, true, TextAnchor.MiddleCenter, 0, Mathf.Max(0.5f, Lit(happened.ContainsKey(m.Key), m.Value)));
+                GUIUtility.RotateAroundPivot(m.Value * bend, p);
+                Text(p.x, p.y + (Array.IndexOf(timeline, m.Key) % 2 == 0 ? -19 : 19) * s, EventName(m.Key), 14, true, TextAnchor.MiddleCenter, 0, a);
                 GUI.matrix = keep;
             }
-            Text(cx, H - 82 * s, ClockText(now), 54, true, TextAnchor.MiddleCenter);
-            Text(cx, H - 40 * s, title + (mission.Length > 0 ? "   ·   " + mission : ""), 17, false, TextAnchor.MiddleCenter);
+            DrawClock(now, cx, H - 96 * s);
+            Text(cx, H - 60 * s, title + (mission.Length > 0 ? "   ·   " + mission : ""), 14, true, TextAnchor.MiddleCenter, 0, 0.8f);
             DrawPoll(now);
 
-            // Event caption, bottom right (above the stage 2 rings once they are shown)
+            // Event caption, bottom right above the stage 2 gauges
             double age = now - lastEventUT;
-            if (lastEvent != null && age < CaptionSeconds)
+            if (lastEvent != null && age < CaptionSeconds && split < 1)
             {
-                float alpha = Mathf.Clamp01((float)age / 0.4f) * Mathf.Clamp01((float)(CaptionSeconds - age) / 0.8f);
-                float y = (separated ? H - 300 * s : H - 120 * s) + (1 - Ease((float)age / 0.4f)) * 24 * s;
-                Text(W - 60 * s, y, EventName(lastEvent), 34, true, TextAnchor.LowerRight, 0, alpha);
-                Text(W - 60 * s, y + 6 * s, EventCaption(lastEvent), 18, false, TextAnchor.UpperRight, 520, alpha);
+                float alpha = Mathf.Clamp01((float)age / 0.4f) * Mathf.Clamp01((float)(CaptionSeconds - age) / 0.8f) * (1 - split);
+                float y = H - 270 * s + (1 - Ease((float)age / 0.4f)) * 24 * s;
+                Text(W - 60 * s, y, EventName(lastEvent), 30, true, TextAnchor.LowerRight, 0, alpha);
+                Text(W - 60 * s, y + 6 * s, EventCaption(lastEvent), 16, false, TextAnchor.UpperRight, 520, alpha);
             }
         }
 
@@ -634,13 +740,6 @@ namespace FalconTools
             return res;
         }
 
-        string EngineCount()
-        {
-            int n = 0;
-            foreach (bool b in engines1) if (b) n++;
-            return n == 0 ? "ENGINES OFF" : n + (n == 1 ? " ENGINE" : " ENGINES");
-        }
-
         static readonly Color Go = new Color(0.49f, 1f, 0.6f), NoGo = new Color(1f, 0.45f, 0.38f);
 
         // Small pause symbol in a circle beside the clock while the count is stopped.
@@ -671,12 +770,29 @@ namespace FalconTools
 
         float standingSince;
 
-        float ClockWidth(double now)
+        const int ClockSize = 50, SignSize = 30;
+
+        float Width(string text, int size)
         {
             style.font = fontBold;
-            style.fontSize = Mathf.RoundToInt(54 * s);
+            style.fontSize = Mathf.RoundToInt(size * s);
             style.wordWrap = false;
-            return style.CalcSize(new GUIContent(ClockText(now))).x;
+            return style.CalcSize(new GUIContent(text)).x;
+        }
+
+        float ClockWidth(double now)
+        {
+            string c = ClockText(now);
+            return Width(c.Substring(0, 2), SignSize) + 7 * s + Width(c.Substring(2), ClockSize);
+        }
+
+        // Small grey T+ in front of the time.
+        void DrawClock(double now, float x, float y)
+        {
+            string c = ClockText(now);
+            float all = ClockWidth(now), sign = Width(c.Substring(0, 2), SignSize);
+            Text(x - all / 2 + sign / 2, y, c.Substring(0, 2), SignSize, true, TextAnchor.MiddleCenter, 0, 0.65f);
+            Text(x + (sign + 7 * s) / 2, y, c.Substring(2), ClockSize, true, TextAnchor.MiddleCenter);
         }
 
         // The poll and the buttons of the countdown belong to the launch control window. They are only drawn into the
@@ -775,9 +891,11 @@ namespace FalconTools
             return (t < -0.5 ? "T-" : "T+") + string.Format("{0:00}:{1:00}:{2:00}", a / 3600, a / 60 % 60, a % 60);
         }
 
-        static string Grouped(double v)
+        static string KmH(float v) { return Math.Round(v).ToString("F0", CultureInfo.InvariantCulture); }
+
+        static string Kilometers(float m)
         {
-            return Math.Round(v).ToString("#,0", CultureInfo.InvariantCulture);
+            return (m / 1000).ToString(m < 9950 ? "F1" : "F0", CultureInfo.InvariantCulture);
         }
 
         // ---- shapes (pixel coordinates, y down)
@@ -787,25 +905,46 @@ namespace FalconTools
             return new Vector2(cx + r * Mathf.Sin(a), cy - r * Mathf.Cos(a));
         }
 
-        void DrawArcBand(float cx, float cy, float R)
+        const float LineRadius = 1235;
+        float bend;    // 0 = the timeline is straight, 1 = an arc of that radius
+
+        // Point of the timeline, `deg` from now measured along the arc, `below` pixels under the line.
+        Vector2 OnLine(float cx, float top, float deg, float below)
         {
-            float span = ArcHalfAngle + 8;
-            // dark area under the arc
-            GL.Begin(GL.TRIANGLES);
-            Color dark = new Color(0, 0, 0, 0.6f);
-            for (float a = -span; a < span; a += 1f)
+            float r = LineRadius * s / bend, a = deg * Mathf.Deg2Rad * bend, half = Mathf.Sin(a / 2);
+            return new Vector2(cx + (r - below) * Mathf.Sin(a), top + r * 2 * half * half + below * Mathf.Cos(a));
+        }
+
+        void Line(float cx, float top, float below, float w, float from, float to, Func<float, Color> col)
+        {
+            float[] edge = { -w / 2 - 1, -w / 2, w / 2, w / 2 + 1 };
+            float[] alpha = { 0, 1, 1, 0 };
+            GL.Begin(GL.QUADS);
+            const int n = 48;
+            for (int i = 0; i < n; i++)
             {
-                Vector2 p0 = OnArc(cx, cy, R, a), p1 = OnArc(cx, cy, R, a + 1);
-                Tri(p0, p1, new Vector2(p1.x, Screen.height), dark);
-                Tri(p0, new Vector2(p1.x, Screen.height), new Vector2(p0.x, Screen.height), dark);
+                float d0 = Mathf.Lerp(from, to, (float)i / n), d1 = Mathf.Lerp(from, to, (float)(i + 1) / n);
+                Color c0 = col(d0), c1 = col(d1);
+                for (int k = 0; k < 3; k++)
+                {
+                    V(OnLine(cx, top, d0, below + edge[k]), c0, alpha[k]); V(OnLine(cx, top, d0, below + edge[k + 1]), c0, alpha[k + 1]);
+                    V(OnLine(cx, top, d1, below + edge[k + 1]), c1, alpha[k + 1]); V(OnLine(cx, top, d1, below + edge[k]), c1, alpha[k]);
+                }
             }
             GL.End();
-            // The arc line, faded towards the ends: faint where the events are still to come, solid up to now (0 degrees).
-            Func<float, float> ends = deg => Mathf.Clamp01((span - Mathf.Abs(deg)) / 10f);
-            Strip(cx, cy, R, 2.4f * s, 0, span, deg => new Color(1, 1, 1, Unlit * ends(deg)));
-            Strip(cx, cy, R, 3.4f * s, -span, 0, deg => new Color(1, 1, 1, ends(deg)));
-            // its glowing tip, moving towards the next event
-            Strip(cx, cy, R, 10 * s, -5, 0, deg => new Color(1, 1, 1, 0.28f * (1 + deg / 5)));
+        }
+
+        void DrawTimeline(float cx, float top)
+        {
+            float span = ArcHalfAngle + 4 * bend;
+            // Faded towards the ends: faint where the events are still to come, solid up to now (0 degrees).
+            Func<float, float> ends = deg => Mathf.Clamp01((span - Mathf.Abs(deg)) / 12f);
+            if (bend > 0.01f) Line(cx, top, 31 * s, 1.2f * s, -span, span, deg => new Color(1, 1, 1, 0.16f * bend * ends(deg)));
+            Line(cx, top, 0, 1.8f * s, 0, span, deg => new Color(1, 1, 1, Unlit * ends(deg)));
+            Line(cx, top, 0, 2.4f * s, -span, 0, deg => new Color(1, 1, 1, ends(deg)));
+            GL.Begin(GL.QUADS);   // now
+            Quad(cx - s, top - 6 * s, cx + s, top + 6 * s, Color.white, Color.white);
+            GL.End();
         }
 
         // How bright an event on the timeline is: solid once it has happened, else faint and brighter as the line gets close.
@@ -814,48 +953,64 @@ namespace FalconTools
             return done ? 1 : Mathf.Lerp(0.85f, Unlit, (deg - 0.7f) / 6);
         }
 
-        // Webcast gauge: 240 degree track open at the bottom, white fill, red zone at the top end.
+        // Its name: white while it is current or the next one, fading out once it lies behind.
+        static float LabelAlpha(bool done, bool next, float deg)
+        {
+            return done ? Mathf.Clamp01(1.1f + deg / 17) : next ? 1 : Mathf.Max(0.4f, Lit(false, deg));
+        }
+
+        // Gauge: 240 degree track open at the bottom, a tick at each end, white fill.
         void DrawRing(float x, float y, float frac)
         {
-            float r = 66 * s, w = 4.5f * s;
+            float r = 69 * s, w = 3 * s;
             const float start = -120, sweep = 240;           // degrees, 0 = up, clockwise
-            float redFrom = start + sweep * 0.9f;
-            Strip(x, y, r, w, start, redFrom, d => new Color(1, 1, 1, 0.28f));
-            Strip(x, y, r, w, redFrom, start + sweep, d => new Color(0.9f, 0.15f, 0.12f, 0.95f));
+            Color track = new Color(1, 1, 1, 0.3f);
+            Disc(x, y, r, new Color(0, 0, 0, 0.3f));
+            Strip(x, y, r, w, start, start + sweep, d => track);
             float f = Mathf.Clamp01(frac);
-            if (f > 0.002f) Strip(x, y, r, w, start, start + sweep * f, d => Color.white);
-            Disc(x, y, r - w, new Color(0, 0, 0, 0.35f));
+            if (f > 0.002f) Strip(x, y, r, w + s, start, start + sweep * f, d => Color.white);
+            Tick(x, y, r, start, Color.white);
+            Tick(x, y, r, start + sweep, f > 0.995f ? Color.white : track);
         }
 
-        // Falcon octaweb: eight engines on a ring around the centre engine; lit engines filled white.
-        void DrawOctaweb(float x, float y)
+        void Tick(float x, float y, float r, float deg, Color c)
         {
-            Disc(x, y, 46 * s, new Color(0, 0, 0, 0.35f));
-            Strip(x, y, 46 * s, 1.5f * s, 0, 360, d => new Color(1, 1, 1, 0.45f));
-            for (int i = 0; i < 8; i++)
-            {
-                Vector2 p = OnArc(x, y, 29 * s, i * 45f);
-                DrawEngine(p.x, p.y, 9 * s, engines1[i], throttle1);
-            }
-            DrawEngine(x, y, 9 * s, engines1[8], throttle1);
+            Strip(x, y, r - 3.5f * s, 7 * s, deg - 1.2f, deg + 1.2f, d => c);
         }
 
-        // Lit engines glow brighter and wider with throttle.
-        void DrawEngine(float x, float y, float r, bool lit, float throttle)
+        // The first stage's engines, firing ones white: nine around the center engine, on Super Heavy rings of 20, 10 and 3.
+        void DrawEngines(float x, float y, bool[] on)
         {
-            if (lit)
+            Color off = new Color(0.36f, 0.36f, 0.36f);
+            Strip(x, y, 59 * s, 1.2f * s, 0, 360, d => new Color(1, 1, 1, 0.22f));
+            if (cluster >= 0)
             {
-                Disc(x, y, r * (1.3f + 0.5f * throttle), new Color(1f, 0.7f, 0.35f, 0.15f + 0.35f * throttle));
-                Disc(x, y, r, Color.white);
+                Engines(x, y, 20, 49, 6.2f, cluster >= 33 ? Color.white : off);
+                Engines(x, y, 10, 31, 6.2f, cluster >= 13 ? Color.white : off);
+                Engines(x, y, 3, 11, 6.2f, cluster >= 3 ? Color.white : off);
+                return;
             }
-            else Strip(x, y, r - 0.75f * s, 1.5f * s, 0, 360, d => new Color(1, 1, 1, 0.55f));
+            for (int i = 0; i < 9; i++)
+            {
+                Vector2 p = i == 8 ? new Vector2(x, y) : OnArc(x, y, 34 * s, 22.5f + i * 45f);
+                Disc(p.x, p.y, 10.5f * s, on[i] ? Color.white : off);
+            }
+        }
+
+        void Engines(float x, float y, int count, float ring, float size, Color c)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 p = OnArc(x, y, ring * s, 360f * i / count);
+                Disc(p.x, p.y, size * s, c);
+            }
         }
 
         void RingText(float x, float y, string label, string value, string unit)
         {
-            Text(x, y - 30 * s, label, 13, false, TextAnchor.MiddleCenter);
-            Text(x, y + 2 * s, value, 34, true, TextAnchor.MiddleCenter);
-            Text(x, y + 32 * s, unit, 12, false, TextAnchor.MiddleCenter);
+            Text(x, y - 32 * s, label, 14, true, TextAnchor.MiddleCenter, 0, 0.8f);
+            Text(x, y, value, 35, true, TextAnchor.MiddleCenter);
+            Text(x, y + 29 * s, unit, 13, true, TextAnchor.MiddleCenter, 0, 0.8f);
         }
 
         // Thick arc between angles a0..a1 (degrees, 0 = up, clockwise) with soft 1 px edges.
@@ -895,15 +1050,15 @@ namespace FalconTools
             GL.End();
         }
 
-        static void V(Vector2 p, Color c, float a)
+        void V(Vector2 p, Color c, float a)
         {
-            GL.Color(new Color(c.r, c.g, c.b, c.a * a));
+            GL.Color(new Color(c.r, c.g, c.b, c.a * a * fade));
             GL.Vertex3(p.x, p.y, 0);
         }
 
-        static void Tri(Vector2 a, Vector2 b, Vector2 c, Color col)
+        void Tri(Vector2 a, Vector2 b, Vector2 c, Color col)
         {
-            GL.Color(col);
+            GL.Color(new Color(col.r, col.g, col.b, col.a * fade));
             GL.Vertex3(a.x, a.y, 0); GL.Vertex3(b.x, b.y, 0); GL.Vertex3(c.x, c.y, 0);
         }
 
@@ -916,6 +1071,7 @@ namespace FalconTools
         // Text with a soft shadow. Size is at 1080p.
         void Text(float x, float y, string text, int size, bool bold, TextAnchor anchor, float width = 0, float alpha = 1)
         {
+            alpha *= fade;
             style.font = bold ? fontBold : font;
             style.fontSize = Mathf.RoundToInt(size * s);
             style.alignment = anchor;
