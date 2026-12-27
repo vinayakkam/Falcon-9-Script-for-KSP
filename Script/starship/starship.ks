@@ -656,7 +656,7 @@ function flyBooster {
         mark(choose "CATCH" if held else "LANDING").
         say((choose "caught" if held else "not caught") + ": " + round(over(), 2) + " m above the rails, " + round(off:mag, 2) + " m off, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %").
         unlock steering.
-        wait 8.
+        wait 3.
         for t in shiplist() { if t:name = "Starship" { kuniverse:forceactive(t). } }
     }
     local bottom is 27.   // engines below the control unit

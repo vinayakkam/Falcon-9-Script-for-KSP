@@ -1,6 +1,7 @@
 // The tower catches the Super Heavy booster: when its two catch pins come to rest on the rails of the closed arms, the arms hold it.
 // KSP's own contact between the pins and the moving arms is not steady enough to carry 150 t. The booster still has to bring the pins
 // there by itself, slowly, upright and within about a metre: otherwise nothing holds it.
+// As soon as the camera has left the caught booster it is recovered, so that the tower is free for the ship.
 using UnityEngine;
 
 namespace FalconTools
@@ -15,6 +16,20 @@ namespace FalconTools
 
         FixedJoint joint;
         Vessel held;
+
+        void Update()
+        {
+            if (held == null || !FlightGlobals.ready || FlightGlobals.ActiveVessel == null || FlightGlobals.ActiveVessel == held) return;
+            Vessel v = held;
+            held = null;
+            if (joint != null) Destroy(joint);
+            joint = null;
+            v.Landed = true;
+            v.landedAt = "LaunchPad";
+            string name = v.vesselName;
+            ShipConstruction.RecoverVesselFromFlight(v.BackupVessel(), HighLogic.CurrentGame.flightState, true);
+            Debug.Log("[FalconTools] recovered " + name + " from the tower");
+        }
 
         void FixedUpdate()
         {
