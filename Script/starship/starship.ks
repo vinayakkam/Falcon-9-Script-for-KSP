@@ -413,12 +413,15 @@ function flyBooster {
     local finTo is 0.
     local catchAlt is 0.
     local beside is spot.
+    local gate is spot.
     if catching {
         set catchAlt to body:altitudeof(tagged("arms")[0]:position) + 5.7 - 15.74.   // of the middle of the tank, pins on the rails
         set finTo to bearing(horiz(fin:position - tank:position)).
         // Until all is well the booster aims beside the tower, on the open side of the arms.
         local away is horiz(tagged("mount")[0]:position - tagged("tower_core")[0]:position):normalized.
         set beside to body:geopositionof(tank:position + away * 130).
+        // In front of the open arms: here it sinks until its engines are below them, then it slides in along the middle.
+        set gate to body:geopositionof(tank:position + away * 30).
     }
     wait until tagged("upper"):length = 0 and tagged("mount"):length = 0.
     if exists(dir + "webcast.txt") { for line in open(dir + "webcast.txt"):readall:string:split(nl) { if line:startswith("t0=") { set t0 to line:substring(3, line:length - 3):tonumber(t0). } } }
@@ -517,7 +520,8 @@ function flyBooster {
     local aim is up:vector.
     lock steering to lookdirup(aim, ship:facing:topvector).
     local slowAt is 400.    // m above the rails, about 500 m above the ground: end of the hard braking, at the point beside the tower
-    local holdAt is 45.     // m above the rails: waits there until it is over the right spot
+    local holdAt is 9.      // m above the rails: height for sliding in between the arms, engines and exhaust far below them
+    local armsTime is 9.5.  // s that the arms need to close
     local slow is 20.       // m/s there; from there it moves over to the tower while it sinks
     function over { return body:altitudeof(tank:position) - catchAlt. }
     function landInArms {
@@ -570,18 +574,20 @@ function flyBooster {
         local braking is true.
         local decided is false.
         local closing is false.
+        local sliding is false.
+        local closedAt is 0.
         local ts is time:seconds.
         set steeringmanager:maxstoppingtime to 3.
-        until ship:status = "LANDED" or ship:status = "SPLASHED" or over() < -3 or time:seconds - ts > 130 {
+        until ship:status = "LANDED" or ship:status = "SPLASHED" or (go and over() < -3) or time:seconds - ts > 160 {
             local z is over().
             local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
             local hs is horiz(ship:velocity:surface).
             if not decided and z < slowAt + 30 {
                 set decided to true.
                 set go to off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
-                if go { set goal to spot. }
+                if go { set goal to gate. }
                 set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
-                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the point beside the tower, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
+                say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
             }
             if braking and z < slowAt and 3 * 535 / ship:mass > 11.3 {
                 engineMode("Center").
@@ -603,15 +609,26 @@ function flyBooster {
                 // The booster leans over about two seconds later than it is told, so it steers by where it will be: without that it sways.
                 local push is horiz(ship:facing:forevector) * gravity() / max(0.8, vdot(ship:facing:forevector, up:vector)).
                 local far is off:mag.
+                local fast is choose 4 if sliding else 15.
+                if go and not sliding and z < holdAt + 8 and far < 5 and hs:mag < 2.5 {
+                    set sliding to true.
+                    set goal to spot.
+                    set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
+                    set far to off:mag.
+                    say("sliding in, " + round(z, 1) + " m above the rails, " + round(far, 1) + " m to the middle of the arms").
+                }
                 local offSoon is off - hs * 0.4.
-                set ah to (unit(offSoon) * min(15, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5.
-                local down is min(slow, 0.7 + 0.18 * max(0, z) ^ 0.85).
-                if (far > 2.5 or hs:mag > 1) and z > holdAt - 8 { set down to max(-2, min(down, 0.3 * (z - holdAt - 1.6 * max(0, far - 12)))). }   // sinks along a slope towards the tower
-                else if z > 5 and far > 3 { set down to 0. }   // between the arms: waits until it is back in the middle
+                set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5.
+                local stay is holdAt.
+                if not sliding { set stay to holdAt + 1.2 * max(0, far - 12). }   // sinks along a slope towards the front of the arms
+                else if closing { set stay to choose holdAt - 4 if time:seconds - closedAt < armsTime or far > 0.8 or hs:mag > 0.4 else -1. }
+                if not go { set stay to z - max(0, alt:radar - 28). }   // beside the tower down to the ground
+                local down is max(-2, min(30, min(0.35 * (z - stay), sqrt(2.4 * max(0, z - stay))))).
+                if stay < 0 or not go { set down to min(down, 0.6 + 0.12 * max(0, z - min(0, stay))). }
                 set av to gravity() - down - verticalspeed.
             }
             set av to clamp(av, 1, 60).
-            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 9 if z > 30 else 3).
+            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 9 if not sliding else choose 5 if not closing else 3).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             if ship:velocity:surface:mag > 40 {
@@ -622,8 +639,9 @@ function flyBooster {
                 if lean > free { set aim to (back * cos(free) + vxcl(back, aim):normalized * sin(free)):normalized. }
             }
             set thr to clamp(av / max(0.9, vdot(ship:facing:forevector, up:vector)) * ship:mass / max(1, ship:availablethrust), 0.02, 1).
-            if go and not closing and z < 34 and off:mag < 3 and hs:mag < 2 {
+            if sliding and not closing and off:mag < 3 and hs:mag < 1.5 {
                 set closing to true.
+                set closedAt to time:seconds.
                 log "close" to dir + "tower.txt".
                 say("arms closing, " + round(z, 1) + " m above the rails, " + round(off:mag, 2) + " m off, " + round(-verticalspeed, 1) + " m/s").
             }
