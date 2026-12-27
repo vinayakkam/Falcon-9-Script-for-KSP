@@ -12,9 +12,10 @@ local dir is "0:/falcon/".
 local nl is char(10).
 
 // ---- settings
-local orbitAlt is 200000.
+local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point, in the sea off the KSC coast
+local insertion is 50.                       // m/s left for the single engine after SECO
 local liftoffTWR is 1.55.
 local qLimit is 0.20.                        // atm
 local stagingAlt is 64000.                   // hot staging
@@ -196,14 +197,14 @@ function flyShip {
     lock steering to heading(90, topPitch, 0).
     local topQ is 0.
     until altitude > stagingAlt or boosterFuel() < stagingFuel {
-        set topPitch to 90 - 62 * clamp((altitude - ground - 180) / 45000, 0, 1) ^ 0.55.
+        set topPitch to 90 - 48 * clamp((altitude - ground - 180) / 45000, 0, 1) ^ 0.62.
         climbTick().
         if ship:q > topQ { set topQ to ship:q. }
         if ship:q < topQ - 0.01 and topQ > 0.05 { mark("MAX-Q"). }
         wait 0.
     }
     function climbTick {
-        local want is clamp(liftoffTWR + (altitude - ground) / 20000, liftoffTWR, 2) * ship:mass * gravity() / max(1, ship:availablethrust).
+        local want is clamp(liftoffTWR + (altitude - ground) / 20000, liftoffTWR, 1.6) * ship:mass * gravity() / max(1, ship:availablethrust).
         set thr to clamp(want * clamp(1 - (ship:q - qLimit) * 6, 0.5, 1), 0.3, 1).
         flightRow(0).
     }
@@ -230,17 +231,34 @@ function flyShip {
     longRange().
     wait 3.
 
-    // First burn, all six engines, along the flight path: the nose comes down to the horizon, but never far below the path.
+    // Main burn, all six engines: until the ship is just short of orbit. The throttle is chosen so that gravity takes the climb speed
+    // away in the same time as the engines build up the orbital speed, so the nose never has to point far below the horizon.
     local pitch is 90 - vang(up:vector, ship:facing:forevector).
     lock steering to heading(90, pitch, 0).
     set steeringmanager:maxstoppingtime to 3.
+    // speed still missing at the highest point of the orbit
+    function toGo {
+        if apoapsis < 0 or ship:obt:eccentricity >= 1 { return 9999. }
+        local ra is body:radius + apoapsis.
+        return sqrt(body:mu / ra) - sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))).
+    }
     local lastT is time:seconds.
-    until apoapsis > orbitAlt {
+    local least is 9999.
+    until toGo() < insertion or (least < 250 and toGo() > least + 3) {
+        set least to min(least, toGo()).
         local path is 90 - vang(up:vector, ship:velocity:surface).
         local dt is time:seconds - lastT.
         set lastT to time:seconds.
-        set pitch to pitch + clamp(max(0, path - 12) - pitch, -3 * dt, 3 * dt).
-        set thr to choose 1 if apoapsis < orbitAlt - 10000 else 0.4.
+        local r is body:radius + altitude.
+        local vh is horiz(ship:velocity:orbit):mag.
+        local net is gravity() - vh ^ 2 / r.
+        local left is max(5, sqrt(body:mu / r) - vh - 35).
+        local fall is max(8, (verticalspeed - 40) / (0.5 * max(0.4, net))).
+        set thr to clamp(left / fall / maxAccel(), 0.3, 1).
+        local acc is thr * maxAccel().
+        local wantUp is (40 - verticalspeed) / max(6, left / acc) + net * (choose 0.5 if verticalspeed > 40 else 1).
+        local want is max(path - 20, clamp(arcsin(clamp(wantUp / acc, -0.9, 0.9)), -12, 25)).
+        set pitch to pitch + clamp(want - pitch, -3 * dt, 3 * dt).
         flightRow(0).
         wait 0.
     }
@@ -254,7 +272,6 @@ function flyShip {
     local one is tagged("ship_sea")[0].
     local aim is horiz(ship:velocity:orbit):normalized.
     lock steering to lookdirup(aim, up:vector).
-    function toGo { local ra is body:radius + apoapsis. return sqrt(body:mu / ra) - sqrt(max(0, body:mu * (2 / ra - 1 / ship:obt:semimajoraxis))). }
     local burn is toGo() / (560 / ship:mass).
     say("insertion needs " + round(toGo()) + " m/s, " + round(burn) + " s on one engine, in " + round(eta:apoapsis - burn / 2) + " s").
     until eta:apoapsis < burn / 2 + 5 or verticalspeed < 0 { set aim to horiz(ship:velocity:orbit):normalized. flightRow(0). wait 0.1. }
@@ -265,7 +282,7 @@ function flyShip {
     mark("ORBITAL INSERTION").
     set ts to time:seconds.
     local bestE is 9.
-    until periapsis > orbitAlt - 6000 or ship:obt:eccentricity > bestE + 0.003 or time:seconds - ts > 300 {
+    until ship:obt:eccentricity < 0.0015 or ship:obt:eccentricity > bestE + 0.003 or time:seconds - ts > 300 {
         set bestE to min(bestE, ship:obt:eccentricity).
         // holds the height: up when it sinks before the orbital speed is reached, down when it still climbs late in the burn
         local lean is clamp(-verticalspeed / 6, -15, 15).
