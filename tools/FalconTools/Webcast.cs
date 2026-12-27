@@ -76,7 +76,7 @@ namespace FalconTools
         };
 
         const float ArcDegPerSecond = 0.11f;   // timeline arc rotation speed
-        const float ArcHalfAngle = 26f;        // visible part of the arc, degrees each side of the top
+        const float ArcHalfAngle = 23f, HeavyHalfAngle = 18f;        // visible part of the arc, degrees each side of the top
         const float Unlit = 0.3f;              // brightness of the timeline where the events are still to come
         const float MinGapDeg = 4.6f;          // minimum spacing between markers; labels alternate above and below the line
         const double CaptionSeconds = 9;
@@ -99,7 +99,7 @@ namespace FalconTools
         Vessel stage1, stage2;
         bool sidesLand;    // Heavy: the side boosters are recovered, the plain booster events are theirs
         Vessel onScreen;   // the booster the camera follows (a Heavy has three), null while it follows the upper stage
-        class Octaweb { public readonly bool[] on = new bool[9]; public float throttle, shown; public bool there; }
+        class Octaweb { public readonly bool[] on = new bool[9]; public float fuel, shown, seen; public bool there; }
         static readonly string[] HeavyBoosters = { "side1", "core", "side2" };
         readonly Octaweb[] webs = { new Octaweb(), new Octaweb(), new Octaweb() };   // the Heavy's three boosters, left to right
         readonly bool[] engines1 = new bool[9];   // octaweb: 0..7 outer ring clockwise from the top, 8 = centre
@@ -111,7 +111,7 @@ namespace FalconTools
 
         // Animated display state (eased towards the live values every frame)
         float d1Spd, d1Alt, d2Spd, d2Alt;
-        float d1Thr, gees;
+        float d1Fuel, fuel1, gees;
         float split;   // 0..1, fading to the two large pictures of a landing
         float apart;   // 0..1, from the single rocket's layout (straight timeline) to the two stages' (arc)
         float fade = 1;   // opacity of what is being drawn
@@ -161,13 +161,15 @@ namespace FalconTools
                 d2Spd = Mathf.Lerp(d2Spd, (float)(separated ? stage2.obt_speed : stage2.srfSpeed) * 3.6f, k);
                 d2Alt = Mathf.Lerp(d2Alt, (float)stage2.altitude, k);
             }
-            Vessel felt = s1 != null ? s1 : stage2;
+            Vessel felt = separated && s1 != null ? s1 : stage2;
             if (felt != null) gees = Mathf.Lerp(gees, (float)felt.geeForce, k);
-            bool burning = cluster > 0;
-            foreach (bool on in engines1) burning |= on;
-            d1Thr = Mathf.Lerp(d1Thr, burning && s1 != null ? s1.ctrlState.mainThrottle : 0, k);
-            foreach (Octaweb w in webs) w.shown = Mathf.Lerp(w.shown, w.throttle, k);
-            apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 1.6f);
+            d1Fuel = Mathf.Lerp(d1Fuel, fuel1, k);
+            foreach (Octaweb w in webs)
+            {
+                w.shown = Mathf.Lerp(w.shown, w.fuel, k);
+                w.seen = Mathf.MoveTowards(w.seen, w.there ? 1 : 0, dt / 0.6f);
+            }
+            apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 2.4f);
             gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
             split = Mathf.MoveTowards(split, SplitReady() ? 1 : 0, dt * 2.5f);
         }
@@ -318,7 +320,7 @@ namespace FalconTools
                         && now - t0 < 3600;
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
-            if (want && (!active || t0 != oldT0)) { happened.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
+            if (want && (!active || t0 != oldT0)) { happened.Clear(); fullTank.Clear(); everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }
             if (want && !active) flight = t0;
             active = Active = want;
             CoreExpended = active && Get(kv, "core", "") == "expended";
@@ -400,6 +402,7 @@ namespace FalconTools
             cluster = -1;
             Vessel s1 = FirstStage();
             if (s1 != null) Mark(s1);
+            if (s1 != null && FindTagged(s1, "core") != null) fuel1 = Fuel(s1, "core");
             if (IsHeavy) for (int i = 0; i < 3; i++) Mark(webs[i], HeavyBoosters[i]);
         }
 
@@ -407,10 +410,10 @@ namespace FalconTools
         void Mark(Octaweb web, string tag)
         {
             for (int i = 0; i < 9; i++) web.on[i] = false;
-            web.throttle = 0;
             Vessel v = FindTagged(tag);
-            web.there = v != null && FindTagged(v, tag).parent != null;
+            web.there = v != null && v == stage2 && FindTagged(v, tag).parent != null;   // gone once it has separated
             if (!web.there) return;
+            web.fuel = Fuel(v, tag);
             foreach (Part p in v.parts)
                 foreach (PartModule pm in p.Modules)
                 {
@@ -418,8 +421,28 @@ namespace FalconTools
                     if (e == null || !e.EngineIgnited || e.finalThrust <= 0.01f || Nearest(v, p) != tag) continue;
                     int[] lit = e.engineID == "AllEngines" ? new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 } : e.engineID == "ThreeLanding" ? new[] { 0, 4, 8 } : e.engineID == "CenterOnly" ? new[] { 8 } : new int[0];
                     foreach (int i in lit) web.on[i] = true;
-                    if (lit.Length > 0) web.throttle = e.currentThrottle;
                 }
+        }
+
+        // Fuel left in a booster, 1 = what it had on the pad. Its control unit sits on the tank or is part of it.
+        float Fuel(Vessel v, string tag)
+        {
+            Part tank = FindTagged(v, tag);
+            if (tank == null) return 0;
+            double amount = Propellant(tank), full;
+            if (amount < 0 && tank.parent != null) amount = Propellant(tank.parent);
+            if (amount < 0) return 0;
+            if (!fullTank.TryGetValue(tag, out full) || amount > full) fullTank[tag] = full = amount;
+            return full > 0 ? (float)(amount / full) : 0;
+        }
+
+        readonly Dictionary<string, double> fullTank = new Dictionary<string, double>();
+
+        static double Propellant(Part p)
+        {
+            foreach (PartResource res in p.Resources)
+                if (res.resourceName == "LiquidFuel" || res.resourceName == "LqdMethane") return res.amount;
+            return -1;
         }
 
         static string Nearest(Vessel v, Part engine)
@@ -577,45 +600,53 @@ namespace FalconTools
             Quad(0, H - 150 * s, W, H, shade, deep);
             GL.End();
 
-            // Up to separation: speed and altitude on the left, G-force and engines on the right. Then stage 1 (its engines and
-            // altitude) on the left and stage 2 (speed and altitude) on the right.
+            // Up to separation: speed and altitude of the rocket on the left, G-force and engines on the right. Then the engines move
+            // over to the left, into the place of the speed, and the gauges of stage 2 come up on the right.
+            // A Heavy shows the engines of its three boosters, so all numbers are on the left; each diagram goes when its booster does.
             Vessel s1 = FirstStage();
-            float ry = H - 94 * s, one = Mathf.Clamp01(1 - 2 * apart), two = Mathf.Clamp01(2 * apart - 1);
-            // A Heavy shows the engines of its three boosters, so all numbers are on the left.
-            bool three = IsHeavy;
-            float a1 = (three ? 114 : 149) * s, a2 = (three ? 270 : 315) * s, a3 = three ? 426 * s : W - 315 * s;
-            if (one > 0)
+            bool three = IsHeavy, left = apart <= 0 || s1 != null;
+            float ry = H - 94 * s, one = Mathf.Clamp01(1 - apart / 0.3f), two = Mathf.Clamp01((apart - 0.6f) / 0.4f);
+            float move = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.15f, 0.65f, apart)), up = ry + (1 - Ease(two)) * 70 * s;
+            float a1 = (three ? Mathf.Lerp(114, 149, move) : 149) * s, a2 = (three ? Mathf.Lerp(270, 315, move) : 315) * s;
+            float a3 = three ? 426 * s : W - 315 * s;
+            float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt, keepSpeed = three ? 1 : one;
+            if (left)
             {
-                fade = one;
-                DrawRing(a1, ry, d1Spd / 8000);
-                DrawRing(a2, ry, d1Alt / 120000);
-                DrawRing(a3, ry, gees / 5);
-                if (!three) { DrawRing(W - 149 * s, ry, d1Thr); DrawEngines(W - 149 * s, ry, engines1); }
-                else for (int i = 0; i < 3; i++)
-                    if (webs[i].there)
-                    {
-                        float x = W - (426 - 156 * i) * s;
-                        DrawRing(x, ry, webs[i].shown);
-                        DrawEngines(x, ry, webs[i].on);
-                    }
+                fade = keepSpeed;
+                DrawRing(a1, ry, speed / 8000);
+                fade = 1;
+                DrawRing(a2, ry, height / 120000);
+                if (!three)
+                {
+                    float x = Mathf.Lerp(W - 149 * s, 149 * s, move);
+                    fade = Mathf.Lerp(0.12f, 1, Mathf.Clamp01((Mathf.Abs(x - W / 2) - 300 * s) / (260 * s)));   // faint while it passes the clock
+                    DrawRing(x, ry, d1Fuel);   // the ring around the engines is the fuel left
+                    DrawEngines(x, ry, engines1);
+                }
             }
+            fade = one;
+            DrawRing(a3, ry, gees / 5);
+            if (three)
+                for (int i = 0; i < 3; i++)
+                {
+                    fade = one * webs[i].seen;
+                    if (fade <= 0) continue;
+                    float x = W - (426 - 156 * i) * s;
+                    DrawRing(x, ry, webs[i].shown);
+                    DrawEngines(x, ry, webs[i].on);
+                }
             fade = two;
-            if (two > 0 && s1 != null)
+            if (stage2 != null)
             {
-                DrawRing(149 * s, ry, d1Thr);
-                DrawEngines(149 * s, ry, engines1);
-                DrawRing(315 * s, ry, d1Alt / 120000);
-            }
-            if (two > 0 && stage2 != null)
-            {
-                DrawRing(W - 315 * s, ry, d2Spd / 28000);
-                DrawRing(W - 149 * s, ry, d2Alt / 200000);
+                DrawRing(W - 315 * s, up, d2Spd / 28000);
+                DrawRing(W - 149 * s, up, d2Alt / 200000);
             }
             fade = 1;
 
-            // Timeline: straight at first, an arc once the stages fly on their own
+            // Timeline: straight at liftoff, slowly bending into an arc as the flight goes on
             float cx = W / 2, top = H - 152 * s;
-            bend = Mathf.Max(0.001f, apart * apart * (3 - 2 * apart));
+            bend = Mathf.Max(0.001f, Mathf.SmoothStep(0, 1, (float)(now - t0) / BendSeconds));
+            lineHalf = three ? Mathf.Lerp(HeavyHalfAngle, ArcHalfAngle, apart) : ArcHalfAngle;
             DrawTimeline(cx, top);
             List<KeyValuePair<string, float>> marks = PlaceEvents(now);
             string next = null;
@@ -624,7 +655,7 @@ namespace FalconTools
             foreach (KeyValuePair<string, float> m in marks)
             {
                 float ang = m.Value;
-                if (Mathf.Abs(ang) > ArcHalfAngle) continue;
+                if (Mathf.Abs(ang) > lineHalf) continue;
                 Vector2 p = OnLine(cx, top, ang, 0);
                 bool done = happened.ContainsKey(m.Key);
                 Circle(p.x, p.y, 6.2f * s, 1.6f * s, new Color(1, 1, 1, Lit(done, ang)), new Color(0.02f, 0.02f, 0.02f));
@@ -637,31 +668,29 @@ namespace FalconTools
             if (split > 0) DrawSplit();
 
             // ---- text
-            if (one > 0)
+            if (left)
             {
-                fade = one;
-                RingText(a1, ry, "SPEED", KmH(d1Spd), "KM/H");
-                RingText(a2, ry, "ALTITUDE", Kilometers(d1Alt), "KM");
-                RingText(a3, ry, "G-FORCE", gees.ToString("F1", CultureInfo.InvariantCulture), "G");
+                fade = keepSpeed;
+                RingText(a1, ry, "SPEED", KmH(speed), "KM/H");
+                fade = 1;
+                RingText(a2, ry, "ALTITUDE", Kilometers(height), "KM");
             }
+            fade = one;
+            RingText(a3, ry, "G-FORCE", gees.ToString("F1", CultureInfo.InvariantCulture), "G");
             fade = two;
-            if (two > 0 && s1 != null)
+            if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
+            if (stage2 != null)
             {
-                RingText(315 * s, ry, "ALTITUDE", Kilometers(d1Alt), "KM");
-                Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
-            }
-            if (two > 0 && stage2 != null)
-            {
-                RingText(W - 315 * s, ry, "SPEED", KmH(d2Spd), "KM/H");
-                RingText(W - 149 * s, ry, "ALTITUDE", Kilometers(d2Alt), "KM");
-                Text(W - 232 * s, H - 27 * s, "STAGE 2", 15, true, TextAnchor.MiddleCenter);
+                RingText(W - 315 * s, up, "SPEED", KmH(d2Spd), "KM/H");
+                RingText(W - 149 * s, up, "ALTITUDE", Kilometers(d2Alt), "KM");
+                Text(W - 232 * s, up + 67 * s, "STAGE 2", 15, true, TextAnchor.MiddleCenter);
             }
             fade = 1;
             for (int i = 0; i < marks.Count; i++)
             {
                 KeyValuePair<string, float> m = marks[i];
                 float a = LabelAlpha(happened.ContainsKey(m.Key), m.Key == next, m.Value);
-                if (Mathf.Abs(m.Value) > ArcHalfAngle || a <= 0) continue;
+                if (Mathf.Abs(m.Value) > lineHalf || a <= 0) continue;
                 Vector2 p = OnLine(cx, top, m.Value, 0);
                 Matrix4x4 keep = GUI.matrix;
                 GUIUtility.RotateAroundPivot(m.Value * bend, p);
@@ -905,7 +934,8 @@ namespace FalconTools
             return new Vector2(cx + r * Mathf.Sin(a), cy - r * Mathf.Cos(a));
         }
 
-        const float LineRadius = 1235;
+        const float LineRadius = 1235, BendSeconds = 220;   // the arc is complete this long after liftoff
+        float lineHalf = ArcHalfAngle;   // degrees of the timeline shown to each side
         float bend;    // 0 = the timeline is straight, 1 = an arc of that radius
 
         // Point of the timeline, `deg` from now measured along the arc, `below` pixels under the line.
@@ -936,7 +966,7 @@ namespace FalconTools
 
         void DrawTimeline(float cx, float top)
         {
-            float span = ArcHalfAngle + 4 * bend;
+            float span = lineHalf + 4 * bend;
             // Faded towards the ends: faint where the events are still to come, solid up to now (0 degrees).
             Func<float, float> ends = deg => Mathf.Clamp01((span - Mathf.Abs(deg)) / 12f);
             if (bend > 0.01f) Line(cx, top, 31 * s, 1.2f * s, -span, span, deg => new Color(1, 1, 1, 0.16f * bend * ends(deg)));
