@@ -133,8 +133,11 @@ namespace FalconTools
             if (cloud == null) cloud = FlameTrench.NewCloud();
             Vector3 north = Vector3.ProjectOnPlane(s.ship.mainBody.bodyTransform.up, up).normalized;
             s.smoke = Ring("landing smoke", on, ground + up * 0.8f, up, north, 2.5f);
-            FlameTrench.Setup(s.smoke, 2, 4.5f, 420, PadWind.At(s.ship) + up * 2);
+            FlameTrench.Setup(s.smoke, 2, 4.5f, 420, PadWind.At(s.ship) + up * 0.8f);
             FlameTrench.Bump(s.smoke);
+            ParticleSystem.CollisionModule hits = s.smoke.collision;
+            hits.collidesWith = 1 << 15;      // the ground only: off the legs, single clouds would bounce high up
+            hits.bounce = 0;
             s.fire = Ring("landing fire", on, ground + up * 0.6f, up, north, 1.2f);
             FlameTrench.Setup(s.fire, 0.15f, 0.4f, 60, up * 3);
             FlameTrench.Burn(s.fire, false);
