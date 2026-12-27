@@ -118,7 +118,7 @@ function webcast {
     if exists(dir + "webcast.txt") { deletepath(dir + "webcast.txt"). }
     log "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl + "title=STARSHIP" + nl + "mission=" + round(orbitAlt / 1000) + " KM ORBIT" + nl
         + "hideui=1" + nl + "views=1" + nl + "hold=0" + nl + "scrub=0" + nl + "final=0" + nl + "holdset=0" + nl + "holdat=0" + nl + "control=0" + nl + "core=recovered" + nl
-        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,SECO,ORBITAL INSERTION,LANDING BURN,LANDING" to dir + "webcast.txt".
+        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,SECO,ORBITAL INSERTION,LANDING BURN,CATCH,DEORBIT BURN,REENTRY" to dir + "webcast.txt".
 }
 
 function flyShip {
@@ -135,6 +135,12 @@ function flyShip {
     lock throttle to thr.
     sas off.     // no steering while the clamps hold: the control wheels would rock the rocket on its mount
     say("rocket " + round(flying) + " t, engines: " + engineMode("Outer")).
+
+    // The heat shield faces away from the tower on the pad: remember which side of the ship that is.
+    local nose is ship:facing:forevector.
+    local shield is vxcl(nose, tagged("mount")[0]:position - tagged("tower_core")[0]:position):normalized.
+    set shieldTurn to vang(shield, ship:facing:topvector) * (choose 1 if vdot(vcrs(shield, ship:facing:topvector), nose) > 0 else -1).
+    if vang(angleaxis(shieldTurn, nose) * shield, ship:facing:topvector) > 5 { set shieldTurn to -shieldTurn. }
 
     // The pair of arms points at 8.5 deg and stands 96 deg open, the widest that fits around that angle.
     local arms is tagged("arms")[0].
@@ -300,8 +306,81 @@ function flyShip {
     mark("SECO-2").
     say("orbit " + km(apoapsis) + " x " + km(periapsis) + " after " + round(time:seconds - ts) + " s on one engine, " + round(ship:mass) + " t").
     lock steering to lookdirup(ship:velocity:orbit, up:vector).
-    wait 20.
+    comeHome().
     webcast(false).
+}
+
+// The way home: coast until the launch site is the right distance ahead, a short burn of one sea level engine, belly first through the air.
+local shieldTurn is 0.
+local entryAngle is 65.   // deg between the nose and the direction of flight
+local leadAngle is 150.   // deg of longitude before the goal where the burn starts
+function bellyFirst {
+    // nose raised above the direction of flight, heat shield into the wind
+    local along is ship:velocity:surface:normalized.
+    local lift is vxcl(along, up:vector):normalized.
+    local n is along * cos(entryAngle) + lift * sin(entryAngle).
+    return lookdirup(n, angleaxis(shieldTurn, n) * vxcl(n, along):normalized).
+}
+function comeHome {
+    // the booster first: it has the camera until it hangs in the arms or is down
+    local ts is time:seconds.
+    wait until time:seconds - ts > 25 and (kuniverse:activevessel = ship or time:seconds - ts > 260).
+    kuniverse:forceactive(ship).
+    wait 5.
+    local ahead is mod(seaPoint:lng - ship:longitude + 720, 360).
+    local rate is 360 / ship:obt:period - 360 / body:rotationperiod.
+    local pause is mod(ahead - leadAngle + 720, 360) / rate.
+    say("coasting " + round(pause / 60, 1) + " min to the deorbit burn, launch site " + round(ahead) + " deg ahead").
+    if pause > 90 {
+        wait until steeringmanager:angleerror < 2 or time:seconds - ts > 400.
+        set kuniverse:timewarp:mode to "RAILS".
+        local goOn is time:seconds + pause - 60.
+        kuniverse:timewarp:warpto(goOn).
+        wait until time:seconds > goOn.
+        wait until kuniverse:timewarp:issettled.
+    }
+    local one is tagged("ship_sea")[0].
+    lock steering to lookdirup(-ship:velocity:orbit, up:vector).
+    wait until mod(seaPoint:lng - ship:longitude + 720, 360) < leadAngle.
+    if addons:tr:available { addons:tr:resetdescentprofile(entryAngle). addons:tr:settarget(seaPoint). }
+    press(one, "enable actuate out").
+    wait 4.
+    one:activate.
+    mark("DEORBIT BURN").
+    set ts to time:seconds.
+    local beyond is 999.
+    lock throttle to 1.
+    until beyond < 0 or periapsis < 0 or time:seconds - ts > 60 {
+        // the predicted landing point comes back along the orbit until it reaches the goal
+        if addons:tr:hasimpact { set beyond to mod(addons:tr:impactpos:lng - seaPoint:lng + 900, 360) - 180. }
+        flightRow(0).
+        wait 0.
+    }
+    lock throttle to 0.
+    one:shutdown.
+    press(one, "disable actuate out").
+    say("deorbit burn " + round(time:seconds - ts, 1) + " s, periapsis " + km(periapsis) + ", " + round(ship:mass) + " t, landing point " + round(beyond, 2) + " deg from the goal").
+    wait 3.
+    set steeringmanager:maxstoppingtime to 3.
+    lock steering to bellyFirst().
+    if altitude > 90000 {
+        wait until steeringmanager:angleerror < 3 or time:seconds - ts > 90.
+        set kuniverse:timewarp:mode to "RAILS".
+        set kuniverse:timewarp:rate to 10.
+        wait until altitude < 75000.
+        kuniverse:timewarp:cancelwarp().
+        wait until kuniverse:timewarp:issettled.
+    }
+    wait until altitude < 70000.
+    mark("REENTRY").
+    say("reentry at " + round(ship:velocity:surface:mag) + " m/s, " + round(-verticalspeed) + " m/s down").
+    until altitude < 200 {
+        local gap is 0.
+        if addons:tr:hasimpact { set gap to horiz(seaPoint:position - addons:tr:impactpos:position) * unit(horiz(ship:velocity:surface)). }
+        flightRow(gap).
+        wait 0.1.
+    }
+    say("ship at 200 m: " + round(-verticalspeed) + " m/s down, " + round(horiz(seaPoint:position):mag) + " m from the goal").
 }
 
 // ---------------------------------------------------------------- booster
