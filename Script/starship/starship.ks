@@ -699,7 +699,7 @@ function flyBooster {
         set thr to 0.
         local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
         wait 2.
-        local held is catching and abs(over()) < 2 and ship:velocity:surface:mag < 0.5.
+        local held is catching and abs(over()) < 2 and ship:velocity:surface:mag < 2.   // it may still swing a little in the arms
         mark(choose "CATCH" if held else "LANDING").
         say((choose "caught" if held else choose "not caught" if catching else "down in the ocean") + ": " + round(over(), 2) + " m above the rails, " + round(off:mag, 2) + " m off, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %").
         unlock steering.
