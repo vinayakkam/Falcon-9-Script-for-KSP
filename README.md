@@ -31,6 +31,10 @@ The communications satellite on station in a 100 km orbit:
 
 ![Satellite with its solar wings open](docs/screenshots/satellite-deployed.jpg)
 
+Super Heavy in the arms of the launch tower, seen from close by and by the tower camera:
+
+![Super Heavy caught by the launch tower](docs/screenshots/starship-booster-catch.jpg)
+
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
 - [Modular Launch Pads](https://github.com/AlphaMensae/Modular-Launch-Pads) with its StagedAnimation plugin and Community Category Kit, for the launch pad on all crafts.
@@ -55,6 +59,7 @@ To pack the zip yourself: `tools/make_release.ps1 -Version 1.0 -Ksp "<KSP instal
 | `GameData/FalconTools/DroneShip.cfg` | `<KSP>/GameData/FalconTools/` (Kerbal Konstructs places Tundra Space Center's barge at a fixed spot in the sea; change its latitude/longitude here to move it) |
 | `GameData/FalconTools/BoosterPlume.cfg` | `<KSP>/GameData/FalconTools/` (engine flames of the boosters, only used with Waterfall) |
 | `GameData/FalconTools/Skins/`, `GameData/FalconTools/Flags/` | `<KSP>/GameData/FalconTools/` (the Jaguar skin and mission flag) |
+| `GameData/FalconTools/Starship.cfg` | `<KSP>/GameData/FalconTools/` (Starship only: control units, heat limits of the parts under the engines, grid fin drag) |
 | `craft/*.craft` | `<KSP>/saves/<save>/Ships/VAB/` |
 | `tools/FalconTools/bin/Release/FalconTools.dll` | `<KSP>/GameData/FalconTools/Plugins/` |
 | `tools/LaunchControl/bin/Release/LaunchControl.exe` | `<KSP>/GameData/FalconTools/LaunchControl/` (Windows; optional, without it the poll is part of the webcast picture) |
@@ -120,6 +125,21 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 - RTLS guidance with Trajectories (the booster is the active vessel): the pad is set as Trajectories target with an engine-first (retrograde) descent profile. Boostback steers along the drag-aware miss, thrusts only within 30 deg of that direction (full within 10 deg), throttles down as the miss shrinks and stops at the smallest miss or at 10 % fuel. Above the air the booster falls without tilt and only uses its thrusters when needed, because they push it off course. Lower down the grid fins tilt the booster up to 10 deg from retrograde (5 deg above 750 m/s) to move the predicted impact, slowly: sharp corrections made it swing until it flipped over. Without Trajectories a flat-earth ballistic estimate is used.
 - The script raises kOS's instructions-per-update setting to 2000 if it is lower; the landing guidance needs it. kOS keeps that setting.
 - Engine modes are set through FalconTools, which reads Tundra's selected engine directly, so a burn never starts on the wrong number of engines.
+
+## Starship
+`craft/Starship.craft` (Block 2, built by `tools/make_starship.py`) flies with `Script/starship/starship.ks`. It launches from its own mount and tower and needs a few more mods: Starship Expansion Project, Starship Launch Expansion, Kerbal Joint Reinforcement Next, Trajectories and Textures Unlimited. The countdown starts by itself, 30 s, as soon as the rocket stands on the pad.
+
+1. **Climb and hot staging**: 33 Raptors, separation at 64 km with the ship's engines already burning.
+2. **Booster return**: flip and boostback right after separation, then the hot staging ring drops into the sea.
+3. **Check 1**: up to here the booster is aimed at the sea. Only with enough fuel, working engines and the right attitude does it burn the rest of the way to the tower, otherwise it lands in the ocean.
+4. **Check 2**: about 500 m up beside the pad. NO GO means a landing next to the tower, GO means that it sinks in front of the open arms and slides in along the middle, its exhaust below them.
+5. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
+
+The booster has been caught once so far, 0.8 m from the middle with 1.6 % fuel left. The ship reached a 138 x 127 km orbit on that flight. The ship's way home (coast on time warp, deorbit burn with one Raptor, belly-first reentry) is written but has not been flown, and it has no landing burn yet.
+
+Two aids to know about, because KSP's physics and the parts do not do it alone:
+- `GameData/FalconTools/Starship.cfg` gives the grid fins more drag than the mod does, to slow the falling booster more like the real one.
+- `TowerCatch.cs` locks the booster to the tower once its pins are on the rails: slower than 3 m/s, tilted less than 4 degrees and within 1.2 m of the middle. After that the booster is recovered.
 
 ## Roles
 Every kOS core boots `0:/falcon/mission.ks`; its name tag picks the role: `upper` (S2 tank), `core` (center booster tank), `side1`/`side2` (Heavy side boosters), `sat1`/`sat2` (satellites). Hullcam cameras are found by the tags `cam_core`, `cam_side1`, `cam_side2`, `cam_engine` and `cam_payload`. To fly another rocket, add kOS cores with these tags. `upper` expects stages in this order: ignition, release, [side booster separation], stage separation, S2 ignition, fairing.
