@@ -76,7 +76,7 @@ namespace FalconTools
             Vector3 wide = ahead * Mathf.Cos(aim) + up * Mathf.Sin(aim);
             float t = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(420, 140, height));
             Vector3 dir = Vector3.Slerp(to.normalized, wide, t);
-            float tele = Mathf.Clamp(2 * Mathf.Atan(45 / to.magnitude) * Mathf.Rad2Deg, 4, 60);
+            float tele = Mathf.Clamp(2 * Mathf.Atan(32 / to.magnitude) * Mathf.Rad2Deg, 1.5f, 60);
             fov = Mathf.Lerp(tele, Mathf.Lerp(84, 66, low), t);
             // The booster never leaves the picture on the way from one to the other.
             float off = Vector3.Angle(dir, to), most = fov * 0.32f;

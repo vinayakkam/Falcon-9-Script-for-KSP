@@ -23,7 +23,8 @@ namespace FalconTools
     {
         public class View { public Vessel vessel; public Part cam; public string pad; public string label; public RenderTexture tex; public float since; public bool ready; }
 
-        const int Width = 640, Height = 360;
+        const int Width = 640, Height = 360, SplitWidth = 1280, SplitHeight = 720;   // small panel, half of the split picture (cropped: Scatterer's sea gets lines in other shapes than 16:9)
+        public static bool Split;              // a landing: two large pictures side by side
         const float FramesPerSecond = 24;      // per panel
         const float LandedSeconds = 12;        // a landed booster stays on screen this long
 
@@ -87,7 +88,7 @@ namespace FalconTools
             Vessel main = FlightGlobals.ActiveVessel;
             if (Webcast.ShowViews && main != null && !MapView.MapIsEnabled)
             {
-                bool heavy = Webcast.IsHeavy;
+                bool heavy = Webcast.IsHeavy, landing;
                 Part ring = Webcast.SepView ? Interstage() : null;
                 // Only two views at stage separation, so that they are large.
                 int max = ring != null ? 2 : MaxViews;
@@ -105,7 +106,7 @@ namespace FalconTools
                     }
                     if (want.Count < 2) want.Add(new View { vessel = v, pad = tag, label = label });
                 }
-                bool landing = want.Count > 0;
+                landing = want.Count > 0;
                 if (landing) max = 2;
                 if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = main, pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
@@ -133,9 +134,11 @@ namespace FalconTools
                     want.Add(w0);
                 }
                 // Onboard camera of the vessel on the main view.
-                Part cam = want.Count < max ? MainCam(main) : null;
+                Part cam = want.Count < max ? MainCam(main, landing) : null;
                 if (cam != null) want.Add(new View { vessel = main, cam = cam, label = "ONBOARD CAMERA" });
             }
+            Split = want.Count == 2 && want.Exists(w => w.pad != null && w.pad != TrackingCamera.Pad);
+            if (Split && want[1].pad == null) want.Reverse();   // the onboard picture on the left
             for (int i = Views.Count - 1; i >= 0; i--)
                 if (Views[i].vessel == null || !want.Exists(w => Same(w, Views[i])))
                 {
@@ -145,11 +148,21 @@ namespace FalconTools
             foreach (View w in want)
             {
                 View old = Views.Find(x => Same(x, w));
-                if (old != null) { old.label = w.label; old.vessel = w.vessel; continue; }
+                int width = Split ? SplitWidth : Width, height = Split ? SplitHeight : Height;
+                if (old != null)
+                {
+                    old.label = w.label; old.vessel = w.vessel;
+                    if (old.tex.width == width) continue;
+                    old.tex.Release(); Destroy(old.tex);
+                    old.tex = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+                    old.ready = false;
+                    continue;
+                }
                 w.since = Time.unscaledTime;
-                w.tex = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
+                w.tex = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
                 Views.Add(w);
             }
+            if (Split && Views.Count == 2 && Views[1].pad == null) Views.Reverse();
         }
 
         // The interstage gets another vessel at the separation: that must not restart its view.
@@ -169,9 +182,9 @@ namespace FalconTools
             return Webcast.FindTagged(v, Webcast.InOrbit && !Webcast.Deorbiting ? "cam_payload" : "cam_engine");
         }
 
-        static Part MainCam(Vessel v)
+        static Part MainCam(Vessel v, bool landing)
         {
-            if (v.LandedOrSplashed && v.situation != Vessel.Situations.PRELAUNCH) return null;
+            if (!landing && v.LandedOrSplashed && v.situation != Vessel.Situations.PRELAUNCH) return null;
             foreach (string tag in new[] { "core", "side1", "side2" })   // the whole rocket on the way up, or a booster
                 if (Webcast.FindTagged(v, tag) != null) return Webcast.FindTagged(v, "cam_" + tag);
             return Webcast.FindTagged(v, "upper") != null ? UpperCam(v) : null;
@@ -344,7 +357,7 @@ namespace FalconTools
             if (lamp != null) lamp.enabled = lit;
             try
             {
-                foreach (Camera c in new[] { stars, planets, local }) { c.targetTexture = v.tex; c.Render(); c.targetTexture = null; }
+                foreach (Camera c in new[] { stars, planets, local }) { c.targetTexture = v.tex; c.aspect = (float)v.tex.width / v.tex.height; c.Render(); c.targetTexture = null; }
             }
             finally
             {
