@@ -15,6 +15,8 @@ local nl is char(10).
 local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point in the sea off the KSC coast
+local dropRing is true.                      // the hot staging ring leaves the booster after the boostback
+local ringShort is 4500.                     // m before the goal, so that the ring falls into the sea
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
 local insertion is 50.                       // m/s left for the single engine after SECO
 local liftoffTWR is 1.55.
@@ -382,19 +384,42 @@ function flyBooster {
     }
     say("flip took " + round(time:seconds - ts, 1) + " s, " + km(altitude) + ", engines: " + engineMode("Middle")).
     set steeringmanager:maxstoppingtime to 4.
-    set m to missVec().
-    set flipDir to unit(m) + up:vector * 0.05.
     mark("BOOSTBACK").
-    local best is m:mag.
-    until m:mag < 120 or (m:mag > best + 250 and best < 6000) or boosterFuel() < 0.04 {
+    function burnBack {   // until the booster would come down within this distance of the goal
+        parameter stopAt, climb.
         set m to missVec().
-        set best to min(best, m:mag).
-        if m:mag > 800 { set flipDir to unit(m) + up:vector * 0.05. }
-        set thr to clamp((30 - vang(ship:facing:forevector, flipDir)) / 20, 0, 1) * clamp(m:mag / 60 / maxAccel(), 0.05, 1).
-        flightRow(m:mag).
-        wait 0.
+        local best is m:mag.
+        until m:mag < stopAt or (m:mag > best + 250 and best < 6000) or boosterFuel() < 0.04 {
+            set m to missVec().
+            set best to min(best, m:mag).
+            if m:mag > 800 { set flipDir to unit(m) + up:vector * climb. }
+            set thr to clamp((30 - vang(ship:facing:forevector, flipDir)) / 20, 0, 1) * clamp((m:mag - stopAt + 120) / 60 / maxAccel(), 0.05, 1).
+            flightRow(m:mag).
+            wait 0.
+        }
+        set thr to 0.
     }
-    set thr to 0.
+    burnBack(choose ringShort if dropRing else 120, 0.05).
+    if dropRing {
+        // The hot staging ring leaves while the impact point is still offshore: the booster stands up, the ring goes off upwards
+        // and falls into the sea. Then a short burn of the center engines brings the booster the rest of the way.
+        set flipDir to up:vector.
+        local ts is time:seconds.
+        until vang(ship:facing:forevector, up:vector) < 20 or time:seconds - ts > 25 { set flipDir to up:vector. flightRow(missVec():mag). wait 0. }
+        tank:getmodule("ModuleDecouple"):doevent("decouple").
+        wait 0.2.
+        set ship:name to "Super Heavy".
+        set ship:type to "Ship".
+        kuniverse:forceactive(ship).
+        mark("RING SEP").
+        say("hot staging ring dropped at " + km(altitude) + ", " + km(missVec():mag) + " short of the goal, " + round(ship:mass) + " t").
+        wait 3.
+        engineMode("Center").
+        set m to missVec().
+        set flipDir to unit(m) + up:vector * 0.35.
+        burnBack(120, 0.35).
+        engineMode("Middle").
+    }
     say("boostback done, impact " + round(missVec():mag) + " m from the landing point, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100) + " %").
 
     // Fall engines first. In the air the body leans away from the point it should move to: the air pushes it over.
