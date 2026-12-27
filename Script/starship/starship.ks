@@ -263,7 +263,7 @@ function flyShip {
         local net is gravity() - vh ^ 2 / radius.
         local left is max(5, sqrt(body:mu / radius) - vh - 35).
         local fall is max(8, (verticalspeed - 40) / (0.5 * max(0.4, net))).
-        set thr to clamp(left / fall / maxAccel(), 0.3, 1).
+        set thr to clamp(left / fall / maxAccel(), 0.2, 1).
         local acc is thr * maxAccel().
         local wantUp is (40 - verticalspeed) / max(6, left / acc) + net * (choose 0.5 if verticalspeed > 40 else 1).
         local want is max(slope - 20, clamp(arcsin(clamp(wantUp / acc, -0.9, 0.9)), -12, 25)).
@@ -557,7 +557,7 @@ function flyBooster {
         local go is m:mag < 400 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25.
         mark("LANDING BURN").
         say("landing burn " + round(over()) + " m above the arms, " + round(ship:velocity:surface:mag) + " m/s, " + round(m:mag) + " m from the point beside the tower, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %, drag area " + round(dragArea) + " m2").
-        local inner is true.
+        local braking is true.
         local decided is false.
         local closing is false.
         local ts is time:seconds.
@@ -572,9 +572,9 @@ function flyBooster {
                 if go { set goal to spot. }
                 say((choose "GO for catch" if go else "NO GO, staying beside the tower") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m to go, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %").
             }
-            if inner and verticalspeed > -slow - 4 and 3 * 535 / ship:mass > 10.5 {
+            if braking and verticalspeed > -slow - 4 and 3 * 535 / ship:mass > 10.5 {
                 engineMode("Center").
-                set inner to false.
+                set braking to false.
                 say("3 engines, " + round(z) + " m above the arms, " + round(off:mag, 1) + " m off").
             }
             local av is 0.

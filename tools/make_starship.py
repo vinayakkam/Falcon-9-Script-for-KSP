@@ -60,7 +60,8 @@ PLACED = {"mount": (0, -11.368477, 0), "base": (-20.838713, 3.900005, -0.56905),
           "arms": (7.52765, 72.278374, 0.968577), "quick": (1.321331, 47.340839, -0.878441)}   # quick: 2.175 m below the usual place, so that its plate meets the port of the Block 2 ship
 
 TOWER = ("plate", "base", "tower", "top", "arms", "quick")
-BOOSTER_FUEL = 1.0       # part of the full tank
+BOOSTER_FUEL = 0.9       # part of the full tank
+SHIP_FUEL = 0.47         # a full ship would be too heavy to land on three engines after its orbit
 GROUND = 7.029            # height of the mount's origin above the ground
 
 
@@ -108,9 +109,10 @@ def build():
         if key == "arms":        # the tower's arms stand wide open for the launch
             out += ["\tMODULE", "\t{", "\t\tname = ModuleSLEController", "\t\tisEnabled = True", "\t\tOpenClose = True", "\t\tCurrentOpenCloseLimit = 96",
                     "\t\tOpenCloseLimit = 96", "\t\tExtensionLimit = 8.5", "\t\tCurrentExtensionLimit = 8.5", "\t}"]
-        if key == "booster":
-            for name, full in (("LqdMethane", 393000), ("Oxidizer", 131000)):
-                out += ["\tRESOURCE", "\t{", "\t\tname = " + name, "\t\tamount = %d" % (full * BOOSTER_FUEL), "\t\tmaxAmount = %d" % full,
+        if key in ("booster", "core"):
+            part_full = BOOSTER_FUEL if key == "booster" else SHIP_FUEL
+            for name, full in (("LqdMethane", 393000), ("Oxidizer", 131000)) if key == "booster" else (("LqdMethane", 100500), ("Oxidizer", 33500)):
+                out += ["\tRESOURCE", "\t{", "\t\tname = " + name, "\t\tamount = %d" % (full * part_full), "\t\tmaxAmount = %d" % full,
                         "\t\tflowState = True", "\t\tisTweakable = True", "\t\thideFlow = False", "\t\tisVisible = True", "\t\tflowMode = Both", "\t}"]
         out.append("}")
     return out, place, lift
