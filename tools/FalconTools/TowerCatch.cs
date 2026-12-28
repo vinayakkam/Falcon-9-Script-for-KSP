@@ -1,4 +1,4 @@
-// The tower catches the Super Heavy booster: when its two catch pins come to rest on the rails of the closed arms, the arms hold it.
+// The tower catches the Super Heavy booster and the ship: when its two catch pins come to rest on the rails of the closed arms, the arms hold it.
 // KSP's own contact between the pins and the moving arms is not steady enough to carry 150 t. The booster still has to bring the pins
 // there by itself, slowly, upright and within about a metre: otherwise nothing holds it.
 // The landing rails on the arms are up for the catch. Once the engines are off they sink, and the booster with them.
@@ -12,10 +12,12 @@ namespace FalconTools
     {
         const string Arms = "SLE.SS.OLIT.MZ", Mount = "SLE.SS.OLM", Booster = "SEP.25.BOOSTER.CORE", Ship = "SHIP.CORE";
         const float PinHeight = 15.74f;     // underside of the pins above the middle of the booster's tank, m
+        const float ShipPinHeight = 13.05f; // the same for the ship
         const float RailHeight = 5.70f;     // top of the rails above the arms' origin while they are down, m
         const float RailTravel = 0.64f;     // how far they can be raised, m
         const float Sideways = 1.2f, Above = 0.12f, Below = 1.0f, Speed = 3, Tilt = 4;
 
+        static float railSpeed = 1;     // the setting before the rails were lowered slowly
         ConfigurableJoint joint;
         Vessel held;
         PartModule rails;
@@ -41,23 +43,30 @@ namespace FalconTools
             if (joint != null && held != null) { Lower(); return; }
             if (joint != null || held != null) return;
             Part arms = null, mount = null, tank = null;
+            bool shipHere = false;
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
             {
                 if (v.packed) continue;
-                bool ship = false;
-                Part a = null, m = null, b = null;
+                Part a = null, m = null, b = null, ship = null;
                 foreach (Part p in v.parts)
                 {
                     if (p.partInfo == null) continue;
                     string n = p.partInfo.name;
-                    if (n.StartsWith(Arms)) a = p; else if (n.StartsWith(Mount)) m = p; else if (n.StartsWith(Booster)) b = p; else if (n.Contains(Ship)) ship = true;
+                    if (n.StartsWith(Arms)) a = p; else if (n.StartsWith(Mount)) m = p; else if (n.StartsWith(Booster)) b = p; else if (n.EndsWith(Ship)) ship = p;
                 }
-                if (ship) continue;
+                if (b != null && ship != null) continue;                    // still one rocket
                 if (a != null && m != null) { arms = a; mount = m; }
                 if (b != null && a == null) tank = b;
+                if (ship != null && a == null && tank == null) { tank = ship; shipHere = true; }
             }
-            if (arms == null || tank == null || mount.rb == null || tank.rb == null) return;
-            Vector3 up = mount.transform.up, pins = tank.transform.position + tank.transform.up * PinHeight;
+            if (arms == null) return;
+            // The rails went down with the last one caught: ready for the next.
+            PartModule stand = Rails(arms);
+            object limit = stand == null ? null : stand.Fields.GetValue("ExtensionLimit");
+            if (limit is float && (float)limit < 1) { stand.Fields.SetValue("ExtensionSpeed", railSpeed); stand.Fields.SetValue("ExtensionLimit", 100f); }
+            if (tank == null || mount.rb == null || tank.rb == null) return;
+            float pinHeight = shipHere ? ShipPinHeight : PinHeight;
+            Vector3 up = mount.transform.up, pins = tank.transform.position + tank.transform.up * pinHeight;
             float height = Vector3.Dot(pins - arms.transform.position, up) - RailHeight - RailTravel * Raised(Rails(arms));
             Vector3 side = Vector3.ProjectOnPlane(pins - mount.transform.position, up);
             Vector3 speed = tank.rb.velocity - mount.rb.velocity;
@@ -108,6 +117,8 @@ namespace FalconTools
             if (!lowering && rails != null && Time.time - since > 1 && (thrust < 1 || Time.time - since > 12))
             {
                 lowering = true;
+                object was = rails.Fields.GetValue("ExtensionSpeed");
+                if (was is float && (float)was > 0.35f) railSpeed = (float)was;
                 rails.Fields.SetValue("ExtensionSpeed", 0.35f);
                 rails.Fields.SetValue("ExtensionLimit", 0f);
                 Debug.Log("[FalconTools] landing rails going down with " + held.vesselName + ", " + thrust.ToString("0") + " kN, " + (Time.time - since).ToString("0.0") + " s after the catch");

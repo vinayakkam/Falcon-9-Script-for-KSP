@@ -19,6 +19,7 @@ local dropRing is true.                      // the hot staging ring leaves the 
 local brakeShort is 900.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
 local checkShort is 4500.                    // m before the goal: here, still aimed at the sea, the booster decides whether it goes to the tower
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
+local towerShip is true.                     // false: the ship does its catch over the sea, without a tower
 local insertion is 50.                       // m/s left for the single engine after SECO
 local liftoffTWR is 1.55.
 local qLimit is 0.20.                        // atm
@@ -126,7 +127,7 @@ function webcast {
     if exists(dir + "webcast.txt") { deletepath(dir + "webcast.txt"). }
     log "active=" + (choose "1" if on else "0") + nl + "t0=" + t0 + nl + "title=STARSHIP" + nl + "mission=" + round(orbitAlt / 1000) + " KM ORBIT" + nl
         + "hideui=1" + nl + "views=1" + nl + "hold=0" + nl + "scrub=0" + nl + "final=0" + nl + "holdset=0" + nl + "holdat=0" + nl + "control=0" + nl + "core=recovered" + nl
-        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,SECO,ORBITAL INSERTION,LANDING BURN,CATCH,DEORBIT BURN,REENTRY,LANDING FLIP,SIMULATED CATCH" to dir + "webcast.txt".
+        + "timeline=STARTUP,LIFTOFF,MAX-Q,MECO,STAGE SEP,BOOSTBACK,SECO,ORBITAL INSERTION,LANDING BURN,CATCH,DEORBIT BURN,REENTRY,LANDING FLIP," + (choose "SHIP CATCH" if towerShip else "SIMULATED CATCH") to dir + "webcast.txt".
 }
 
 function flyShip {
@@ -174,6 +175,9 @@ function flyShip {
     local arms is tagged("arms")[0].
     if exists(dir + "arms_alt.txt") { deletepath(dir + "arms_alt.txt"). }
     log round(body:altitudeof(arms:position), 2) to dir + "arms_alt.txt".    // for the way home, hours later
+    if exists(dir + "ship_spot.txt") { deletepath(dir + "ship_spot.txt"). }
+    local center is body:geopositionof(tagged("core")[0]:position).
+    log round(center:lat, 8) + ";" + round(center:lng, 8) + ";" + round(bearing(horiz(mount:position - tagged("tower_core")[0]:position)), 2) to dir + "ship_spot.txt".
     function fieldOf {
         parameter p, name.
         local i is 0.
@@ -365,15 +369,22 @@ local shieldTurn is 0.
 local entryAngle is 65.   // deg between the nose and the direction of flight
 local padLat is -0.0972.   // launch pad
 local padLng is -74.5577.
-local landingMass is 60.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
+local landingMass is 68.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
 local flipThrow is 150.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
 local shipPoint is latlng(-0.0972, -74.45).
+local shipSpot is latlng(-0.0972, -74.5577).    // where the arms hold it, and the way they open: written down on the pad
+local shipAway is 90.
+function besideTower {     // m in front of the tower
+    parameter far.
+    local one is far / (body:radius + 100) * constant:radtodeg.
+    return latlng(shipSpot:lat + one * cos(shipAway), shipSpot:lng + one * sin(shipAway)).
+}
 local rangeFix is 4.       // deg: belly first it comes down this much before the point that Trajectories predicts at the deorbit burn
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
 local resumed is false.    // loaded from a save in orbit
-local orbitMass is 67.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
+local orbitMass is 72.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
 local leadAngle is 138.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
@@ -405,7 +416,15 @@ function comeHome {
     wait until resumed or time:seconds - ts > 25.
     kuniverse:forceactive(ship).
     set steeringmanager:maxstoppingtime to 0.7.     // turns calmly in space, about 8 deg/s
-    set shipPoint to seaCatchPoint().
+    set towerShip to towerShip and exists(dir + "ship_spot.txt") and exists(dir + "arms_alt.txt").
+    if towerShip {
+        local spot is open(dir + "ship_spot.txt"):readall:string:trim:split(";").
+        set shipSpot to latlng(spot[0]:tonumber(shipSpot:lat), spot[1]:tonumber(shipSpot:lng)).
+        set shipAway to spot[2]:tonumber(90).
+        log "pad_upper=TOWER;" + spot[0] + ";" + spot[1] + ";" + (open(dir + "arms_alt.txt"):readall:string:trim:tonumber(124) - 9.4) + ";" + spot[2] to dir + "webcast.txt".   // for the cameras
+    }
+    set shipPoint to choose besideTower(45) if towerShip else seaCatchPoint().
+    say("flying home to " + (choose "the launch tower" if towerShip else "the sea in front of the pad")).
     wait 5.
     local ahead is mod(shipPoint:lng - ship:longitude + 720, 360).
     local rate is 360 / ship:obt:period - 360 / body:rotationperiod.
@@ -500,8 +519,8 @@ function seaCatchPoint {
 }
 
 // Flown like the real one: it comes in almost empty, falls belly first and steers with its flaps, flips 500 m above the tower
-// on three engines, goes down to two and at last to one, and shuts down where the arms would hold it. There is no tower out
-// there, so the flight termination system ends it then.
+// on three engines and goes down to two. In front of the tower it hovers, slides in between the arms and shuts down when they
+// hold it. Without a GO for the tower it does the same over the sea; there the flight termination system ends the flight.
 function shipLanding {
     local sea is tagged("ship_sea").
     local tank is sea[0]:parent.
@@ -566,6 +585,7 @@ function shipLanding {
         return max(flipAlt, holdAlt + -verticalspeed * 2.2 + verticalspeed ^ 2 / 2 / acc).
     }
     local tankAlt is altitude.
+    local checked is false.
     until tankAlt < flipAt() {
         set tankAlt to body:altitudeof(tank:position).
         local off is offTo(flipThrow).
@@ -576,6 +596,13 @@ function shipLanding {
         local back is -unit(ship:velocity:surface).
         local wanted is unit(up:vector * gravity() + ah).
         local lean is vang(wanted, back).
+        if towerShip and not checked and tankAlt < 8000 {
+            // Still time to turn away: without a GO it comes down over the sea and does the catch without a tower.
+            set checked to true.
+            set towerShip to off:mag < 1900 and vang(ship:facing:forevector, skydive():forevector) < 12 and ship:mass > 58.
+            say("check 1: " + (choose "GO for the tower" if towerShip else "NO GO, over the sea instead") + ", " + round(off:mag) + " m from the flip point, " + round(ship:mass, 1) + " t").
+            if not towerShip { set shipPoint to seaCatchPoint(). }
+        }
         set push to choose wanted if lean < 28 else unit(back * cos(28) + unit(vxcl(back, wanted)) * sin(28)).
         if venting and ship:mass < landingMass { set venting to false. ventEngine:shutdown. lock throttle to 0. say("vented down to " + round(ship:mass, 1) + " t at " + km(altitude)). }
         flightRow(off:mag).
@@ -597,8 +624,15 @@ function shipLanding {
     lock steering to lookdirup(aim, roof).
     local upright is false.
     local lit is 3.
-    local caught is false.
-    until caught or ship:status = "LANDED" or ship:status = "SPLASHED" or time:seconds - flipFrom > 60 {
+    local done is false.
+    local go is true.
+    local sliding is false.
+    local closing is false.
+    local lowering is false.
+    local sitting is false.
+    local closedAt is 0.
+    local stillSince is time:seconds.
+    until done or ship:status = "LANDED" and not closing or ship:status = "SPLASHED" or time:seconds - flipFrom > 110 {
         local z is body:altitudeof(tank:position) - holdAlt.
         local off is offTo(0).
         local hs is horiz(ship:velocity:surface).
@@ -610,7 +644,7 @@ function shipLanding {
             set thr to choose 0.3 if time:seconds - flipFrom < 0.3 else 1.
             if tilt < 25 {
                 set upright to true.
-                set steeringmanager:maxstoppingtime to 3.
+                set steeringmanager:maxstoppingtime to 0.8.     // more and it swings past the attitude it should take
                 set steeringmanager:pitchts to 2.
                 set steeringmanager:yawts to 2.
                 setFlaps(60, 60, 30).
@@ -618,29 +652,68 @@ function shipLanding {
             }
         }
         if upright {
-            // evenly down to a slow sink a little above the catch height; it waits there until it is over the point
+            // Down to a hover in front of the open arms (over the sea: a little above the catch height), then in between them.
             local ready is off:mag < 1.5 and hs:mag < 0.8.
+            if towerShip and go and not sliding {
+                if z < 14 and off:mag < 2.5 and hs:mag < 0.8 and abs(speed) < 1.5 and abs(steeringmanager:rollerror) < 6 {
+                    set sliding to true.
+                    set shipPoint to shipSpot.
+                    set off to offTo(0).
+                    say("check 2: GO for the catch, " + round(z, 1) + " m above the rails, " + round(off:mag, 1) + " m to the middle of the arms, " + round(ship:mass, 1) + " t").
+                } else if ship:mass < 51.5 {
+                    set go to false.
+                    set shipPoint to besideTower(150).
+                    set off to offTo(0).
+                    mark("CATCH ABORTED").
+                    say("check 2: NO GO, down beside the tower, " + round(ship:mass, 1) + " t").
+                }
+            }
             local stay is choose -0.5 if ready or z < 1.5 else 4.
+            if towerShip {
+                set stay to choose 1.5 if sliding and off:mag < 3 else 10.
+                if closing {
+                    if time:seconds - closedAt > 9.5 and (off:mag < 1.1 and hs:mag < 1.2 or ship:mass < 48.3) { set lowering to true. }
+                    if lowering { set stay to -1. }
+                }
+                if not go { set stay to choose 10 if off:mag > 40 else z - max(0, alt:radar - 25). }
+            }
             local av is 0.
-            if speed > 5 and z > 5 { set av to gravity() + (speed ^ 2 - 4) / 2 / max(1, z - 4). }
+            if speed > 5 and z > stay + 1 { set av to gravity() + (speed ^ 2 - 4) / 2 / max(1, z - stay). }
             else { set av to gravity() + (clamp(-0.4 * (z - stay), -3, 1.5) - verticalspeed) * 1.2. }
+            // The ship leans over later than it is told and overshoots: it steers by where it will be, and takes the lean it still has into account.
+            local push is horiz(ship:facing:forevector) * gravity() / max(0.7, vdot(ship:facing:forevector, up:vector)).
             local ah is v(0, 0, 0).
             if speed > 10 {
-                local tgo is max(2.5, 2 * z / (speed + 2)).
+                local tgo is max(9, 2 * z / (speed + 2)).
                 set ah to off * (6 / tgo ^ 2) - hs * (4 / tgo).
+                set ah to ah - (push * av / gravity() - ah) * 0.36.
             } else {
-                // it leans over later than it is told: steer by where it will be
-                local soon is off - hs * 0.8.
-                set ah to unit(soon) * min(6, 0.4 * soon:mag) - hs.
+                local soon is off - hs * 1.2.
+                set ah to (unit(soon) * min(choose 4 if sliding else 6, 0.35 * soon:mag) - hs) * 0.9 - push * 1.2.
             }
-            local most is max(6, av) * tan(choose 28 if z > 120 else choose 18 if z > 15 else 10).
+            local most is max(6, av) * tan(choose 22 if z > 120 else choose 12 if z > 15 else choose 3 if closing else 6).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
-            // three engines, then two, and one for the last moment
+            set roof to angleaxis(shieldTurn, aim) * vxcl(aim, heading(shipAway, 0):vector):normalized.    // turned like on the pad: catch pins over the rails
+            // three engines, then two; over the sea one for the last moment
             if lit = 3 and speed < 35 and av * ship:mass < 2 * 531 * 0.85 { set lit to 2. sea[2]:shutdown. say("2 engines, " + round(z) + " m above the catch height"). }
-            if lit = 2 and ready and z < 1.5 and abs(speed) < 1.5 { set lit to 1. sea[1]:shutdown. say("1 engine, " + round(z, 1) + " m above the catch height"). }
+            if not towerShip and lit = 2 and ready and z < 1.5 and abs(speed) < 1.5 { set lit to 1. sea[1]:shutdown. say("1 engine, " + round(z, 1) + " m above the catch height"). }
             set thr to clamp(av * ship:mass / max(1, ship:availablethrust) / max(0.7, cos(tilt)), 0.05, 1).
-            if z < 0.3 { set caught to true. }
+            if towerShip {
+                if sliding and not closing and off:mag < 1.5 and hs:mag < 0.8 and z < 3 {
+                    set closing to true.
+                    set closedAt to time:seconds.
+                    if exists(dir + "caught.txt") { deletepath(dir + "caught.txt"). }
+                    log "close" to dir + "tower.txt".
+                    say("arms closing, " + round(z, 1) + " m above the rails, " + round(off:mag, 2) + " m off, " + round(ship:mass, 1) + " t").
+                }
+                // held: no more steering, the weight goes onto the rails, then the engines go out
+                if not (closing and z < 1.2 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
+                else { set aim to ship:facing:forevector. set thr to min(thr, 0.4). }
+                if time:seconds - stillSince > 0.7 { set sitting to true. }
+                if sitting or closing and z < -4 { set done to true. }
+            }
+            else if z < 0.3 and (ready or z < -4) { set done to true. }
         }
         flightRow(off:mag).
         wait 0.
@@ -651,9 +724,10 @@ function shipLanding {
     unlock steering.
     local off is offTo(0).
     // only a catch if the arms could really have held it: over the point and slow (not when it ran out of fuel)
-    set caught to caught and off:mag < 3 and abs(verticalspeed) < 3 and groundspeed < 2.
-    if caught { mark("SIMULATED CATCH"). }
-    say((choose "simulated catch" if caught else "no catch") + ", engines off after " + round(time:seconds - flipFrom, 1) + " s: " + round(z, 1) + " m above the catch height, " + round(off:mag, 1) + " m off, " + round(-verticalspeed, 1) + " m/s down, " + round(groundspeed, 1) + " m/s sideways, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass, 1) + " t").
+    local caught is sitting or not towerShip and done and off:mag < 3 and abs(verticalspeed) < 3 and groundspeed < 2.
+    if caught { mark(choose "SHIP CATCH" if towerShip else "SIMULATED CATCH"). }
+    say((choose (choose "caught by the tower" if towerShip else "simulated catch") if caught else "no catch") + ", engines off after " + round(time:seconds - flipFrom, 1) + " s: " + round(z, 1) + " m above the catch height, " + round(off:mag, 1) + " m off, " + round(-verticalspeed, 1) + " m/s down, " + round(groundspeed, 1) + " m/s sideways, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass, 1) + " t").
+    if towerShip { return. }
     wait 1.5.
     say("flight termination, " + round(altitude) + " m above the sea").
     if homeconnection:isconnected { log "1" to dir + "fts_ship.txt". }
@@ -1040,12 +1114,12 @@ function deluge {   // the water of mount and plate: the first engine on each is
     }
     return done.
 }
-function boosterNear {   // on its way back to the tower; at liftoff the booster is still part of "Starship"
-    for t in shiplist() { if t:name = "Super Heavy" and t:distance < 2500 { return true. } }
+function comingBack {   // on its way back to the tower; at liftoff the booster is still part of "Starship", and the tower part of it too
+    for t in shiplist() { if (t:name = "Super Heavy" or t:name = "Starship" and ship:name = "Launch tower" and t:verticalspeed < -5) and t:distance < 2500 { return true. } }
     return false.
 }
 function flyMount {
-    if tagged("upper"):length = 0 and tagged("core"):length = 0 and boosterNear() { return. }   // woken up by the returning booster
+    if tagged("upper"):length = 0 and tagged("core"):length = 0 and (ship:name = "Launch tower" or comingBack()) { return. }   // woken up by the returning booster or ship
     wait until tagged("upper"):length = 0 and tagged("core"):length = 0.
     set ship:name to "Launch tower".
     set ship:type to "Base".
@@ -1069,7 +1143,10 @@ function flyTower {
     // The landing rails on the arms stand up to meet the catch pins, the booster's weight lowers them later (TowerCatch.cs). They go up
     // right away: the tower sleeps while the booster is far away and wakes up only a few seconds before it slides in.
     if press(tagged("arms")[0], "raise landing rails") { say("landing rails up"). }
-    wait until boosterNear() or exists(dir + "tower.txt").
+    // Caught the booster before: the arms open again for the ship.
+    if press(tagged("arms")[0], "open arms") { say("arms open"). }
+    if exists(dir + "tower.txt") { deletepath(dir + "tower.txt"). }
+    wait until comingBack() or exists(dir + "tower.txt").
     // Water on the mount and the plate under the hovering booster, refilled while it runs.
     local jets is deluge("activate engine").
     for p in list("mount", "plate") { press(tagged(p)[0], "reload water"). }

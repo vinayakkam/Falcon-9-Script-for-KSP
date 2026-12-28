@@ -37,7 +37,7 @@ namespace FalconTools
         public static string Label(string tag, Vessel v)
         {
             string name; double lat, lon, alt;
-            if (v == null || !v.loaded || Webcast.FindTagged(v, "upper") != null || tag != "core" && Webcast.FindTagged(v, "core") != null) return null;
+            if (v == null || !v.loaded || tag != "upper" && Webcast.FindTagged(v, "upper") != null || tag == "upper" && Webcast.FindTagged(v, "core") != null || tag != "core" && Webcast.FindTagged(v, "core") != null) return null;
             if (!Target(tag, out name, out lat, out lon, out alt)) return null;
             Vector3d pad = v.mainBody.GetWorldSurfacePosition(lat, lon, alt);
             Vector3d up = (pad - v.mainBody.position).normalized, to = (Vector3d)v.CoM - pad;
@@ -117,7 +117,7 @@ namespace FalconTools
         {
             Vector3 pos; Quaternion rot; float fov;
             if (!Webcast.TowerCatch || v == null || !v.loaded || !MastPose(v, out pos, out rot, out fov)) return mastOn = false;
-            Part tank = Webcast.FindTagged(v, "core");
+            Part tank = Webcast.FindTagged(v, Webcast.TowerTag);
             if (tank == null) return mastOn = false;
             Vector3 top = tank.transform.position + (Vector3)v.upAxis * BoosterTop - pos;
             float off = Vector3.Angle(rot * Vector3.forward, top);
@@ -130,8 +130,8 @@ namespace FalconTools
         {
             pos = Vector3.zero; rot = Quaternion.identity; fov = MastView;
             string name; double lat, lon, alt, facing = 0;
-            if (!Target("core", out name, out lat, out lon, out alt)) return false;
-            string[] spec = Webcast.Pads["core"].Split(';');
+            if (!Target(Webcast.TowerTag, out name, out lat, out lon, out alt)) return false;
+            string[] spec = Webcast.Pads[Webcast.TowerTag].Split(';');
             if (spec.Length > 4) Number(spec[4], out facing);
             CelestialBody body = v.mainBody;
             Vector3 caught = body.GetWorldSurfacePosition(lat, lon, alt), up = (caught - (Vector3)body.position).normalized;

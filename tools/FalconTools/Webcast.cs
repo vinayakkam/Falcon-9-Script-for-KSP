@@ -259,7 +259,9 @@ namespace FalconTools
 
         // Whose speed, altitude and engines the left block shows.
         bool IsStarship { get { return title.StartsWith("STARSHIP"); } }
-        public static bool TowerCatch { get { return Pads.ContainsKey("core") && Pads["core"].StartsWith("TOWER"); } }   // its booster is on the way to the tower
+        // The stage that the tower is to catch: the booster, and hours later the ship.
+        public static string TowerTag { get { return Pads.ContainsKey("upper") && Pads["upper"].StartsWith("TOWER") ? "upper" : "core"; } }
+        public static bool TowerCatch { get { return Pads.ContainsKey(TowerTag) && Pads[TowerTag].StartsWith("TOWER"); } }   // its booster is on the way to the tower
 
         string FirstStageLabel(Vessel v)
         {

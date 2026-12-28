@@ -30,7 +30,7 @@ namespace FalconTools
 
         public static readonly List<View> Views = new List<View>();
         static readonly string[] Tags = { "sat2", "sat1", "upper", "core", "side1", "side2" };
-        static readonly string[] Boosters = { "core", "side1", "side2" };
+        static readonly string[] Boosters = { "core", "side1", "side2", "upper" };     // whatever comes in to a landing spot
         const int MaxViews = 3;
         readonly Dictionary<string, float> landedAt = new Dictionary<string, float>();
         Camera stars, planets, local;
@@ -109,7 +109,7 @@ namespace FalconTools
                 landing = want.Count > 0;
                 if (landing) max = 2;
                 // The catch: the camera at the tower on one half, the booster from close by on the other.
-                if (Webcast.TowerCatch && want.Count == 1) want.Add(new View { vessel = want[0].vessel, label = "SUPER HEAVY" });
+                if (Webcast.TowerCatch && want.Count == 1) want.Add(new View { vessel = want[0].vessel, label = Webcast.TowerTag == "upper" ? "STARSHIP" : "SUPER HEAVY" });
                 if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = TrackingCamera.Target(main), pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
