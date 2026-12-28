@@ -404,6 +404,7 @@ function comeHome {
     local ts is time:seconds.
     wait until resumed or time:seconds - ts > 25.
     kuniverse:forceactive(ship).
+    set steeringmanager:maxstoppingtime to 0.7.     // turns calmly in space, about 8 deg/s
     set shipPoint to seaCatchPoint().
     wait 5.
     local ahead is mod(shipPoint:lng - ship:longitude + 720, 360).
@@ -464,7 +465,6 @@ function comeHome {
     press(one, "disable actuate out").
     say("deorbit burn " + round(time:seconds - ts, 1) + " s, periapsis " + km(periapsis) + ", " + round(ship:mass) + " t, landing point " + round(beyond, 2) + " deg from the goal").
     wait 3.
-    set steeringmanager:maxstoppingtime to 3.
     lock steering to bellyFirst().
     if altitude > 90000 {
         wait until steeringmanager:angleerror < 3 or time:seconds - ts > 90.
@@ -476,6 +476,7 @@ function comeHome {
     }
     wait until altitude < 70000.
     mark("REENTRY").
+    set steeringmanager:maxstoppingtime to 3.
     rcs on.      // the thrusters steer while the air is thin, and help the flaps further down
     setFlaps(flapFwd, flapAft, 30).
     local steering4 is 0.
