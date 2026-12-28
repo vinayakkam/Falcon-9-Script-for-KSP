@@ -11,7 +11,7 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class RaptorStart : MonoBehaviour
     {
-        const float Step = 0.05f, StepCenter = 0.1f, Pause = 0.15f;    // s from one engine to the next, and between two halves of a ring
+        const float Step = 0.05f, StepCenter = 0.1f, Pause = 0.4f;     // s from one engine to the next, and between two halves of a ring
 
         class Ring
         {

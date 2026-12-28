@@ -198,7 +198,7 @@ function flyShip {
     mark("STARTUP").
     set thr to 0.1.
     tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):doaction("activate engine", true).
-    local groups is list(list(2.6, "Middle"), list(1.8, "Outer")).
+    local groups is list(list(2.6, "Middle"), list(1.45, "Outer")).
     until time:seconds > t0 {
         if groups:length > 0 and t0 - time:seconds < groups[0][0] {
             say("engines: " + engineMode(groups[0][1]) + ", " + round(ship:availablethrust) + " kN").
@@ -249,8 +249,8 @@ function flyShip {
         engineMode(next).
         set thr to full.
     }
-    ringOut("OuterTwenty", 1.2, 0.4, "Middle").
-    ringOut("MiddleTen", 0.7, 0.25, "Center").
+    ringOut("OuterTwenty", 1.45, 0.4, "Middle").
+    ringOut("MiddleTen", 0.95, 0.25, "Center").
     say("MECO at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, apogee " + km(apoapsis) + ", engines: " + engineMode("Center")).
     local hold is ship:facing.
     lock steering to hold.
@@ -680,12 +680,12 @@ function flyBooster {
                 say((choose "check 2: GO for catch" if go else choose "check 2: NO GO, landing beside the tower" if catching else "ocean landing") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %, pins " + round(rollOff(), 1) + " deg off").
             }
             // Center three, then five and five of the middle ten (RaptorStart.cs), and out again the same way.
-            if not tenOn and time:seconds - ts > 0.35 { engineMode("Middle"). set tenOn to true. }
+            if not tenOn and time:seconds - ts > 0.5 { engineMode("Middle"). set tenOn to true. }
             if braking and tenOut = 0 and z < slowAt and 3 * 535 / ship:mass > 11.3 {
                 set tenOut to time:seconds.
                 if homeconnection:isconnected { log "MiddleTen" to dir + "engines.txt". }
             }
-            if braking and tenOut > 0 and time:seconds - tenOut > 0.7 {
+            if braking and tenOut > 0 and time:seconds - tenOut > 0.95 {
                 engineMode("Center").
                 set braking to false.
                 set steeringmanager:pitchts to 1.5.
