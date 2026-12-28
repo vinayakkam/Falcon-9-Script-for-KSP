@@ -40,7 +40,7 @@ namespace FalconTools
             painter = new System.Threading.Thread(() =>
             {
                 pictures = FrostSkin.Pictures(IceWide, IceHigh, 1.3, Stages);
-                solidPictures = FrostSkin.Solid(IceWide, IceHigh, 1.0, 10, Stages);
+                solidPictures = FrostSkin.Solid(2 * IceWide, 2 * IceHigh, 1.0, 10, Stages);
                 chips = FrostSkin.Chips(128);
             }) { IsBackground = true };
             painter.Start();
@@ -541,7 +541,8 @@ namespace FalconTools
             stages = new Texture2D[Stages];
             for (int i = 0; i < Stages; i++)
             {
-                Texture2D tex = new Texture2D(IceWide, IceHigh, TextureFormat.RGBA32, true) { anisoLevel = 4 };
+                int fine = painted[i].Length > 4 * IceWide * IceHigh ? 2 : 1;
+                Texture2D tex = new Texture2D(fine * IceWide, fine * IceHigh, TextureFormat.RGBA32, true) { anisoLevel = 8 };
                 tex.LoadRawTextureData(FlameTrench.WithMips(painted[i], tex));
                 tex.Apply(true);
                 stages[i] = tex;

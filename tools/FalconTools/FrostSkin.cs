@@ -57,14 +57,16 @@ namespace FalconTools
                     double bend = 0.10 * (Fbm(cx * 2, up * 1.7, cz * 2, 301, 3) - 0.5), bx = cx + bend, bz = cz - bend;
                     double wide = Fbm(bx * 8, up * 0.5, bz * 8, 153, 4), fine = Fbm(bx * 17, up * 1.1, bz * 17, 157, 3), grain = Fbm(cx * 70, up * 70, cz * 70, 171, 2);
                     double runs = Step((Fbm(cx * 4, up * 1.8, cz * 4, 317, 3) - 0.38) / 0.3);
-                    // the frost line: a soft fade, drawn out into tongues
-                    double level = 0.02 + 0.10 * wide + 0.05 * (fine - 0.5);
-                    double line = Step((1 - v - level) / 0.13) * Step((v - 0.006 * fine) / 0.02);
+                    // crystals: fine grains, clumped together into a crust where the frost is thick
+                    double clump = Fbm(cx * 26, up * 22, cz * 26, 331, 3), crystal = 1 - Math.Abs(2 * Fbm(cx * 95, up * 95, cz * 95, 347, 2) - 1);
+                    // the frost line: ragged and soft, drawn out into tongues, with loose specks above it
+                    double level = -0.01 + 0.17 * wide + 0.09 * (fine - 0.5) + 0.07 * (patch - 0.5) + 0.05 * (clump - 0.5);
+                    double line = Step((1 - v - level) / 0.10) * Step((v - 0.006 * fine) / 0.02);
                     double at = v * rings, ring = Math.Floor(at), weld = Math.Abs(at - Math.Round(at)) / rings * h;
-                    double thick = 0.80 - 0.20 * v + 0.75 * (cloud - 0.5) + 0.45 * (patch - 0.5) + 0.05 * (Hash((int)ring, 3, 0, 199) - 0.5);
+                    double thick = 0.80 - 0.20 * v + 0.95 * (cloud - 0.5) + 0.55 * (patch - 0.5) + 0.42 * (clump - 0.5) + 0.05 * (Hash((int)ring, 3, 0, 199) - 0.5);
                     thick -= runs * (0.30 * Step((wide - 0.48) / 0.34) * (0.4 + 0.6 * v) + 0.18 * Step((fine - 0.5) / 0.35));
-                    thick += 0.16 * (grain - 0.5) - 0.09 * Step((patch - 0.35) / 0.3) * Step(1 - weld / 1.8);
-                    all[y * w + x] = (float)(line * Math.Max(0.10, Math.Min(0.94, thick)));
+                    thick += 0.16 * (grain - 0.5) + 0.34 * (crystal - 0.72) - 0.09 * Step((patch - 0.35) / 0.3) * Step(1 - weld / 1.8);
+                    all[y * w + x] = (float)(line * Math.Max(0.06, 0.97 * (1 - Math.Exp(-1.9 * Math.Max(0, thick) * Math.Max(0, thick) * 1.35))));
                     crack[y * w + x] = (float)(0.6 * Fbm(cx * 6, up * 5, cz * 6, 61, 4) + 0.4 * Fbm(cx * 2, up * 1.6, cz * 2, 67, 3));
                 }
             });
@@ -73,7 +75,7 @@ namespace FalconTools
             {
                 double edge = 0.72 - 0.50 * k / Math.Max(1, count - 1);
                 for (int i = 0; i < ice.Length; i++) ice[i] = (float)(all[i] * (k == 0 ? 1 : 1 - 0.93 * Step((crack[i] - edge) / 0.09)));
-                pictures[k] = Paint(ice, w, h, 0.95, 0.35);
+                pictures[k] = Paint(ice, w, h, 0.97, 0.55);
             }
             return pictures;
         }
