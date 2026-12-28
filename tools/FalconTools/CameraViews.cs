@@ -141,7 +141,7 @@ namespace FalconTools
             }
             Split = want.Count == 2 && want.Exists(w => w.pad != null && w.pad != TrackingCamera.Pad);
             if (Split && want[1].pad == null) want.Reverse();   // the onboard picture on the left
-            if (Split && Webcast.TowerCatch && PadCamera.MastWanted(want[0].vessel)) want.Add(new View { vessel = want[0].vessel, pad = PadCamera.Mast, label = "TOWER TOP CAMERA" });
+            if (Split && Webcast.TowerCatch && want[0].pad == null && PadCamera.MastWanted(want[0].vessel)) want[0] = new View { vessel = want[0].vessel, pad = PadCamera.Mast, label = "TOWER TOP CAMERA" };    // for the last metres instead of the close view
             for (int i = Views.Count - 1; i >= 0; i--)
                 if (Views[i].vessel == null || !want.Exists(w => Same(w, Views[i])))
                 {

@@ -105,7 +105,7 @@ namespace FalconTools
             rot = Quaternion.LookRotation(dir, up);
         }
 
-        // On a mast above the launch tower, looking down on the arms and the booster between them. Shown for the last metres of the catch.
+        // On a mast above the launch tower, looking down on the arms and the booster between them. It takes the place of the booster's own view for the last metres of the catch.
         public const string Mast = "tower_top";
         static Part towerTop;
 
