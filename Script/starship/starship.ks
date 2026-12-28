@@ -133,7 +133,9 @@ function webcast {
 function flyShip {
     if ship:partstagged("mount"):length = 0 {
         // Loaded from a save after hot staging: the clock goes on and the ship flies home.
-        if ship:partstagged("booster_engines"):length > 0 or periapsis < 0 or altitude < 70000 { say("no launch mount: nothing to do"). return. }
+        // For tests the ship can also be loaded while it falls towards the tower.
+        local falling is ship:partstagged("booster_engines"):length = 0 and altitude > 4000 and altitude < 25000 and verticalspeed < -50.
+        if not falling and (ship:partstagged("booster_engines"):length > 0 or periapsis < 0 or altitude < 70000) { say("no launch mount: nothing to do"). return. }
         set t0 to time:seconds - missiontime.
         webcast(true).
         // The overlay goes by what has happened so far, and a save doesn't keep that: the usual times of the way up.
@@ -147,6 +149,18 @@ function flyShip {
         if vang(angleaxis(shieldTurn, n) * windward, ship:facing:topvector) > 5 { set shieldTurn to -shieldTurn. }
         local seen is shieldTurn.
         set shieldTurn to round(shieldTurn / 90) * 90.      // it floats a few degrees off; taken over, that pushes it to one side all the way down
+        if falling {
+            say("loaded while falling, " + km(altitude) + ", " + round(ship:mass, 1) + " t, heat shield turned " + shieldTurn + " deg (looks like " + round(seen, 1) + ")").
+            sas off.
+            rcs on.
+            aimForTower().
+            set steeringmanager:maxstoppingtime to 3.
+            setFlaps(flapFwd, flapAft, 30).
+            shipLanding().
+            wait 30.
+            webcast(false).
+            return.
+        }
         say("back in orbit " + km(apoapsis) + " x " + km(periapsis) + ", " + round(ship:mass, 1) + " t, heat shield turned " + shieldTurn + " deg (looks like " + round(seen, 1) + ")").
         sas off.
         lock steering to bellyFirst().
@@ -415,12 +429,8 @@ function setFlaps {   // deg folded (0 spread out, 90 folded away): forward pair
         }
     }
 }
-function comeHome {
-    // the booster first: it has the camera until it hangs in the arms or is down
-    local ts is time:seconds.
-    wait until resumed or time:seconds - ts > 25.
-    kuniverse:forceactive(ship).
-    set steeringmanager:maxstoppingtime to 0.7.     // turns calmly in space, about 8 deg/s
+// Where the tower holds the ship, remembered on the pad.
+function aimForTower {
     set towerShip to towerShip and exists(dir + "ship_spot.txt") and exists(dir + "arms_alt.txt").
     if towerShip {
         local spot is open(dir + "ship_spot.txt"):readall:string:trim:split(";").
@@ -429,6 +439,15 @@ function comeHome {
         log "pad_upper=TOWER;" + spot[0] + ";" + spot[1] + ";" + (open(dir + "arms_alt.txt"):readall:string:trim:tonumber(124) - 9.4) + ";" + spot[2] to dir + "webcast.txt".   // for the cameras
     }
     set shipPoint to choose besideTower(45) if towerShip else seaCatchPoint().
+}
+
+function comeHome {
+    // the booster first: it has the camera until it hangs in the arms or is down
+    local ts is time:seconds.
+    wait until resumed or time:seconds - ts > 25.
+    kuniverse:forceactive(ship).
+    set steeringmanager:maxstoppingtime to 0.7.     // turns calmly in space, about 8 deg/s
+    aimForTower().
     say("flying home to " + (choose "the launch tower" if towerShip else "the sea in front of the pad")).
     wait 5.
     local ahead is mod(shipPoint:lng - ship:longitude + 720, 360).
@@ -644,6 +663,26 @@ function shipLanding {
     local sitting is false.
     local closedAt is 0.
     local stillSince is time:seconds.
+    // Ten times a second: how the ship turns, and what it is told, in the plane of the fall (+ is east) and across it.
+    local flipLog is dir + "flip.csv".
+    if exists(flipLog) { deletepath(flipLog). }
+    log "t,z,tiltE,tiltN,rateE,rateN,aimE,aimN,wantP,wantY,thr,vE,vN,vDown,offE,offN,mass,gimbal" to flipLog.
+    local nextFlip is 0.
+    function flipRow {
+        if time:seconds < nextFlip or time:seconds - flipFrom > 40 { return. }
+        set nextFlip to time:seconds + 0.09.
+        local u is up:vector.
+        local n is north:vector.
+        local e is vcrs(u, n).
+        local f is ship:facing:forevector.
+        local w is ship:angularvel * constant:radtodeg.
+        local o is offTo(0).
+        local vel is ship:velocity:surface.
+        log list(round(time:seconds - flipFrom, 2), round(body:altitudeof(tank:position) - holdAlt, 1), round(arctan2(vdot(f, e), vdot(f, u)), 1), round(arctan2(vdot(f, n), vdot(f, u)), 1),
+            round(vdot(w, n), 1), round(vdot(w, e), 1), round(arctan2(vdot(aim, e), vdot(aim, u)), 1), round(arctan2(vdot(aim, n), vdot(aim, u)), 1),
+            round(steeringmanager:pitchpid:output, 3), round(steeringmanager:yawpid:output, 3), round(thr, 2), round(vdot(vel, e), 1), round(vdot(vel, n), 1), round(-verticalspeed, 1),
+            round(vdot(o, e), 1), round(vdot(o, n), 1), round(ship:mass, 1), round(sea[0]:gimbal:limit)):join(",") to flipLog.
+    }
     until done or ship:status = "LANDED" and not closing or ship:status = "SPLASHED" or time:seconds - flipFrom > 110 {
         local z is body:altitudeof(tank:position) - holdAlt.
         local off is offTo(0).
@@ -736,6 +775,7 @@ function shipLanding {
             }
             else if z < 0.3 and (ready or z < -4) { set done to true. }
         }
+        flipRow().
         flightRow(off:mag).
         wait 0.
     }
