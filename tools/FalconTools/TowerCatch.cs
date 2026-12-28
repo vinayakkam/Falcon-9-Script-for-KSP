@@ -71,11 +71,25 @@ namespace FalconTools
             joint.xMotion = joint.yMotion = joint.zMotion = joint.angularXMotion = joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Locked;
             joint.breakForce = joint.breakTorque = float.PositiveInfinity;
             held = tank.vessel;
+            // From now on the joint carries it. Its contacts with the arms would only work against that.
+            Collider[] tower = Colliders(arms.vessel), booster = Colliders(held);
+            foreach (Collider a in tower) foreach (Collider b in booster) Physics.IgnoreCollision(a, b);
+            // The booster waits for this before it shuts its engines down.
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Files.Dir, "caught.txt"), "caught");
             rails = Rails(arms);
             drop = 0; gap = height; since = Time.time; lowering = false;
             raised = Raised(rails);
             Debug.Log("[FalconTools] tower caught " + held.vesselName + ": " + side.magnitude.ToString("0.00") + " m off, " + height.ToString("0.00") + " m above the rails, "
                 + speed.magnitude.ToString("0.0") + " m/s, tilt " + Vector3.Angle(tank.transform.up, up).ToString("0.0") + " deg");
+        }
+
+        static Collider[] Colliders(Vessel v)
+        {
+            System.Collections.Generic.List<Collider> all = new System.Collections.Generic.List<Collider>();
+            foreach (Part p in v.parts)
+                foreach (Collider c in p.GetComponentsInChildren<Collider>())
+                    if (c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy) all.Add(c);
+            return all.ToArray();
         }
 
         float raised;

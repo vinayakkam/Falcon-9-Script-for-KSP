@@ -724,11 +724,12 @@ function flyBooster {
             if sliding and not closing and off:mag < 3 and hs:mag < 1.5 {
                 set closing to true.
                 set closedAt to time:seconds.
+                if exists(dir + "caught.txt") { deletepath(dir + "caught.txt"). }
                 log "close" to dir + "tower.txt".
                 say("arms closing, " + round(z, 1) + " m above the rails, " + round(off:mag, 2) + " m off, " + round(-verticalspeed, 1) + " m/s").
             }
-            // The engines burn until the booster really sits on the rails: it is told to sink, but it has stood still for a while.
-            if not (closing and z < 0.6 and abs(verticalspeed) < 0.15 and hs:mag < 0.3) { set stillSince to time:seconds. }
+            // The engines burn until the booster really sits on the rails (TowerCatch.cs says so), and a moment longer.
+            if not (closing and z < 1.2 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
             if time:seconds - stillSince > 0.7 { set sitting to true. break. }
             flightRow(off:mag).
             wait 0.
@@ -738,7 +739,7 @@ function flyBooster {
         if sitting { say("sitting on the rails, engines off: " + round(over(), 2) + " m above them, " + round(boosterFuel() * 100, 1) + " % fuel"). }
         local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
         wait 1.5.
-        local held is sitting and abs(over()) < 2 and ship:velocity:surface:mag < 2.   // it may still swing a little in the arms
+        local held is sitting and abs(over()) < 2.
         mark(choose "CATCH" if held else "LANDING").
         say((choose "caught" if held else choose "not caught" if catching else "down in the ocean") + ": " + round(over(), 2) + " m above the rails, " + round(off:mag, 2) + " m off, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %").
         unlock steering.
