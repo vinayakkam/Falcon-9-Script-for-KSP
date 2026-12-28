@@ -134,9 +134,10 @@ namespace FalconTools
             Vector3 across = Vector3.Cross(up, side);
             if (Vector3.Dot(across, PadWind.At(ship)) < 0) across = -across;
             Vector3 vent = (side * 0.45f + across).normalized;
-            Plume(booster, booster.transform.position + up * -2.2f + vent * 2.9f, vent, up, 1.5f, 26);
-            Plume(booster, booster.transform.position + up * 14.5f + vent * 2.9f, vent, up, 0.9f, 15);
-            if (upper != null) Plume(upper, upper.transform.position + up * 3.8f + vent * 2.9f, vent, up, 0.7f, 11);
+            // It belongs to the mount: what is in the air stays behind when the rocket leaves.
+            Plume(mount, booster.transform.position + up * -2.2f + vent * 2.9f, vent, up, 1.5f, 26);
+            Plume(mount, booster.transform.position + up * 14.5f + vent * 2.9f, vent, up, 0.9f, 15);
+            if (upper != null) Plume(mount, upper.transform.position + up * 3.8f + vent * 2.9f, vent, up, 0.7f, 11);
             // Cold fog comes down from the mount and rolls away over the ground.
             RaycastHit hit;
             Vector3 beside = mount.transform.position + vent * 14 + up * 4;

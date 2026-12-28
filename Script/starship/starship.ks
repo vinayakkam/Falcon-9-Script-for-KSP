@@ -377,10 +377,16 @@ function comeHome {
     mark("DEORBIT BURN").
     set ts to time:seconds.
     local beyond is 999.
-    lock throttle to 1.
-    until beyond < 0 or periapsis < 0 or time:seconds - ts > 60 {
-        // the predicted landing point comes back along the orbit until it reaches the goal
-        if addons:tr:hasimpact { set beyond to mod(addons:tr:impactpos:lng - seaPoint:lng + 900, 360) - 180. }
+    lock throttle to (choose 0.3 if beyond < 15 else 1).
+    local near is false.
+    until beyond < 0 or periapsis < -150000 or time:seconds - ts > 90 {
+        // The predicted landing point comes back along the orbit until it reaches the goal. At first it lies most of an orbit
+        // beyond it, which must not be taken for a point before it.
+        if addons:tr:hasimpact {
+            set beyond to mod(addons:tr:impactpos:lng - seaPoint:lng + 720, 360).
+            if beyond < 90 { set near to true. }
+            if near and beyond > 180 { set beyond to beyond - 360. }
+        }
         flightRow(0).
         wait 0.
     }
