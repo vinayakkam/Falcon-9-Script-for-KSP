@@ -138,9 +138,9 @@ namespace FalconTools
             if (Vector3.Dot(across, PadWind.At(ship)) < 0) across = -across;
             Vector3 vent = (side * 0.45f + across).normalized;
             // It belongs to the mount: what is in the air stays behind when the rocket leaves.
-            Plume(mount, booster.transform.position + up * -2.2f + vent * 2.9f, vent, up, 1.5f, 26);
-            Plume(mount, booster.transform.position + up * 14.5f + vent * 2.9f, vent, up, 0.9f, 15);
-            if (upper != null) Plume(mount, upper.transform.position + up * 3.8f + vent * 2.9f, vent, up, 0.7f, 11);
+            Plume(mount, booster.transform.position + up * -2.2f + vent * 2.9f, vent, up, 1.5f, 52);
+            Plume(mount, booster.transform.position + up * 14.5f + vent * 2.9f, vent, up, 0.9f, 32);
+            if (upper != null) Plume(mount, upper.transform.position + up * 3.8f + vent * 2.9f, vent, up, 0.7f, 24);
             // Cold fog comes down from the mount and rolls away over the ground.
             RaycastHit hit;
             Vector3 beside = mount.transform.position + vent * 14 + up * 4;
@@ -166,7 +166,7 @@ namespace FalconTools
             brake.limit = 0.7f;
             brake.dampen = 0.05f;
             Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) * 0.75f - up * 1.5f);
-            Look(ps, 0.12f, 0.24f, 0.12f);
+            Look(ps, 0.12f, 0.32f, 0.17f);
             Begin(ps, rate);
         }
 
@@ -297,7 +297,7 @@ namespace FalconTools
             {
                 restIce.mainTexture = solidStages[0];
                 restIce.SetFloat("_Opacity", cold);
-                restIce.SetColor("_Color", new Color(1.16f, 1.18f, 1.21f, cold));
+                restIce.SetColor("_Color", new Color(1.42f, 1.46f, 1.52f, cold));
             }
             bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
             if (still && relief == null)
@@ -382,7 +382,7 @@ namespace FalconTools
             if (steel) gone = clock < 0 || clock > 900 ? 0 : Mathf.SmoothStep(0, 1, ((float)clock - 25) / (SteelBareAt - 25));
             float whole = thick;
             if (steel) thick *= 1 - gone;
-            Show(solidIce, solidStages, 0, new Color(1.16f, 1.18f, 1.21f));
+            Show(solidIce, solidStages, 0, new Color(1.42f, 1.46f, 1.52f));
             thick = whole;
             foreach (Coat c in frost)
             {
