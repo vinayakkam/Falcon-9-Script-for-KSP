@@ -577,7 +577,7 @@ function flyBooster {
         wait 3.
         say("hot staging ring dropped at " + km(altitude) + ", engines off, impact " + round(before) + " m off before, " + round(missVec():mag) + " m now, " + round(ship:mass) + " t").
     }
-    engineMode("Middle").   // for the landing burn
+    engineMode("Center").   // the landing burn starts with these three
     if catching { if homeconnection:isconnected { log towerPad to dir + "webcast.txt". } }
     else {
         // the same landing, over the water: the engines end up just above the surface
@@ -657,6 +657,8 @@ function flyBooster {
         mark("LANDING BURN").
         say("landing burn " + round(over()) + " m above the arms, " + round(ship:velocity:surface:mag) + " m/s, " + round(m:mag) + " m from the point beside the tower, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %, drag area " + round(dragArea) + " m2").
         local braking is true.
+        local tenOn is false.
+        local tenOut is 0.
         local decided is false.
         local closing is false.
         local sliding is false.
@@ -677,7 +679,13 @@ function flyBooster {
                 set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
                 say((choose "check 2: GO for catch" if go else choose "check 2: NO GO, landing beside the tower" if catching else "ocean landing") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %, pins " + round(rollOff(), 1) + " deg off").
             }
-            if braking and z < slowAt and 3 * 535 / ship:mass > 11.3 {
+            // Center three, then five and five of the middle ten (RaptorStart.cs), and out again the same way.
+            if not tenOn and time:seconds - ts > 0.35 { engineMode("Middle"). set tenOn to true. }
+            if braking and tenOut = 0 and z < slowAt and 3 * 535 / ship:mass > 11.3 {
+                set tenOut to time:seconds.
+                if homeconnection:isconnected { log "MiddleTen" to dir + "engines.txt". }
+            }
+            if braking and tenOut > 0 and time:seconds - tenOut > 0.7 {
                 engineMode("Center").
                 set braking to false.
                 set steeringmanager:pitchts to 1.5.
