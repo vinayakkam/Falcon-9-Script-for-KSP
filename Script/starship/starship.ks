@@ -577,6 +577,14 @@ function flyBooster {
 
     // Fall engines first. In the air the body leans away from the point it should move to: the air pushes it over.
     set steeringmanager:maxstoppingtime to 6.
+    // From here the grid fins steer it. The mod has them switched off for all three axes ("true" stands for ignored).
+    local fins is 0.
+    for f in tagged("gridfin") {
+        local surface is f:getmodule("ModuleControlSurface").
+        for axis in list("pitch", "yaw", "roll") { if surface:hasfield(axis) { surface:setfield(axis, false). } }
+        if surface:hasfield("pitch") and not surface:getfield("pitch") { set fins to fins + 1. }
+    }
+    say(fins + " grid fins steer").
     // It also rolls to the way it stood on the pad, so that the catch pins point at the rails of the arms.
     function rollOff { return choose vang(vxcl(ship:facing:forevector, ship:facing:topvector), vxcl(ship:facing:forevector, rolled(ship:facing:forevector))) if finTo > 0 else 0. }
     local turned is rollOff().
@@ -643,6 +651,7 @@ function flyBooster {
         local closing is false.
         local sliding is false.
         local closedAt is 0.
+        local lowering is false.
         local sitting is false.
         local stillSince is time:seconds.
         local ts is time:seconds.
@@ -654,7 +663,7 @@ function flyBooster {
             if not decided and z < slowAt + 30 {
                 set decided to true.
                 set go to catching and off:mag < 350 and boosterFuel() > 0.02 and vang(ship:facing:forevector, up:vector) < 25 and rollOff() < 8.
-                if go { set goal to gate. log "rails" to dir + "tower.txt". } else if catching { mark("CATCH ABORTED"). }
+                if go { set goal to gate. } else if catching { mark("CATCH ABORTED"). }
                 set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
                 say((choose "check 2: GO for catch" if go else choose "check 2: NO GO, landing beside the tower" if catching else "ocean landing") + ": " + round(z) + " m above the arms, " + round(off:mag) + " m from the front of the arms, " + round(-verticalspeed) + " m/s, fuel " + round(boosterFuel() * 100, 1) + " %, pins " + round(rollOff(), 1) + " deg off").
             }
@@ -690,7 +699,11 @@ function flyBooster {
                 set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5.
                 local stay is holdAt.
                 if not sliding { set stay to holdAt + 1.2 * max(0, far - 12). }   // sinks along a slope towards the front of the arms
-                else if closing { set stay to choose holdAt - 4 if time:seconds - closedAt < armsTime or far > 0.8 or hs:mag > 0.4 else -1. }
+                else if closing {
+                    // Down as soon as the arms are closed: they touch the booster, waiting between them makes it sway. Once it goes, it goes.
+                    if time:seconds - closedAt > armsTime and (far < 1.1 and hs:mag < 1.2 or boosterFuel() < 0.008) { set lowering to true. }
+                    set stay to choose -1 if lowering else holdAt - 4.
+                }
                 if not go { set stay to z - max(0, alt:radar - 28). }   // beside the tower down to the ground
                 local down is max(-2, min(30, min(0.35 * (z - stay), sqrt(2.4 * max(0, z - stay))))).
                 if stay < 0 or not go { set down to min(down, 0.6 + 0.12 * max(0, z - min(0, stay))). }
@@ -758,11 +771,10 @@ function flyMount {
 
 // Then it waits for the booster and closes the arms around it.
 function flyTower {
+    // The landing rails on the arms stand up to meet the catch pins, the booster's weight lowers them later (TowerCatch.cs). They go up
+    // right away: the tower sleeps while the booster is far away and wakes up only a few seconds before it slides in.
+    if press(tagged("arms")[0], "raise landing rails") { say("landing rails up"). }
     wait until exists(dir + "tower.txt").
-    // the landing rails on the arms stand up to meet the catch pins, the booster's weight lowers them later (TowerCatch.cs)
-    press(tagged("arms")[0], "raise landing rails").
-    say("landing rails up").
-    wait until open(dir + "tower.txt"):readall:string:contains("close").
     say("closing the arms").
     press(tagged("arms")[0], "close arms").
 }
