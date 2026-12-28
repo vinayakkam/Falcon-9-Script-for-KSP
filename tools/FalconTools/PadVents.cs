@@ -401,8 +401,8 @@ namespace FalconTools
         }
 
         // Fresh frost scatters the light of the whole sky, so it is bright on the side away from the sun too.
-        public static Color White = new Color(1.75f, 1.78f, 1.84f);
-        public static float Scatter = 0.14f;
+        public static Color White = new Color(1.72f, 1.80f, 1.92f);
+        public static float Scatter = 0.42f;
 
         static float ActiveDay()
         {

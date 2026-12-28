@@ -63,8 +63,8 @@ namespace FalconTools
                     double level = -0.01 + 0.17 * wide + 0.09 * (fine - 0.5) + 0.07 * (patch - 0.5) + 0.05 * (clump - 0.5);
                     double line = Step((1 - v - level) / 0.10) * Step((v - 0.006 * fine) / 0.02);
                     double at = v * rings, ring = Math.Floor(at), weld = Math.Abs(at - Math.Round(at)) / rings * h;
-                    double thick = 0.92 - 0.20 * v + 0.95 * (cloud - 0.5) + 0.55 * (patch - 0.5) + 0.42 * (clump - 0.5) + 0.05 * (Hash((int)ring, 3, 0, 199) - 0.5);
-                    thick -= runs * (0.30 * Step((wide - 0.48) / 0.34) * (0.4 + 0.6 * v) + 0.18 * Step((fine - 0.5) / 0.35));
+                    double thick = 1.12 - 0.20 * v + 0.95 * (cloud - 0.5) + 0.55 * (patch - 0.5) + 0.42 * (clump - 0.5) + 0.05 * (Hash((int)ring, 3, 0, 199) - 0.5);
+                    thick -= runs * (0.19 * Step((wide - 0.48) / 0.34) * (0.4 + 0.6 * v) + 0.11 * Step((fine - 0.5) / 0.35));
                     thick += 0.16 * (grain - 0.5) + 0.34 * (crystal - 0.72) - 0.09 * Step((patch - 0.35) / 0.3) * Step(1 - weld / 1.8);
                     all[y * w + x] = (float)(line * Math.Max(0.06, 0.97 * (1 - Math.Exp(-2.6 * Math.Max(0, thick) * Math.Max(0, thick) * 1.35))));
                     crack[y * w + x] = (float)(0.6 * Fbm(cx * 6, up * 5, cz * 6, 61, 4) + 0.4 * Fbm(cx * 2, up * 1.6, cz * 2, 67, 3));
