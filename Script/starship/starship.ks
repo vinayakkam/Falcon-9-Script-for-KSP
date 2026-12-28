@@ -176,16 +176,7 @@ function flyShip {
     press(tagged("quick")[0], "full retraction").
 
     local steps is list(
-        list(6, { for m in list(mount, tagged("plate")[0]) { waterOn(m). } })).
-    function waterOn {   // the first one is the water jet, the others on these parts are vents
-        parameter p.
-        local i is 0.
-        until i >= p:modules:length {
-            local m is p:getmodulebyindex(i).
-            if m:name = "ModuleEnginesFX" { if m:hasevent("activate engine") { m:doevent("activate engine"). } return. }
-            set i to i + 1.
-        }
-    }
+        list(6, { deluge("activate engine"). })).
     local nextTilt is 0.
     until time:seconds > t0 - 3 {
         if time:seconds > nextTilt { say("tilt on the mount " + round(vang(up:vector, ship:facing:forevector), 2) + " deg, arms " + round(fieldOf(arms, "arms open angle"), 1) + " deg open, pointing at " + round(fieldOf(arms, "current angle"), 1) + " deg"). set nextTilt to time:seconds + 5. }
@@ -772,7 +763,25 @@ function flyBooster {
 function shiplist { local all is list(). list targets in all. return all. }
 
 // ---------------------------------------------------------------- launch mount
+function deluge {   // the water of mount and plate: the first engine on each is the jet, the others are vents
+    parameter what.
+    local done is 0.
+    for p in list(tagged("mount")[0], tagged("plate")[0]) {
+        local i is 0.
+        until i >= p:modules:length {
+            local m is p:getmodulebyindex(i).
+            if m:name = "ModuleEnginesFX" { if m:hasevent(what) { m:doevent(what). set done to done + 1. } break. }
+            set i to i + 1.
+        }
+    }
+    return done.
+}
+function boosterNear {   // on its way back to the tower; at liftoff the booster is still part of "Starship"
+    for t in shiplist() { if t:name = "Super Heavy" and t:distance < 2500 { return true. } }
+    return false.
+}
 function flyMount {
+    if tagged("upper"):length = 0 and tagged("core"):length = 0 and boosterNear() { return. }   // woken up by the returning booster
     wait until tagged("upper"):length = 0 and tagged("core"):length = 0.
     set ship:name to "Launch tower".
     set ship:type to "Base".
@@ -796,9 +805,19 @@ function flyTower {
     // The landing rails on the arms stand up to meet the catch pins, the booster's weight lowers them later (TowerCatch.cs). They go up
     // right away: the tower sleeps while the booster is far away and wakes up only a few seconds before it slides in.
     if press(tagged("arms")[0], "raise landing rails") { say("landing rails up"). }
+    wait until boosterNear() or exists(dir + "tower.txt").
+    // Water on the mount and the plate under the hovering booster, refilled while it runs.
+    local jets is deluge("activate engine").
+    for p in list("mount", "plate") { press(tagged(p)[0], "reload water"). }
+    say("deluge on for the catch, " + jets + " of 2 jets").
     wait until exists(dir + "tower.txt").
     say("closing the arms").
     press(tagged("arms")[0], "close arms").
+    local since is time:seconds.
+    wait until exists(dir + "caught.txt") or time:seconds - since > 60.
+    wait 3.
+    deluge("shutdown engine").
+    say("deluge off").
 }
 
 if role = "upper" { flyShip(). } else if role = "core" { flyBooster(). } else if role = "mount" { flyMount(). flyTower(). }
