@@ -105,6 +105,41 @@ namespace FalconTools
             rot = Quaternion.LookRotation(dir, up);
         }
 
+        // On a mast above the launch tower, looking down on the arms and the booster between them. Shown for the last metres of the catch.
+        public const string Mast = "tower_top";
+        static Part towerTop;
+
+        public static bool MastWanted(Vessel v)
+        {
+            string name; double lat, lon, alt;
+            if (!Webcast.TowerCatch || v == null || !v.loaded || !Target("core", out name, out lat, out lon, out alt)) return false;
+            Vector3 to = (Vector3d)v.CoM - v.mainBody.GetWorldSurfacePosition(lat, lon, alt);
+            float height = Vector3.Dot(to, v.upAxis);
+            return height < 60 && height > -30 && Vector3.ProjectOnPlane(to, v.upAxis).magnitude < 150;
+        }
+
+        public static bool MastPose(Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
+        {
+            pos = Vector3.zero; rot = Quaternion.identity; fov = 60;
+            string name; double lat, lon, alt, facing = 0;
+            if (!Target("core", out name, out lat, out lon, out alt)) return false;
+            string[] spec = Webcast.Pads["core"].Split(';');
+            if (spec.Length > 4) Number(spec[4], out facing);
+            CelestialBody body = v.mainBody;
+            Vector3 caught = body.GetWorldSurfacePosition(lat, lon, alt), up = (caught - (Vector3)body.position).normalized;
+            Vector3 open = Quaternion.AngleAxis((float)facing, up) * Vector3.ProjectOnPlane(body.transform.up, up).normalized;
+            if (towerTop == null)
+                foreach (Vessel o in FlightGlobals.VesselsLoaded)
+                    if (towerTop == null) towerTop = o.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Top"));
+            Vector3 arms = caught + up * 14;       // the booster hangs from its upper end
+            Vector3 tower = towerTop != null ? towerTop.transform.position : caught - open * 14;
+            pos = arms + Vector3.ProjectOnPlane(tower - arms, up) + up * 34;
+            Vector3 look = (arms + v.CoM + up * 14) / 2 - pos;
+            fov = 58;
+            rot = Quaternion.LookRotation(look, Vector3.ProjectOnPlane(open, look));
+            return true;
+        }
+
         // A place 14 to 24 m from the pad's center at about the same height, with a clear view of it.
         static Spot Find(CelestialBody body, double lat, double lon, double alt, out bool sure)
         {

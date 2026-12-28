@@ -112,6 +112,7 @@ namespace FalconTools
         float d1Spd, d1Alt, d2Spd, d2Alt;
         float d1Fuel, fuel1, gees;
         float split;   // 0..1, fading to the two large pictures of a landing
+        float third;   // 0..1, the third picture of the split view
         float apart;   // 0..1, from the single rocket's layout (straight timeline) to the two stages' (arc)
         float fade = 1;   // opacity of what is being drawn
         float shipTurn;   // 0..1, from the booster's gauges to the ship's altitude
@@ -581,15 +582,21 @@ namespace FalconTools
         // A booster comes in to land: its onboard camera and the one at its landing spot (or both landing spots) fill the picture.
         static bool SplitReady()
         {
-            return CameraViews.Split && CameraViews.Views.Count == 2 && CameraViews.Views.TrueForAll(v => v.ready);
+            return CameraViews.Split && CameraViews.Views.Count >= 2 && CameraViews.Views[0].ready && CameraViews.Views[1].ready;
         }
 
         void DrawSplit()
         {
-            float c = Screen.width / 2f, w = 926 * s, h = 672 * s, y = 168 * s;
-            for (int i = 0; i < CameraViews.Views.Count && i < 2; i++)
-                if (CameraViews.Views[i].ready)
-                    Picture(CameraViews.Views[i], new Rect(i == 0 ? c - w - 6 * s : c + 6 * s, y, w, h), split);
+            // At the catch a third one slides in from the right: the view down from the top of the tower.
+            bool more = CameraViews.Views.Count > 2 && CameraViews.Views[2].ready;
+            third = Mathf.MoveTowards(third, more ? 1 : 0, Time.unscaledDeltaTime / 1.2f / 2);     // OnGUI runs twice a frame
+            float t = Mathf.SmoothStep(0, 1, third), w = Mathf.Lerp(926, 610, t) * s, gap = 12 * s, h = 672 * s, y = 168 * s, x = Screen.width / 2f - 932 * s;
+            float[] wide = { w, w, 1864 * s - 2 * w - 2 * gap };
+            for (int i = 0; i < CameraViews.Views.Count && i < 3; i++)
+            {
+                if (CameraViews.Views[i].ready && wide[i] > 8 * s) Picture(CameraViews.Views[i], new Rect(x, y, wide[i], h), split);
+                x += wide[i] + gap;
+            }
         }
 
         void Picture(CameraViews.View v, Rect r, float alpha)

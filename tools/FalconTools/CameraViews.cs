@@ -141,6 +141,7 @@ namespace FalconTools
             }
             Split = want.Count == 2 && want.Exists(w => w.pad != null && w.pad != TrackingCamera.Pad);
             if (Split && want[1].pad == null) want.Reverse();   // the onboard picture on the left
+            if (Split && Webcast.TowerCatch && PadCamera.MastWanted(want[0].vessel)) want.Add(new View { vessel = want[0].vessel, pad = PadCamera.Mast, label = "TOWER TOP CAMERA" });
             for (int i = Views.Count - 1; i >= 0; i--)
                 if (Views[i].vessel == null || !want.Exists(w => Same(w, Views[i])))
                 {
@@ -164,7 +165,13 @@ namespace FalconTools
                 w.tex = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
                 Views.Add(w);
             }
-            if (Split && Views.Count == 2 && Views[1].pad == null) Views.Reverse();
+            if (Split && Views.Count > 1)
+            {
+                List<View> order = new List<View>();
+                foreach (View w in want) order.Add(Views.Find(x => Same(x, w)));
+                Views.Clear();
+                Views.AddRange(order);
+            }
         }
 
         // The interstage and the tracking camera get another vessel at the separation: that must not restart their views.
@@ -309,7 +316,7 @@ namespace FalconTools
             if (v.pad != null)
             {
                 Vector3 padPos; Quaternion padRot; float padFov;
-                if (v.pad == TrackingCamera.Pad ? TrackingCamera.Pose(v.vessel, out padPos, out padRot, out padFov) : PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
+                if (v.pad == TrackingCamera.Pad ? TrackingCamera.Pose(v.vessel, out padPos, out padRot, out padFov) : v.pad == PadCamera.Mast ? PadCamera.MastPose(v.vessel, out padPos, out padRot, out padFov) : PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
             }
             if (v.cam != null)
             {
