@@ -1,6 +1,7 @@
 // The tower catches the Super Heavy booster: when its two catch pins come to rest on the rails of the closed arms, the arms hold it.
 // KSP's own contact between the pins and the moving arms is not steady enough to carry 150 t. The booster still has to bring the pins
 // there by itself, slowly, upright and within about a metre: otherwise nothing holds it.
+// The landing rails on the arms are up for the catch. Once the engines are off they sink, and the booster with them.
 // As soon as the camera has left the caught booster it is recovered, so that the tower is free for the ship.
 using UnityEngine;
 
@@ -11,11 +12,15 @@ namespace FalconTools
     {
         const string Arms = "SLE.SS.OLIT.MZ", Mount = "SLE.SS.OLM", Booster = "SEP.25.BOOSTER.CORE", Ship = "SHIP.CORE";
         const float PinHeight = 15.74f;     // underside of the pins above the middle of the booster's tank, m
-        const float RailHeight = 5.70f;     // top of the rails above the arms' origin, m
+        const float RailHeight = 5.70f;     // top of the rails above the arms' origin while they are down, m
+        const float RailTravel = 0.64f;     // how far they can be raised, m
         const float Sideways = 1.2f, Above = 0.6f, Below = 1.0f, Speed = 3, Tilt = 4;
 
-        FixedJoint joint;
+        ConfigurableJoint joint;
         Vessel held;
+        PartModule rails;
+        Vector3 pinsAt;         // the pins at the catch, seen from the launch mount
+        float drop, gap, since; // m the booster has sunk since; m it was above the rails; time of the catch
 
         void Update()
         {
@@ -33,6 +38,7 @@ namespace FalconTools
 
         void FixedUpdate()
         {
+            if (joint != null && held != null) { Lower(); return; }
             if (joint != null || held != null) return;
             Part arms = null, mount = null, tank = null;
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
@@ -52,17 +58,63 @@ namespace FalconTools
             }
             if (arms == null || tank == null || mount.rb == null || tank.rb == null) return;
             Vector3 up = mount.transform.up, pins = tank.transform.position + tank.transform.up * PinHeight;
-            float height = Vector3.Dot(pins - arms.transform.position, up) - RailHeight;
+            float height = Vector3.Dot(pins - arms.transform.position, up) - RailHeight - RailTravel * Raised(Rails(arms));
             Vector3 side = Vector3.ProjectOnPlane(pins - mount.transform.position, up);
             Vector3 speed = tank.rb.velocity - mount.rb.velocity;
             if (height > Above || height < -Below || side.magnitude > Sideways || speed.magnitude > Speed || Vector3.Angle(tank.transform.up, up) > Tilt) return;
             if (Opening(arms) > 40) return;
-            joint = tank.gameObject.AddComponent<FixedJoint>();
+            joint = tank.gameObject.AddComponent<ConfigurableJoint>();
             joint.connectedBody = mount.rb;
+            joint.autoConfigureConnectedAnchor = false;
+            joint.anchor = tank.transform.InverseTransformPoint(pins);
+            joint.connectedAnchor = pinsAt = mount.transform.InverseTransformPoint(pins);
+            joint.xMotion = joint.yMotion = joint.zMotion = joint.angularXMotion = joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Locked;
             joint.breakForce = joint.breakTorque = float.PositiveInfinity;
             held = tank.vessel;
+            rails = Rails(arms);
+            drop = 0; gap = height; since = Time.time; lowering = false;
+            raised = Raised(rails);
             Debug.Log("[FalconTools] tower caught " + held.vesselName + ": " + side.magnitude.ToString("0.00") + " m off, " + height.ToString("0.00") + " m above the rails, "
                 + speed.magnitude.ToString("0.0") + " m/s, tilt " + Vector3.Angle(tank.transform.up, up).ToString("0.0") + " deg");
+        }
+
+        float raised;
+        bool lowering;
+
+        // First the pins settle on the rails. When the engines are off the rails give way, slowly.
+        void Lower()
+        {
+            float thrust = 0;
+            foreach (Part p in held.parts)
+                foreach (PartModule pm in p.Modules)
+                {
+                    ModuleEngines e = pm as ModuleEngines;
+                    if (e != null) thrust += e.finalThrust;
+                }
+            if (!lowering && rails != null && Time.time - since > 1 && (thrust < 1 || Time.time - since > 12))
+            {
+                lowering = true;
+                rails.Fields.SetValue("ExtensionSpeed", 0.35f);
+                rails.Fields.SetValue("ExtensionLimit", 0f);
+                Debug.Log("[FalconTools] landing rails going down with " + held.vesselName + ", " + thrust.ToString("0") + " kN, " + (Time.time - since).ToString("0.0") + " s after the catch");
+            }
+            float want = gap + (lowering ? RailTravel * (raised - Raised(rails)) : 0);
+            drop = Mathf.MoveTowards(drop, want, 0.3f * Time.fixedDeltaTime);
+            joint.connectedAnchor = pinsAt - Vector3.up * drop;
+        }
+
+        static PartModule Rails(Part arms)
+        {
+            foreach (PartModule pm in arms.Modules)
+                if (pm.moduleName == "ModuleSLEAnimate" && pm.Fields.GetValue("AnimationName") as string == "LandingRails") return pm;
+            return null;
+        }
+
+        // 0 = down, 1 = up
+        static float Raised(PartModule rails)
+        {
+            object at = rails == null ? null : rails.Fields.GetValue("ExtendedCurrent");
+            return at is float ? Mathf.Clamp01((float)at / 100) : 0;
         }
 
         // How far the arms are open, in degrees: the setting and state of the mod's own controller
