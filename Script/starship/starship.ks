@@ -356,6 +356,7 @@ function flyShip {
 // The way home: coast until the launch site is the right distance ahead, a short burn of one sea level engine, belly first through the air.
 local shieldTurn is 0.
 local entryAngle is 65.   // deg between the nose and the direction of flight
+local rangeFix is 4.       // deg: belly first it comes down this much before the point that Trajectories predicts at the deorbit burn
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
 local leadAngle is 150.   // deg of longitude before the goal where the burn starts
@@ -366,7 +367,7 @@ function bellyFirst {
     local n is along * cos(entryAngle) + lift * sin(entryAngle).
     return lookdirup(n, angleaxis(shieldTurn, n) * vxcl(n, along):normalized).
 }
-function setFlaps {   // deg: forward pair, aft pair, and how far they may move from there to steer
+function setFlaps {   // deg folded (0 spread out, 90 folded away): forward pair, aft pair, and how far they may move from there to steer
     parameter fwd, aft, room.
     for side in list("right", "left") {
         for which in list("fwd", "aft") {
@@ -375,6 +376,8 @@ function setFlaps {   // deg: forward pair, aft pair, and how far they may move 
                 surface:setfield("deploy", true).
                 surface:setfield("deploy angle", choose fwd if which = "fwd" else aft).
                 surface:setfield("authority limiter", room).
+                // They follow the steering in all three axes ("true" stands for ignored).
+                for axis in list("pitch", "yaw", "roll") { if surface:hasfield(axis) { surface:setfield(axis, false). } }
             }
         }
     }
@@ -409,7 +412,7 @@ function comeHome {
     local beyond is 999.
     lock throttle to (choose 0.3 if beyond < 15 else 1).
     local near is false.
-    until beyond < 0 or periapsis < -150000 or time:seconds - ts > 90 {
+    until beyond < rangeFix or periapsis < -150000 or time:seconds - ts > 90 {
         // The predicted landing point comes back along the orbit until it reaches the goal. At first it lies most of an orbit
         // beyond it, which must not be taken for a point before it.
         if addons:tr:hasimpact {
@@ -437,7 +440,11 @@ function comeHome {
     }
     wait until altitude < 70000.
     mark("REENTRY").
+    rcs on.      // the thrusters steer while the air is thin, and help the flaps further down
     setFlaps(flapFwd, flapAft, 30).
+    local steering4 is 0.
+    for p in ship:parts { if p:hasmodule("ModuleSEPControlSurface") and not p:getmodule("ModuleSEPControlSurface"):getfield("pitch") { set steering4 to steering4 + 1. } }
+    say(steering4 + " flaps steer, RCS on").
     say("reentry at " + round(ship:velocity:surface:mag) + " m/s, " + round(-verticalspeed) + " m/s down").
     shipLanding().
 }
@@ -447,9 +454,9 @@ function shipLanding {
     local sea is tagged("ship_sea").
     local tail is 10.4.        // m from the middle of the ship's tank down to the end of the skirt
     local tank is tagged("ship_sea")[0]:parent.
-    local flipTime is 7.       // s to swing upright
+    local flipTime is 5.       // s to swing upright
     function high { return max(0, min(altitude, alt:radar) + vdot(tank:position, up:vector) - tail). }
-    function brakeAcc { return max(1, 0.75 * sea:length * 531 / ship:mass - gravity()). }
+    function brakeAcc { return max(1, 0.85 * sea:length * 531 / ship:mass - gravity()). }
     local fast is 0.
     until high() < 6000 and high() < -verticalspeed * flipTime + verticalspeed ^ 2 / 2 / brakeAcc() + 150 {
         // flatter against the air the slower it gets
@@ -468,15 +475,22 @@ function shipLanding {
     local roof is ship:facing:topvector.
     lock throttle to thr.
     for e in sea { e:activate. }
-    setFlaps(0, 87, 0).      // forward pair away, aft pair out
+    setFlaps(10, 80, 15).    // nose flaps spread, tail flaps folded: the air lifts the nose and lets the tail drop
+    rcs on.
     set steeringmanager:maxstoppingtime to 8.
     lock steering to lookdirup(aim, roof).
     local upright is false.
     until ship:status = "LANDED" or ship:status = "SPLASHED" or high() < 0.5 or time:seconds - flipFrom > 120 {
         local h is high().
         local tilt is vang(ship:facing:forevector, up:vector).
-        if not upright and tilt < 20 { set upright to true. say("upright after " + round(time:seconds - flipFrom, 1) + " s, " + round(h) + " m, " + round(-verticalspeed) + " m/s down"). }
-        local down is min(60, max(1.5, min(0.3 * h + 1, sqrt(1.2 * brakeAcc() * max(0, h - 5))))).
+        if not upright and tilt < 20 { set upright to true.
+            // calm from here on: with three engines swivelling it sways if it steers as hard as in the flip
+            set steeringmanager:maxstoppingtime to 2.
+            set steeringmanager:pitchts to 3.
+            set steeringmanager:yawts to 3.
+            setFlaps(60, 60, 30).
+            say("upright after " + round(time:seconds - flipFrom, 1) + " s, " + round(h) + " m, " + round(-verticalspeed) + " m/s down"). }
+        local down is min(150, max(1.5, min(0.3 * h + 1, sqrt(1.2 * brakeAcc() * max(0, h - 5))))).
         local av is clamp(gravity() + (-down - verticalspeed) * 0.8, 1, 60).
         local ah is -horiz(ship:velocity:surface) * 0.4.
         local most is av * tan(choose 20 if h > 300 else 8).
