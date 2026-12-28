@@ -135,7 +135,10 @@ function flyShip {
         if ship:partstagged("booster_engines"):length > 0 or periapsis < 0 or altitude < 70000 { say("no launch mount: nothing to do"). return. }
         set t0 to time:seconds - missiontime.
         webcast(true).
-        log "timeline=DEORBIT BURN,REENTRY,LANDING FLIP,SIMULATED CATCH" to dir + "webcast.txt".
+        // The overlay goes by what has happened so far, and a save doesn't keep that: the usual times of the way up.
+        local past is list("STARTUP", -3, "LIFTOFF", 0, "MAX-Q", 50, "MECO", 171, "STAGE SEP", 173, "BOOSTBACK", 181, "SECO", 366, "LANDING BURN", 415, "CATCH", 510, "ORBITAL INSERTION", 535, "SECO-2", 543).
+        local k is 0.
+        until k >= past:length { log past[k] + ";" + (t0 + past[k + 1]) to dir + "events.txt". set k to k + 2. }
         // it was saved in the attitude for the reentry: that tells which side the heat shield is on
         local n is ship:facing:forevector.
         local windward is vxcl(n, ship:velocity:surface):normalized.
