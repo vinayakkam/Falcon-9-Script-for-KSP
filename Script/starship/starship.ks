@@ -750,6 +750,7 @@ function flyBooster {
             }
             // The engines burn until the booster really sits on the rails (TowerCatch.cs says so), and a moment longer.
             if not (closing and z < 1.2 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
+            else { set aim to ship:facing:forevector. set thr to min(thr, 0.4). }   // held: no more steering, the weight goes onto the rails
             if time:seconds - stillSince > 0.7 { set sitting to true. break. }
             flightRow(off:mag).
             wait 0.
