@@ -105,22 +105,27 @@ namespace FalconTools
             rot = Quaternion.LookRotation(dir, up);
         }
 
-        // On a mast above the launch tower, looking down on the arms and the booster between them. It takes the place of the booster's own view for the last metres of the catch.
+        // Fixed on a mast above the launch tower, looking down on the arms. It never turns. It takes the place of the booster's own
+        // view as soon as the booster has come into its picture, and stays until the end of the catch.
         public const string Mast = "tower_top";
+        const float MastView = 66;      // deg
         static Part towerTop;
+        static bool mastOn;
 
         public static bool MastWanted(Vessel v)
         {
-            string name; double lat, lon, alt;
-            if (!Webcast.TowerCatch || v == null || !v.loaded || !Target("core", out name, out lat, out lon, out alt)) return false;
-            Vector3 to = (Vector3d)v.CoM - v.mainBody.GetWorldSurfacePosition(lat, lon, alt);
-            float height = Vector3.Dot(to, v.upAxis);
-            return height < 60 && height > -30 && Vector3.ProjectOnPlane(to, v.upAxis).magnitude < 150;
+            Vector3 pos; Quaternion rot; float fov;
+            if (!Webcast.TowerCatch || v == null || !v.loaded || !MastPose(v, out pos, out rot, out fov)) return mastOn = false;
+            Vector3 top = v.CoM + (Vector3)v.upAxis * 14 - pos;       // the upper end of the booster
+            float off = Vector3.Angle(rot * Vector3.forward, top);
+            if (top.magnitude > 120) mastOn = false;
+            else if (off < MastView / 2 - 3 && Vector3.Dot(top, v.upAxis) < -4) mastOn = true;
+            return mastOn;
         }
 
         public static bool MastPose(Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
         {
-            pos = Vector3.zero; rot = Quaternion.identity; fov = 60;
+            pos = Vector3.zero; rot = Quaternion.identity; fov = MastView;
             string name; double lat, lon, alt, facing = 0;
             if (!Target("core", out name, out lat, out lon, out alt)) return false;
             string[] spec = Webcast.Pads["core"].Split(';');
@@ -134,8 +139,7 @@ namespace FalconTools
             Vector3 arms = caught + up * 14;       // the booster hangs from its upper end
             Vector3 tower = towerTop != null ? towerTop.transform.position : caught - open * 14;
             pos = arms + Vector3.ProjectOnPlane(tower - arms, up) + up * 34;
-            Vector3 look = (arms + v.CoM + up * 14) / 2 - pos;
-            fov = 58;
+            Vector3 look = arms + open * 6 - pos;
             rot = Quaternion.LookRotation(look, Vector3.ProjectOnPlane(open, look));
             return true;
         }
