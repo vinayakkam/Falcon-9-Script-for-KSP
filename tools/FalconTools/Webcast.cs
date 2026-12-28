@@ -412,6 +412,7 @@ namespace FalconTools
                 && (!happened.TryGetValue("RING SEP", out ringSep) || now < ringSep + 5);
             Vessel cam = FlightGlobals.ActiveVessel;
             onScreen = cam != null && cam != stage2 && (cam == stage1 || cam == FindTagged("side1") || cam == FindTagged("side2")) ? cam : null;
+            if (IsStarship && stage1 == null && happened.ContainsKey("CATCH")) everSeparated = true;    // flown on from a save: nobody saw them part
             if (!everSeparated && stage1 != null && stage2 != null && stage1 != stage2)
             {
                 everSeparated = true;
