@@ -55,7 +55,24 @@ namespace FalconTools
         {
             Dictionary<string, string> kv = AutoTestConfig.Read();
             if (kv == null) return;
+            string state = AutoTestConfig.Get(kv, "resume", "");
+            if (state.Length > 0)      // fly on from a quicksave instead of launching
+            {
+                File.Delete(AutoTestConfig.Path);
+                Resume(AutoTestConfig.Get(kv, "save", "default"), state);
+                return;
+            }
             LoadSave(AutoTestConfig.Get(kv, "save", "default"));
+        }
+
+        public static void Resume(string save, string state)
+        {
+            Game game = GamePersistence.LoadGame(state, save, true, false);
+            if (game == null || game.flightState == null) { Debug.LogWarning("[FalconTools] autotest: cannot load " + save + "/" + state); return; }
+            Debug.Log("[FalconTools] autotest: flying on from " + save + "/" + state);
+            HighLogic.CurrentGame = game;
+            HighLogic.SaveFolder = save;
+            FlightDriver.StartAndFocusVessel(game, game.flightState.activeVesselIdx);
         }
 
         public static void LoadSave(string save)
@@ -126,6 +143,8 @@ namespace FalconTools
             Debug.Log("[FalconTools] autotest command: " + cmd);
             if (cmd == "next") AutoTestLoad.LoadSave(HighLogic.SaveFolder);
             else if (cmd == "quit") Application.Quit();
+            else if (cmd == "save") GamePersistence.SaveGame(HighLogic.CurrentGame.Updated(), "quicksave", HighLogic.SaveFolder, SaveMode.OVERWRITE);
+            else if (cmd == "resume") AutoTestLoad.Resume(HighLogic.SaveFolder, "quicksave");
             else if (cmd.StartsWith("lose "))
             {
                 Vessel v = Webcast.FindTagged(cmd.Substring(5).Trim());

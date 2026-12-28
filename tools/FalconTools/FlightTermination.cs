@@ -63,9 +63,10 @@ namespace FalconTools
             {
                 string tag = Path.GetFileNameWithoutExtension(path).Substring("fts_".Length);
                 try { File.Delete(path); } catch (IOException) { continue; }   // still being written
-                Vessel v = Webcast.FindTagged(tag);
-                // Never the whole rocket: only a booster that flies on its own.
-                if (v == null || !v.loaded || tag == "upper" || v == Webcast.FindTagged("upper"))
+                Vessel v = Webcast.FindTagged(tag == "ship" ? "upper" : tag);
+                // Never the whole rocket: only a booster that flies on its own, or Starship once it has left its booster and the tower.
+                bool alone = tag == "ship" && v != null && !v.parts.Exists(p => p.partInfo.name.StartsWith("SEP.25.BOOSTER") || p.partInfo.name.StartsWith("SLE."));
+                if (v == null || !v.loaded || tag == "upper" || !alone && v == Webcast.FindTagged("upper"))
                 {
                     Debug.LogWarning("[FalconTools] flight termination: no booster " + tag);
                     continue;

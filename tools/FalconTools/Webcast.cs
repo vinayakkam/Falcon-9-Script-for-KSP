@@ -227,7 +227,7 @@ namespace FalconTools
         static readonly Dictionary<string, double> ShipNominal = new Dictionary<string, double>
         {
             { "MAX-Q", 62 }, { "MECO", 166 }, { "SES-1", 167 }, { "STAGE SEP", 168 }, { "BOOSTBACK", 174 }, { "SECO", 360 },
-            { "LANDING BURN", 420 }, { "CATCH", 505 }, { "LANDING", 505 }, { "ORBITAL INSERTION", 565 }, { "SECO-2", 577 }, { "DEORBIT BURN", 2600 }, { "REENTRY", 3100 }, { "LANDING FLIP", 3500 }, { "SHIP CATCH", 3525 },
+            { "LANDING BURN", 420 }, { "CATCH", 505 }, { "LANDING", 505 }, { "ORBITAL INSERTION", 565 }, { "SECO-2", 577 }, { "DEORBIT BURN", 2600 }, { "REENTRY", 3100 }, { "LANDING FLIP", 3500 }, { "SHIP CATCH", 3525 }, { "SIMULATED CATCH", 3525 },
         };
 
         static readonly Dictionary<string, string> ShipCaption = new Dictionary<string, string>
@@ -240,7 +240,7 @@ namespace FalconTools
             { "SECO", "STARSHIP HAS SHUT DOWN ITS ENGINES JUST SHORT OF ORBIT" },
             { "ORBITAL INSERTION", "ONE RAPTOR IS BURNING TO PUT STARSHIP INTO ORBIT" }, { "SECO-2", "STARSHIP IS IN ORBIT" },
             { "RING SEP", "SUPER HEAVY HAS DROPPED THE HOT STAGING RING" }, { "CATCH", "THE TOWER HAS CAUGHT SUPER HEAVY" }, { "DEORBIT BURN", "ONE RAPTOR IS BURNING TO BRING STARSHIP BACK TO THE LAUNCH SITE" },
-            { "REENTRY", "STARSHIP IS ENTERING THE ATMOSPHERE BELLY FIRST" }, { "LANDING FLIP", "THREE RAPTORS ARE TURNING STARSHIP UPRIGHT" }, { "SHIP CATCH", "THE TOWER HAS CAUGHT STARSHIP" },
+            { "REENTRY", "STARSHIP IS ENTERING THE ATMOSPHERE BELLY FIRST" }, { "LANDING FLIP", "THREE RAPTORS ARE TURNING STARSHIP UPRIGHT" }, { "SHIP CATCH", "THE TOWER HAS CAUGHT STARSHIP" }, { "SIMULATED CATCH", "ENGINES OFF WHERE THE ARMS WOULD HOLD STARSHIP" },
         };
 
         string EventCaption(string e)
