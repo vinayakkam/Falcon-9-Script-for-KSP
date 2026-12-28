@@ -136,7 +136,7 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 5. **Catch**: the landing rails on the arms are up. The engines burn until the tower holds the booster (`TowerCatch.cs` reports it), then they shut down and the rails sink under its weight.
 6. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
 
-The deluge of the mount and the plate comes on again as the booster arrives and stops once it hangs in the arms. The best catch so far was 0.3 m from the middle, with 1.4 % fuel left. The ship reached a 138 x 127 km orbit on that flight. The ship's way home (coast on time warp, deorbit burn with one Raptor, belly-first reentry) is written but has not been flown, and it has no landing burn yet.
+On the pad the full tanks are white with frost, like the real ones: two bands on the booster and two on the steel side of the ship, with a bare ring between the tanks. The deluge of the mount and the plate comes on again as the booster arrives and stops once it hangs in the arms. The best catch so far was 0.3 m from the middle, with 1.4 % fuel left. The ship reached a 138 x 127 km orbit on that flight. The ship's way home (coast on time warp, deorbit burn with one Raptor, belly-first reentry) is written but has not been flown, and it has no landing burn yet.
 
 Two aids to know about, because KSP's physics and the parts do not do it alone:
 - `GameData/FalconTools/Starship.cfg` gives the grid fins more drag than the mod does, to slow the falling booster more like the real one.

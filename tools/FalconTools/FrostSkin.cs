@@ -40,7 +40,34 @@ namespace FalconTools
             return pictures;
         }
 
-        static byte[] Paint(float[] ice, int w, int h)
+        // Starship's frost, after photos of the loaded rocket: bare steel full of cold liquid turns solid white, with a sharp, level
+        // edge where the tank ends. Only a little is thinner: along the welds of the steel rings and in faint runs.
+        public static byte[][] Solid(int w, int h, double tall, int rings, int count)
+        {
+            float[] all = new float[w * h], crack = new float[w * h], ice = new float[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    double a = 2 * Math.PI * x / w, cx = Math.Cos(a), cz = Math.Sin(a), v = (y + 0.5) / h, up = v * tall * 2 * Math.PI;
+                    double ragged = 0.008 * Fbm(cx * 9, up * 0.5, cz * 9, 137, 3);
+                    double line = Math.Min(Step((v - ragged) / 0.006), Step((1 - v - ragged) / 0.006));
+                    double cloud = Fbm(cx * 2.2, up * 1.6, cz * 2.2, 123, 4), run = Fbm(cx * 14, up * 0.35, cz * 14, 153, 3), grain = Fbm(cx * 45, up * 45, cz * 45, 171, 2);
+                    double at = v * rings, weld = Math.Abs(at - Math.Round(at)) / rings * h;
+                    double thick = 0.86 + 0.22 * (cloud - 0.4) + 0.10 * (grain - 0.5) - 0.11 * Step((run - 0.55) / 0.25) - 0.10 * Step(1 - weld / 1.6);
+                    all[y * w + x] = (float)(line * Math.Max(0.45, thick));
+                    crack[y * w + x] = (float)(0.6 * Fbm(cx * 6, up * 5, cz * 6, 61, 4) + 0.4 * Fbm(cx * 2, up * 1.6, cz * 2, 67, 3));
+                }
+            byte[][] pictures = new byte[count][];
+            for (int k = 0; k < count; k++)
+            {
+                double edge = 0.72 - 0.50 * k / Math.Max(1, count - 1);
+                for (int i = 0; i < ice.Length; i++) ice[i] = (float)(all[i] * (k == 0 ? 1 : 1 - 0.93 * Step((crack[i] - edge) / 0.015)));
+                pictures[k] = Paint(ice, w, h, 1.12);
+            }
+            return pictures;
+        }
+
+        static byte[] Paint(float[] ice, int w, int h, double cover = 0.82)
         {
             byte[] px = new byte[4 * w * h];
             for (int y = 0; y < h; y++)
@@ -54,7 +81,7 @@ namespace FalconTools
                     px[o] = Bright(light - 0.10 * thin);
                     px[o + 1] = Bright(light - 0.045 * thin);
                     px[o + 2] = Bright(light + 0.03);
-                    px[o + 3] = Bright(0.82 * Math.Min(1, here));
+                    px[o + 3] = Bright(cover * Math.Min(1, here));
                 }
             return px;
         }

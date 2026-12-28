@@ -16,18 +16,19 @@ namespace FalconTools
         const double StopAt = -60;   // s before liftoff
 
         readonly List<Vent> vents = new List<Vent>();
-        Material vapour, ice;
-        class Coat { public GameObject skin; public float length, radius; public ParticleSystem chips, powder, mist; }
+        Material vapour, ice, solidIce;
+        class Coat { public bool solid; public GameObject skin; public float length, radius; public ParticleSystem chips, powder, mist; }
         readonly List<Coat> frost = new List<Coat>();
         const float BreaksFrom = -2.5f, BreaksFor = 24;    // s before and after liftoff
         const int Stages = 9;
-        Texture2D[] stages;
+        Texture2D[] stages, solidStages;
         Material chip;
         float thick;                 // of the frost, 0..1
         bool searched;
 
         const int IceWide = 512, IceHigh = 768;
-        byte[][] pictures;
+        byte[][] pictures, solidPictures;
+        Vessel looked;               // for the tanks of Starship
         byte[] chips;
         System.Threading.Thread painter;
 
@@ -37,6 +38,7 @@ namespace FalconTools
             painter = new System.Threading.Thread(() =>
             {
                 pictures = FrostSkin.Pictures(IceWide, IceHigh, 1.3, Stages);
+                solidPictures = FrostSkin.Solid(IceWide, IceHigh, 1.0, 10, Stages);
                 chips = FrostSkin.Chips(128);
             }) { IsBackground = true };
             painter.Start();
@@ -48,7 +50,9 @@ namespace FalconTools
             Clear();
             Thaw();
             if (ice != null) Destroy(ice);
+            if (solidIce != null) Destroy(solidIce);
             if (stages != null) foreach (Texture2D s in stages) Destroy(s);
+            if (solidStages != null) foreach (Texture2D s in solidStages) Destroy(s);
             if (chip != null) { Destroy(chip.mainTexture); Destroy(chip); }
             if (vapour != null) { Destroy(vapour.mainTexture); Destroy(vapour); }
         }
@@ -67,6 +71,7 @@ namespace FalconTools
         void Tick()
         {
             Vessel ship = FlightGlobals.ActiveVessel;
+            if (Webcast.Active && Webcast.Clock < -4 && ship != null && ship != looked) { looked = ship; Starship(ship); }
             FrostUp();
             bool loading = Webcast.Active && Webcast.Clock < StopAt && ship != null;
             if (!loading)
@@ -102,6 +107,30 @@ namespace FalconTools
                 je.rateOverTime = v.rate < 0.15f ? 0 : 150 * v.rate;
                 if (!v.jet.isPlaying) v.jet.Play();
             }
+        }
+
+        // Where the frost sits on Starship, after photos of the loaded rocket. Super Heavy: the oxygen tank from the engine section
+        // up, a bare steel ring at the common dome, the methane tank, and a bare top with the grid fins. The ship: its two
+        // tanks only, not the skirt, the payload bay or the nose, and nothing on the side with the heat shield.
+        void Starship(Vessel ship)
+        {
+            foreach (Part p in ship.parts)
+            {
+                string n = p.partInfo.name;
+                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -3.6f, false); Band(p, -0.4f, 14.9f, false); }
+                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -5.3f, 3.3f, true); Band(p, 4.3f, 11.6f, true); }
+            }
+            if (frost.Count > 0) thick = 0.85f;
+        }
+
+        void Band(Part tank, float from, float to, bool shield)
+        {
+            Vector3 up = tank.transform.up, bare = Vector3.zero;
+            if (shield)     // the tiles sit on one half only: that is where the middle of their mesh lies
+                foreach (MeshFilter f in tank.GetComponentsInChildren<MeshFilter>())
+                    if (f.name == "Tiles" && f.sharedMesh != null)
+                        bare = Vector3.ProjectOnPlane(f.transform.TransformPoint(f.sharedMesh.bounds.center) - tank.transform.position, up);
+            Cover(tank, tank.transform.position + up * from, tank.transform.position + up * to, up, 2.835f, bare.normalized, true);
         }
 
         void Find(Vessel ship)
@@ -159,9 +188,8 @@ namespace FalconTools
             // most of it goes in the first seconds
             float gone = Mathf.Clamp01(((float)clock - BreaksFrom) / (BreaksFor - BreaksFrom));
             gone = 1 - (1 - gone) * (1 - gone);
-            ice.mainTexture = stages[Mathf.Min(Stages - 1, Mathf.FloorToInt(gone * Stages))];
-            ice.SetFloat("_Opacity", thick);
-            ice.SetColor("_Color", new Color(1.5f, 1.57f, 1.72f, thick));    // this shader makes it darker than the paint of the tank
+            Show(ice, stages, gone);
+            Show(solidIce, solidStages, gone);
             foreach (Coat c in frost)
             {
                 if (c.mist == null) continue;
@@ -171,10 +199,18 @@ namespace FalconTools
                 Vector3 up = ship != null ? c.skin.transform.up : Vector3.up;
                 Drift(c.mist, (ship != null && clock <= 0 ? PadWind.At(ship) * 0.22f : Vector3.zero) - up * (2.6f + 0.8f * speed));
                 ParticleSystem.EmissionModule e = c.mist.emission;
-                e.rateOverTime = 34 * thick * (1 - gone);
+                e.rateOverTime = (c.solid ? 26 : 34) * thick * (1 - gone);
                 if (!c.mist.isPlaying && gone < 1) c.mist.Play();
             }
             if (gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
+        }
+
+        void Show(Material m, Texture2D[] row, float gone)
+        {
+            if (m == null) return;
+            m.mainTexture = row[Mathf.Min(Stages - 1, Mathf.FloorToInt(gone * Stages))];
+            m.SetFloat("_Opacity", thick);
+            m.SetColor("_Color", new Color(1.5f, 1.57f, 1.72f, thick));    // this shader makes it darker than the paint of the tank
         }
 
         // Pieces and ice dust come loose somewhere on the tank. The rocket climbs away from them faster and faster.
@@ -219,7 +255,16 @@ namespace FalconTools
         void Frost(Part tank, float from, float to, Vector3 up)
         {
             Vector3 low = At(tank, from, up), high = At(tank, to, up);
-            float length = (high - low).magnitude, radius = Radius(tank, low, up, length) + 0.015f;
+            Cover(tank, low, high, up, Radius(tank, low, up, (high - low).magnitude) + 0.015f, Vector3.zero, false);
+        }
+
+        // bare: the side that stays free of frost, zero for none
+        void Cover(Part tank, Vector3 low, Vector3 high, Vector3 up, float radius, Vector3 bare, bool solid)
+        {
+            float length = (high - low).magnitude;
+            Quaternion turned = Quaternion.FromToRotation(Vector3.up, up);
+            Vector3 free = Quaternion.Inverse(turned) * -bare;
+            float arc = bare == Vector3.zero ? 2 * Mathf.PI : 0.96f * Mathf.PI, first = bare == Vector3.zero ? 0 : Mathf.Atan2(free.z, free.x) - arc / 2;
             const int Around = 48, Rows = 12;
             Vector3[] at = new Vector3[(Around + 1) * (Rows + 1)], normal = new Vector3[at.Length];
             Vector2[] uv = new Vector2[at.Length];
@@ -227,10 +272,10 @@ namespace FalconTools
             for (int y = 0, n = 0; y <= Rows; y++)
                 for (int x = 0; x <= Around; x++, n++)
                 {
-                    float a = 2 * Mathf.PI * x / Around;
+                    float a = first + arc * x / Around;
                     normal[n] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                     at[n] = normal[n] * radius + Vector3.up * length * y / Rows;
-                    uv[n] = new Vector2((float)x / Around, (float)y / Rows);
+                    uv[n] = new Vector2(arc / (2 * Mathf.PI) * x / Around, (float)y / Rows);
                 }
             for (int y = 0, k = 0; y < Rows; y++)
                 for (int x = 0; x < Around; x++)
@@ -241,17 +286,18 @@ namespace FalconTools
                 }
             Mesh skin = new Mesh { vertices = at, normals = normal, uv = uv, triangles = tri };
             skin.RecalculateBounds();
-            if (ice == null) ice = NewIce();
+            if (solid) { if (solidIce == null) solidIce = NewIce(solidPictures, out solidStages); }
+            else if (ice == null) ice = NewIce(pictures, out stages);
             if (frost.Count == 0) thick = 0.35f;
             GameObject go = new GameObject("FalconTools frost") { layer = tank.gameObject.layer };
             go.transform.position = low;
-            go.transform.rotation = Quaternion.FromToRotation(Vector3.up, up);
+            go.transform.rotation = turned;
             go.transform.SetParent(tank.transform, true);
             go.AddComponent<MeshFilter>().sharedMesh = skin;
             MeshRenderer r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = ice;
+            r.sharedMaterial = solid ? solidIce : ice;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            frost.Add(new Coat { skin = go, length = length, radius = radius, chips = Pieces(go.transform, true), powder = Pieces(go.transform, false), mist = Mist(tank, up) });
+            frost.Add(new Coat { solid = solid, skin = go, length = length, radius = radius, chips = Pieces(go.transform, true), powder = Pieces(go.transform, false), mist = Mist(tank, low + up * length * 0.85f, up, radius) });
             Debug.Log("[FalconTools] frost on " + tank.partInfo.name + ": radius " + radius.ToString("F2") + " m, " + length.ToString("F1") + " m long");
         }
 
@@ -301,14 +347,14 @@ namespace FalconTools
             return all[all.Count / 2];
         }
 
-        Material NewIce()
+        Material NewIce(byte[][] painted, out Texture2D[] stages)
         {
             painter.Join();
             stages = new Texture2D[Stages];
             for (int i = 0; i < Stages; i++)
             {
                 Texture2D tex = new Texture2D(IceWide, IceHigh, TextureFormat.RGBA32, true) { anisoLevel = 4 };
-                tex.LoadRawTextureData(FlameTrench.WithMips(pictures[i], tex));
+                tex.LoadRawTextureData(FlameTrench.WithMips(painted[i], tex));
                 tex.Apply(true);
                 stages[i] = tex;
             }
@@ -374,9 +420,9 @@ namespace FalconTools
         }
 
         // Cold air around a tank, from the upper part downwards.
-        ParticleSystem Mist(Part tank, Vector3 up)
+        ParticleSystem Mist(Part tank, Vector3 at, Vector3 up, float radius)
         {
-            ParticleSystem ps = Stream(tank.transform, At(tank, 0.8f, up), Quaternion.LookRotation(up, tank.transform.forward));
+            ParticleSystem ps = Stream(tank.transform, at, Quaternion.LookRotation(up, tank.transform.forward));
             ParticleSystem.MainModule m = ps.main;
             m.startLifetime = new ParticleSystem.MinMaxCurve(4, 7);
             m.startSpeed = 0.15f;
@@ -384,7 +430,7 @@ namespace FalconTools
             m.maxParticles = 260;
             ParticleSystem.ShapeModule s = ps.shape;
             s.shapeType = ParticleSystemShapeType.Circle;
-            s.radius = 1.45f;
+            s.radius = radius + 0.2f;
             s.radiusThickness = 0;
             Look(ps, 0.45f, 0.2f, 0.13f);
             return ps;
