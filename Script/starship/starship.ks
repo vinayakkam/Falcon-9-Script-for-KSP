@@ -623,6 +623,7 @@ function shipLanding {
     set steeringmanager:maxstoppingtime to 8.
     lock steering to lookdirup(aim, roof).
     local upright is false.
+    local calm is false.        // the swing of the flip is over
     local lit is 3.
     local done is false.
     local go is true.
@@ -652,6 +653,12 @@ function shipLanding {
                 setFlaps(60, 60, 30).
                 say("upright after " + round(time:seconds - flipFrom, 1) + " s, " + round(z) + " m above the catch height, " + round(speed) + " m/s down, " + round(groundspeed) + " m/s sideways, " + round(off:mag) + " m off").
             }
+        }
+        // Only the flip needs the engines' full 15 deg of swivel. After it a little is enough, more makes them jerk to and fro.
+        if upright and not calm and tilt < 20 and ship:angularvel:mag < 0.14 { set calm to true. }
+        if calm {
+            local part is choose 60 if speed > 10 else 40.
+            for e in sea { if e:hasgimbal and e:gimbal:limit <> part { set e:gimbal:limit to part. } }
         }
         if upright {
             // Down to a hover in front of the open arms (over the sea: a little above the catch height), then in between them.
@@ -691,7 +698,7 @@ function shipLanding {
                 set ah to ah - (push * av / gravity() - ah) * 0.24.
             } else {
                 local soon is off - hs * 0.8.
-                set ah to (unit(soon) * min(choose 4 if sliding else 10, 0.28 * soon:mag) - hs) * 0.9 - push * 0.8.
+                set ah to (unit(soon) * min(choose 4 if sliding else 10, 0.2 * soon:mag) - hs) * 0.4 - push * 0.4.
             }
             local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 6 if sliding else 8).
             if ah:mag > most { set ah to ah:normalized * most. }
