@@ -238,10 +238,20 @@ function flyShip {
     }
 
     // Hot staging: the booster keeps its three center engines at low thrust, the ship lights its engines, then the ring lets go.
-    engineMode("Middle").   // the outer twenty first, then the middle ten
-    wait 0.5.
-    say("MECO at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, apogee " + km(apoapsis) + ", engines: " + engineMode("Center")).
+    // The engines go out one after another, from the outside in: outer 10 + 10, middle 5 + 5. The center three stay on.
     mark("MECO").
+    function ringOut {
+        parameter ring, seconds, left, next.   // left: part of the thrust that stays
+        if homeconnection:isconnected { log ring to dir + "engines.txt". }
+        local full is thr.
+        local from is time:seconds.
+        until time:seconds - from > seconds { set thr to full * (1 - (1 - left) * (time:seconds - from) / seconds). flightRow(0). wait 0. }
+        engineMode(next).
+        set thr to full.
+    }
+    ringOut("OuterTwenty", 1.2, 0.4, "Middle").
+    ringOut("MiddleTen", 0.7, 0.25, "Center").
+    say("MECO at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, apogee " + km(apoapsis) + ", engines: " + engineMode("Center")).
     local hold is ship:facing.
     lock steering to hold.
     set thr to 0.5.

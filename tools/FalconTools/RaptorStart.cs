@@ -1,6 +1,7 @@
 // Super Heavy's engines light one after another: the center three, five of the middle ten, the other five, ten of the outer twenty,
 // the other ten. The mod can only switch whole rings, so each ring is lit by the script at the right moment and this shows the flames
-// of its engines one by one. The webcast's engine diagram uses the same state.
+// of its engines one by one. At MECO the same from the outside in: the script names a ring in engines.txt, its flames go out one by
+// one, and then the script cuts the ring. The webcast's engine diagram uses the same state.
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -18,6 +19,13 @@ namespace FalconTools
             public Transform[] nozzles;     // in the order around the ring
             public bool[] shown;
             public float since = -1;        // time of the ignition, -1 = off
+            public float stop = -1;         // time its shutdown began
+
+            public bool Lit(int i)
+            {
+                float after = Delay(i, nozzles.Length);
+                return since >= 0 && Time.time - since >= after && (stop < 0 || Time.time - stop < after);
+            }
         }
 
         static readonly List<Ring> rings = new List<Ring>();
@@ -29,7 +37,7 @@ namespace FalconTools
         public static bool Lit(int count, int i)
         {
             foreach (Ring r in rings)
-                if (r.nozzles.Length == count) return r.since >= 0 && Time.time - r.since >= Delay(i, count);
+                if (r.nozzles.Length == count) return r.Lit(i);
             return false;
         }
 
@@ -50,15 +58,26 @@ namespace FalconTools
                 nextSearch = Time.time + 1;
                 Find();
             }
+            string order = System.IO.Path.Combine(Files.Dir, "engines.txt");
+            if (System.IO.File.Exists(order))
+            {
+                try
+                {
+                    string ring = System.IO.File.ReadAllText(order);
+                    System.IO.File.Delete(order);
+                    foreach (Ring r in rings) if (ring.Contains(r.engine.engineID)) r.stop = Time.time;
+                }
+                catch (System.IO.IOException) { }   // still being written: next frame
+            }
             foreach (Ring r in rings)
             {
                 bool on = r.engine.EngineIgnited && r.engine.finalThrust > 0.01f;
 
                 if (on) { if (r.since < 0) r.since = Time.time; }
-                else r.since = -1;
+                else r.since = r.stop = -1;
                 for (int i = 0; i < r.nozzles.Length; i++)
                 {
-                    bool show = r.since >= 0 && Time.time - r.since >= Delay(i, r.nozzles.Length);
+                    bool show = r.Lit(i);
                     if (r.shown[i] == show && !show) { Flames(r.nozzles[i], false); continue; }   // new flames appear until the mod has made them all
                     if (r.shown[i] == show) continue;
                     r.shown[i] = show;
