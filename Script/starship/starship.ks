@@ -144,6 +144,7 @@ function flyShip {
         say("back in orbit " + km(apoapsis) + " x " + km(periapsis) + ", " + round(ship:mass, 1) + " t, heat shield turned " + round(shieldTurn) + " deg").
         sas off.
         lock steering to bellyFirst().
+        set resumed to true.
         comeHome().
         return.
     }
@@ -368,7 +369,9 @@ local shipPoint is latlng(-0.0972, -74.45).
 local rangeFix is 4.       // deg: belly first it comes down this much before the point that Trajectories predicts at the deorbit burn
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
-local leadAngle is 150.   // deg of longitude before the goal where the burn starts
+local resumed is false.    // loaded from a save in orbit
+local orbitMass is 68.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
+local leadAngle is 138.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
     local along is ship:velocity:surface:normalized.
@@ -396,7 +399,7 @@ function setFlaps {   // deg folded (0 spread out, 90 folded away): forward pair
 function comeHome {
     // the booster first: it has the camera until it hangs in the arms or is down
     local ts is time:seconds.
-    wait until time:seconds - ts > 25.
+    wait until resumed or time:seconds - ts > 25.
     kuniverse:forceactive(ship).
     set shipPoint to seaCatchPoint().
     wait 5.
@@ -404,8 +407,22 @@ function comeHome {
     local rate is 360 / ship:obt:period - 360 / body:rotationperiod.
     local pause is mod(ahead - leadAngle + 720, 360) / rate.
     say("coasting " + round(pause / 60, 1) + " min to the deorbit burn, launch site " + round(ahead) + " deg ahead").
+    // Propellant that the landing doesn't need goes overboard, like on the real ship.
+    for e in tagged("ship_vac") { e:shutdown. }
+    for e in ship:engines {
+        if e:name:contains("SHIP.CORE") and ship:mass > orbitMass {
+            e:activate.
+            lock throttle to 1.
+            wait until ship:mass < orbitMass or time:seconds - ts > 260.
+            lock throttle to 0.
+            e:shutdown.
+            say("vented down to " + round(ship:mass, 1) + " t").
+        }
+    }
+    set ahead to mod(shipPoint:lng - ship:longitude + 720, 360).
+    set pause to mod(ahead - leadAngle + 720, 360) / rate.
     if pause > 90 {
-        wait until steeringmanager:angleerror < 2 or time:seconds - ts > 400.
+        wait until steeringmanager:angleerror < 2 or time:seconds - ts > 500.
         set kuniverse:timewarp:mode to "RAILS".
         local goOn is time:seconds + pause - 60.
         kuniverse:timewarp:warpto(goOn).
@@ -422,16 +439,11 @@ function comeHome {
     mark("DEORBIT BURN").
     set ts to time:seconds.
     local beyond is 999.
-    lock throttle to (choose 0.3 if beyond < 15 else 1).
-    local near is false.
-    until beyond < rangeFix or periapsis < -150000 or time:seconds - ts > 90 {
-        // The predicted landing point comes back along the orbit until it reaches the goal. At first it lies most of an orbit
-        // beyond it, which must not be taken for a point before it.
-        if addons:tr:hasimpact {
-            set beyond to mod(addons:tr:impactpos:lng - shipPoint:lng + 720, 360).
-            if beyond < 90 { set near to true. }
-            if near and beyond > 180 { set beyond to beyond - 360. }
-        }
+    lock throttle to (choose 0.3 if beyond < 15 else 0.7).
+    until beyond < rangeFix or periapsis < -100000 or time:seconds - ts > 90 {
+        // The predicted landing point comes back along the orbit until it reaches the goal. As long as the ship would only graze
+        // the atmosphere the prediction jumps around the planet and says nothing.
+        if addons:tr:hasimpact and periapsis < 45000 { set beyond to mod(addons:tr:impactpos:lng - shipPoint:lng + 900, 360) - 180. }
         flightRow(0).
         wait 0.
     }
@@ -445,8 +457,8 @@ function comeHome {
     if altitude > 90000 {
         wait until steeringmanager:angleerror < 3 or time:seconds - ts > 90.
         set kuniverse:timewarp:mode to "RAILS".
-        set kuniverse:timewarp:rate to 10.
-        wait until altitude < 75000.
+        set kuniverse:timewarp:rate to 50.
+        wait until altitude < 78000.
         kuniverse:timewarp:cancelwarp().
         wait until kuniverse:timewarp:issettled.
     }
@@ -458,6 +470,10 @@ function comeHome {
     for p in ship:parts { if p:hasmodule("ModuleSEPControlSurface") and not p:getmodule("ModuleSEPControlSurface"):getfield("pitch") { set steering4 to steering4 + 1. } }
     say(steering4 + " flaps steer, RCS on").
     say("reentry at " + round(ship:velocity:surface:mag) + " m/s, " + round(-verticalspeed) + " m/s down").
+    // time warp until the heating starts
+    set kuniverse:timewarp:mode to "PHYSICS".
+    set kuniverse:timewarp:rate to 3.
+    when altitude < 58000 then { kuniverse:timewarp:cancelwarp(). }
     shipLanding().
 }
 
