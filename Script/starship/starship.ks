@@ -591,8 +591,8 @@ function shipLanding {
     }
     lock steering to skydive().
     function flipAt {   // 500 m above the tower, higher only if it could not stop from there
-        local acc is max(1, 0.92 * 3 * 531 / ship:mass - gravity()).
-        return max(flipAlt, holdAlt + -verticalspeed * 2.2 + verticalspeed ^ 2 / 2 / acc).
+        local acc is max(1, 0.9 * 3 * 531 / ship:mass - gravity()).
+        return max(flipAlt, holdAlt + 10 - verticalspeed * 2.6 + verticalspeed ^ 2 / 2 / acc).
     }
     local tankAlt is altitude.
     local checked is false.
@@ -698,7 +698,7 @@ function shipLanding {
             }
             local av is 0.
             if speed > 5 and z > stay + 1 { set av to gravity() + (speed ^ 2 - 4) / 2 / max(1, z - stay). }
-            else { set av to gravity() + (clamp(-0.4 * (z - stay), -3, 1.5) - verticalspeed) * 1.2. }
+            else { set av to gravity() + (clamp(-0.4 * (z - stay), -3, 6) - verticalspeed) * 1.2. }
             // The ship leans over later than it is told and overshoots: it steers by where it will be, and takes the lean it still has into account.
             local push is horiz(ship:facing:forevector) * gravity() / max(0.7, vdot(ship:facing:forevector, up:vector)).
             local ah is v(0, 0, 0).
