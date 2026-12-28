@@ -29,6 +29,8 @@ namespace FalconTools
         const int IceWide = 512, IceHigh = 768;
         byte[][] pictures, solidPictures;
         Vessel looked;               // for the tanks of Starship
+        class Cloud { public ParticleSystem smoke; public float rate, phase; }
+        readonly List<Cloud> clouds = new List<Cloud>();     // Starship: vapour from the vents of the rocket and the fog on the ground
         byte[] chips;
         System.Threading.Thread painter;
 
@@ -72,6 +74,7 @@ namespace FalconTools
         {
             Vessel ship = FlightGlobals.ActiveVessel;
             if (Webcast.Active && Webcast.Clock < -4 && ship != null && ship != looked) { looked = ship; Starship(ship); }
+            Billow(ship);
             FrostUp();
             bool loading = Webcast.Active && Webcast.Clock < StopAt && ship != null;
             if (!loading)
@@ -120,7 +123,96 @@ namespace FalconTools
                 if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -3.6f, false); Band(p, -0.4f, 14.9f, false); }
                 else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -5.3f, 3.3f, true); Band(p, 4.3f, 11.6f, true); }
             }
-            if (frost.Count > 0) thick = 0.85f;
+            if (frost.Count == 0) return;
+            thick = 0.85f;
+            Vector3 up = ship.upAxis;
+            Part booster = ship.parts.Find(p => p.partInfo.name.StartsWith("SEP.25.BOOSTER.CORE")), upper = ship.parts.Find(p => p.partInfo.name.StartsWith("SEP.25.SHIP.CORE"));
+            Part mount = ship.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLM")), tower = ship.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Core"));
+            if (booster == null || mount == null) return;
+            // The oxygen boils off through vents on the side of the tower: thick white vapour that falls along the tank and drifts away.
+            Vector3 side = tower != null ? Vector3.ProjectOnPlane(tower.transform.position - booster.transform.position, up).normalized : booster.transform.right;
+            Vector3 across = Vector3.Cross(up, side);
+            if (Vector3.Dot(across, PadWind.At(ship)) < 0) across = -across;
+            Vector3 vent = (side * 0.45f + across).normalized;
+            Plume(booster, booster.transform.position + up * -2.2f + vent * 2.9f, vent, up, 1.5f, 26);
+            Plume(booster, booster.transform.position + up * 14.5f + vent * 2.9f, vent, up, 0.9f, 15);
+            if (upper != null) Plume(upper, upper.transform.position + up * 3.8f + vent * 2.9f, vent, up, 0.7f, 11);
+            // Cold fog comes down from the mount and rolls away over the ground.
+            RaycastHit hit;
+            Vector3 beside = mount.transform.position + vent * 14 + up * 4;
+            float ground = Physics.Raycast(beside, -up, out hit, 60, 1 << 15) ? Vector3.Dot(hit.point - mount.transform.position, up) : -7;
+            Fog(mount, mount.transform.position + up * (ground + 1.6f), up);
+            Debug.Log("[FalconTools] Starship: " + clouds.Count + " clouds of vapour, ground " + ground.ToString("F1") + " m from the mount's origin");
+        }
+
+        void Plume(Part from, Vector3 at, Vector3 out_, Vector3 up, float scale, float rate)
+        {
+            ParticleSystem ps = Stream(from.transform, at, Quaternion.LookRotation(out_, up));
+            ParticleSystem.MainModule m = ps.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(7, 13);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(1.6f * scale, 3.4f * scale);
+            m.startSize = new ParticleSystem.MinMaxCurve(3.2f * scale, 7.5f * scale);
+            m.maxParticles = 420;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.shapeType = ParticleSystemShapeType.Cone;
+            s.angle = 14;
+            s.radius = 0.5f * scale;
+            ParticleSystem.LimitVelocityOverLifetimeModule brake = ps.limitVelocityOverLifetime;
+            brake.enabled = true;
+            brake.limit = 0.7f;
+            brake.dampen = 0.05f;
+            Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) * 0.4f - up * 1.9f);
+            Look(ps, 0.14f, 0.5f, 0.3f);
+            Begin(ps, rate);
+        }
+
+        void Fog(Part mount, Vector3 at, Vector3 up)
+        {
+            ParticleSystem ps = Stream(mount.transform, at, Quaternion.LookRotation(up, mount.transform.forward));
+            ParticleSystem.MainModule m = ps.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(9, 17);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);      // outwards from the mount
+            m.startSize = new ParticleSystem.MinMaxCurve(5, 11);
+            m.maxParticles = 520;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.shapeType = ParticleSystemShapeType.Circle;
+            s.radius = 9;
+            s.radiusThickness = 0.8f;
+            Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) * 0.55f);
+            Look(ps, 0.35f, 0.24f, 0.2f);
+            ParticleSystem.NoiseModule swirl = ps.noise;
+            swirl.strength = 0.35f;
+            Begin(ps, 30);
+        }
+
+        void Begin(ParticleSystem ps, float rate)
+        {
+            ParticleSystem.EmissionModule e = ps.emission;
+            e.rateOverTime = rate;
+            ps.Simulate(9, true, true);     // it has been venting for a while already
+            ps.Play();
+            clouds.Add(new Cloud { smoke = ps, rate = rate, phase = Random.Range(0f, 50f) });
+        }
+
+        // The vents breathe while the rocket is loaded, close just before the start, and the engines blow the rest away.
+        void Billow(Vessel ship)
+        {
+            if (clouds.Count == 0) return;
+            double clock = Webcast.Active ? Webcast.Clock : 999;
+            if (clock > 12 || ship == null)
+            {
+                foreach (Cloud c in clouds) if (c.smoke != null) Destroy(c.smoke.gameObject);
+                clouds.Clear();
+                return;
+            }
+            float day = Mathf.Clamp01(Vector3.Dot(ship.upAxis, (Planetarium.fetch.Sun.position - ship.CoMD).normalized) * 3 + 0.25f), light = Mathf.Lerp(0.05f, 0.5f, day);
+            vapour.SetColor("_TintColor", new Color(light, light, light * 1.02f, 0.5f));
+            foreach (Cloud c in clouds)
+            {
+                if (c.smoke == null) continue;
+                ParticleSystem.EmissionModule e = c.smoke.emission;
+                e.rateOverTime = clock > -5 ? 0 : c.rate * (0.55f + 0.9f * Mathf.PerlinNoise(Time.time * 0.22f, c.phase));
+            }
         }
 
         void Band(Part tank, float from, float to, bool shield)
