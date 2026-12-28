@@ -458,8 +458,7 @@ function flyBooster {
     wait until tagged("upper"):length = 0 and tagged("mount"):length = 0.
     if exists(dir + "webcast.txt") { for line in open(dir + "webcast.txt"):readall:string:split(nl) { if line:startswith("t0=") { set t0 to line:substring(3, line:length - 3):tonumber(t0). } } }
     set ship:name to "Super Heavy".
-    longRange().
-    local thr is 0.
+    local thr is 0.3.   // the center three have been burning since MECO and go on through the flip into the boostback
     lock throttle to thr.
     sas off. rcs on.
     lock steering to lookdirup(ship:velocity:surface, ship:facing:topvector).
@@ -488,10 +487,10 @@ function flyBooster {
     local rate is 0.
     local seen is false.
     local aimed is false.
-    until vang(ship:facing:forevector, home) < 40 or time:seconds - ts > 45 {
+    until vang(ship:facing:forevector, home) < 25 or time:seconds - ts > 45 {
         local dt is time:seconds - lastT.
         set lastT to time:seconds.
-        if vang(ship:facing:forevector, flipDir) < 25 { set rate to min(15, rate + 5 * dt). } else { set rate to 0. }
+        if vang(ship:facing:forevector, flipDir) < 25 { set rate to min(20, rate + 12 * dt). } else { set rate to 0. }
         set ang to max(4, ang - rate * dt).
         set flipDir to home * cos(ang) + up:vector * sin(ang).
         set thr to choose 0.3 if time:seconds - ts < 0.7 else 1.
@@ -509,6 +508,7 @@ function flyBooster {
     say("flip took " + round(time:seconds - ts, 1) + " s, " + km(altitude) + ", engines: " + engineMode("Middle")).
     set steeringmanager:maxstoppingtime to 4.
     mark("BOOSTBACK").
+    longRange().
     local checked is not catching.
     function firstCheck {
         // Up to here the booster would come down in the ocean, and that is where it goes if anything is wrong.
@@ -531,7 +531,9 @@ function flyBooster {
             if not checked and m:mag < checkShort { firstCheck(). set m to missVec(). set best to m:mag. }
             set best to min(best, m:mag).
             if m:mag > 800 { set flipDir to unit(m) + up:vector * climb. }
-            set thr to clamp((30 - vang(ship:facing:forevector, flipDir)) / 20, 0, 1) * clamp((m:mag - stopAt + 60) / 240 / maxAccel(), 0.05, 1).
+            // never quite off while it turns: the engines would go out and light again
+            local bend is vang(ship:facing:forevector, flipDir).
+            set thr to (choose 0 if bend > 60 else clamp((30 - bend) / 20, 0.3, 1)) * clamp((m:mag - stopAt + 60) / 240 / maxAccel(), 0.05, 1).
             flightRow(m:mag).
             wait 0.
         }

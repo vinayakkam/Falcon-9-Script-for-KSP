@@ -19,6 +19,7 @@ namespace FalconTools
             public Transform[] nozzles;     // in the order around the ring
             public bool[] shown;
             public float since = -1;        // time of the ignition, -1 = off
+            public float burning;           // last time it gave thrust
             public float stop = -1;         // time its shutdown began
 
             public bool Lit(int i)
@@ -73,7 +74,9 @@ namespace FalconTools
             {
                 bool on = r.engine.EngineIgnited && r.engine.finalThrust > 0.01f;
 
-                if (on) { if (r.since < 0) r.since = Time.time; }
+                // A gap of a moment is no shutdown: at the separation nobody holds the throttle for a few frames.
+                if (on) { r.burning = Time.time; if (r.since < 0) r.since = Time.time; }
+                else if (r.engine.EngineIgnited && r.since >= 0 && Time.time - r.burning < 0.4f) { }
                 else r.since = r.stop = -1;
                 for (int i = 0; i < r.nozzles.Length; i++)
                 {
