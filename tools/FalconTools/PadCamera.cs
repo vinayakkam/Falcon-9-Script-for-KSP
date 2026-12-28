@@ -109,7 +109,7 @@ namespace FalconTools
         // view as soon as the booster has come into its picture, and stays until the end of the catch.
         public const string Mast = "tower_top";
         const float MastView = 72;      // deg
-        const float Roof = 9.7f, Edge = 5.8f, Bracket = 1.6f, BoosterTop = 18;   // m: roof above the origin of the tower's top part, its front corner, lens above it; booster above the middle of its tank
+        const float Roof = 9.7f, Edge = 9.8f, Bracket = 1.6f, BoosterTop = 18;   // m: roof above the origin of the tower's top part, how far out the lens is, just past the front corner and what stands on it, and above the roof; booster above the middle of its tank
         static Part towerTop;
         static bool mastOn;
 
