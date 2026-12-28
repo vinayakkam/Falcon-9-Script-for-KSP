@@ -647,7 +647,7 @@ namespace FalconTools
             GL.End();
 
             // Up to separation: speed and altitude of the rocket on the left, G-force and engines on the right. Then the engines move
-            // over to the left, into the place of the speed, and the gauges of stage 2 come up on the right.
+            // over to the left, into the place of the altitude, and the gauges of stage 2 come up on the right.
             // A Heavy shows the engines of its three boosters, so all numbers are on the left; the diagrams go when the side boosters do.
             Vessel s1 = FirstStage();
             bool three = IsHeavy, left = apart <= 0 || s1 != null;
@@ -655,17 +655,17 @@ namespace FalconTools
             float move = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.15f, 0.65f, apart)), up = ry + (1 - Ease(two)) * 70 * s;
             float a1 = (three ? Mathf.Lerp(114, 149, move) : 149) * s, a2 = (three ? Mathf.Lerp(270, 315, move) : 315) * s;
             float a3 = three ? 426 * s : W - 315 * s;
-            float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt, keepSpeed = three ? 1 : one;
-            float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1);
+            float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt;
+            float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1), heightFade = boosterFade * (three ? 1 : one);
             if (left)
             {
-                fade = keepSpeed;
-                DrawRing(a1, ry, speed / 8000);
                 fade = boosterFade;
+                DrawRing(a1, ry, speed / 8000);
+                fade = heightFade;
                 DrawRing(a2, ry, height / 120000);
                 if (!three)
                 {
-                    float x = Mathf.Lerp(W - 149 * s, 149 * s, move);
+                    float x = Mathf.Lerp(W - 149 * s, 315 * s, move);
                     fade = boosterFade * Mathf.Lerp(0.12f, 1, Mathf.Clamp01((Mathf.Abs(x - W / 2) - 300 * s) / (260 * s)));   // faint while it passes the clock
                     DrawRing(x, ry, d1Fuel);   // the ring around the engines is the fuel left
                     DrawEngines(x, ry, engines1);
@@ -723,9 +723,9 @@ namespace FalconTools
             // ---- text
             if (left)
             {
-                fade = keepSpeed;
-                RingText(a1, ry, "SPEED", KmH(speed), "KM/H");
                 fade = boosterFade;
+                RingText(a1, ry, "SPEED", KmH(speed), "KM/H");
+                fade = heightFade;
                 RingText(a2, ry, "ALTITUDE", Kilometers(height), "KM");
             }
             fade = one;
