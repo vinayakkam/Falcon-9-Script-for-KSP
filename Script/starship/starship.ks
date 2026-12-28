@@ -365,6 +365,7 @@ function flyShip {
     say("orbit " + km(apoapsis) + " x " + km(periapsis) + " after " + round(time:seconds - ts) + " s on one engine, " + round(ship:mass) + " t").
     lock steering to lookdirup(ship:velocity:orbit, up:vector).
     comeHome().
+    wait 30.        // the overlay stays on to show the catch
     webcast(false).
 }
 
