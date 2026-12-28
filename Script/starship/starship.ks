@@ -544,6 +544,8 @@ function shipLanding {
     local gap is 0.
     local side is 0.
     local known is false.
+    local bankTrim is 0.
+    local told is false.
     local lastT is time:seconds.
     until altitude < 25000 and vang(ship:velocity:surface, -up:vector) < 40 or altitude < 4000 {
         local speed is ship:velocity:surface:mag.
@@ -563,7 +565,11 @@ function shipLanding {
         set lastT to time:seconds.
         local each is clamp(3.4 * (speed / 1500) ^ 2.2, 0.35, 7) * 1000.     // m of range for one degree
         local angleTo is clamp(65 + max(0, 900 - speed) / 30 - clamp(gap / each, -18, 18), 47, 88).
-        local bankTo is clamp(side / max(1000, each) * 15, -30, 30).
+        // Something always pulls it a little to one side (the shield is never turned exactly right): the trim learns it and holds against it.
+        local reach is max(1000, each * 0.35).      // m of sideways error for 15 deg of bank
+        if known { set bankTrim to clamp(bankTrim + side / reach * 0.5 * dt, -15, 15). }
+        local bankTo is clamp(side / reach * 15 + bankTrim, -30, 30).
+        if not told and altitude < 40000 { set told to true. say("40 km: " + round(side) + " m to the side, bank " + round(bankAngle, 1) + " deg, trim " + round(bankTrim, 1) + ", roll error " + round(steeringmanager:rollerror, 1)). }
         set entryAngle to entryAngle + clamp(angleTo - entryAngle, -dt, dt).
         set bankAngle to bankAngle + clamp(bankTo - bankAngle, -2 * dt, 2 * dt).
         set fast to max(fast, ship:q).
@@ -571,7 +577,7 @@ function shipLanding {
         flightRow(sqrt(gap ^ 2 + side ^ 2) * (choose 1 if gap > 0 else -1)).
         wait 0.05.
     }
-    say("falling at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, " + round(offTo(flipThrow):mag) + " m from the flip point, " + round(ship:mass, 1) + " t").
+    say("falling at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, " + round(offTo(flipThrow):mag) + " m from the flip point, " + round(side) + " m to the side, bank trim " + round(bankTrim, 1) + ", " + round(ship:mass, 1) + " t").
 
     // Falling: like a skydiver it leans to where it has to go. The air pushes square onto the belly, so tilting the belly moves it.
     local push is up:vector.
@@ -599,7 +605,7 @@ function shipLanding {
         if towerShip and not checked and tankAlt < 8000 {
             // Still time to turn away: without a GO it comes down over the sea and does the catch without a tower.
             set checked to true.
-            set towerShip to off:mag < 1900 and vang(ship:facing:forevector, skydive():forevector) < 12 and ship:mass > 58.
+            set towerShip to off:mag < 1550 and vang(ship:facing:forevector, skydive():forevector) < 12 and ship:mass > 58.
             say("check 1: " + (choose "GO for the tower" if towerShip else "NO GO, over the sea instead") + ", " + round(off:mag) + " m from the flip point, " + round(ship:mass, 1) + " t").
             if not towerShip { set shipPoint to seaCatchPoint(). }
         }
