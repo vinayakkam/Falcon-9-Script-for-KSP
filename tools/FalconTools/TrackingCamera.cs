@@ -1,5 +1,5 @@
 // Ground tracking camera: a tripod a few hundred metres from the launch pad that follows the rocket with a telephoto lens
-// from shortly before liftoff until stage separation. No part or scenery is needed: it looks for a place with a clear view of
+// from shortly before liftoff until stage separation, Starship's booster until its boostback is over. No part or scenery is needed: it looks for a place with a clear view of
 // the rocket, with the sun behind it if possible.
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,10 +20,18 @@ namespace FalconTools
 
         public static bool Wanted(Vessel v)
         {
-            if (v == null || Webcast.FindTagged(v, "upper") == null || Webcast.FindTagged(v, "core") == null) return false;
+            if (v == null) return false;
+            if (Webcast.FindTagged(v, "upper") == null || Webcast.FindTagged(v, "core") == null) return placed && Webcast.Boostback;
             if (v.id != rocket) { rocket = v.id; placed = false; }
             return Webcast.Clock >= From;
         }
+
+        // After the separation it follows the booster, whatever the main view shows.
+        public static Vessel Target(Vessel main) { return Webcast.Boostback ? Webcast.FindTagged("core") ?? main : main; }
+
+        static Vessel last;             // what it looked at in the last picture,
+        static Vector3 lastAim, shift;  // where, seen from there, and what is left of the turn to the next one
+        static float shown;             // length of the picture's subject
 
         public static bool Pose(Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
         {
@@ -43,6 +51,19 @@ namespace FalconTools
             // A little below the middle, so that the flame is in the picture.
             bool flying = Webcast.Clock > 0;
             Vector3 aim = center + axis * ((top + low) / 2 - (flying ? 0.22f : 0.04f) * length);
+            // From the whole rocket to the booster alone the camera turns and zooms in within a few seconds.
+            if (last != v)
+            {
+                bool same = last != null && Webcast.Boostback;
+                shift = same ? last.transform.position + lastAim - aim : Vector3.zero;
+                if (!same || shift.magnitude > 300) { shift = Vector3.zero; shown = length; }
+                last = v;
+            }
+            lastAim = aim - v.transform.position;
+            shift *= Mathf.Exp(-Time.deltaTime / 1.5f);
+            shown = Webcast.Boostback ? Mathf.Lerp(length, shown, Mathf.Exp(-Time.deltaTime / 1.5f)) : length;
+            length = shown;
+            aim += shift;
             // At stage separation the rocket is more than 40 km away. The same picture is taken from closer by on the line of
             // sight: neither a lens of 0.05 degrees nor KSP's scenery that far out would work.
             float distance = (aim - pos).magnitude;

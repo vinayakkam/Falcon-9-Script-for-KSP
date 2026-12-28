@@ -110,7 +110,7 @@ namespace FalconTools
                 if (landing) max = 2;
                 // The catch: the camera at the tower on one half, the booster from close by on the other.
                 if (Webcast.TowerCatch && want.Count == 1) want.Add(new View { vessel = want[0].vessel, label = "SUPER HEAVY" });
-                if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = main, pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
+                if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = TrackingCamera.Target(main), pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
                 {
@@ -167,8 +167,8 @@ namespace FalconTools
             if (Split && Views.Count == 2 && Views[1].pad == null) Views.Reverse();
         }
 
-        // The interstage gets another vessel at the separation: that must not restart its view.
-        static bool Same(View a, View b) { return a.pad == b.pad && a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam)); }
+        // The interstage and the tracking camera get another vessel at the separation: that must not restart their views.
+        static bool Same(View a, View b) { return a.pad == b.pad && a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam) || a.pad == TrackingCamera.Pad); }
 
         static bool IsInterstage(Part p) { return p != null && p.partInfo.name.Contains("Interstage"); }
 
