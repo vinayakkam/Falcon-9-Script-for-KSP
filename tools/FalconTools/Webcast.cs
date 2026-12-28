@@ -117,7 +117,6 @@ namespace FalconTools
         float shipTurn;   // 0..1, from the booster's gauges to the ship's altitude
         int shipSea, shipVac;   // the ship's burning engines, 3 of each kind
         float shipFuel;
-        float lit3, lit10, lit20;   // how many of them the diagram shows, it lights them one after another
         int cluster;   // Super Heavy: how many of its 33 engines are burning, -1 = another booster
 
         Material mat;
@@ -175,9 +174,6 @@ namespace FalconTools
             }
             apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 2.4f);
             // Starship: once the booster is caught, down or lost, the ship's engines take the place of the booster's
-            lit3 = Mathf.MoveTowards(lit3, cluster >= 3 ? 3 : 0, dt * 3 / 0.3f);
-            lit10 = Mathf.MoveTowards(lit10, cluster >= 13 ? 10 : 0, dt * 10 / 0.5f);
-            lit20 = Mathf.MoveTowards(lit20, cluster >= 33 ? 20 : 0, dt * 20 / 0.8f);
             shipTurn = Mathf.MoveTowards(shipTurn, IsStarship && apart >= 1 && (happened.ContainsKey("CATCH") || happened.ContainsKey("LANDING") || FirstStage() == null) ? 1 : 0, dt / 2.4f);
             gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
             split = Mathf.MoveTowards(split, SplitReady() ? 1 : 0, dt * 2.5f);
@@ -1163,9 +1159,9 @@ namespace FalconTools
             Strip(x, y, 59 * s, 1.2f * s, 0, 360, d => new Color(1, 1, 1, 0.22f));
             if (cluster >= 0)
             {
-                Engines(x, y, 20, 49, 6.2f, lit20, off);
-                Engines(x, y, 10, 31, 6.2f, lit10, off);
-                Engines(x, y, 3, 11, 6.2f, lit3, off);
+                Engines(x, y, 20, 49, 6.2f, off);
+                Engines(x, y, 10, 31, 6.2f, off);
+                Engines(x, y, 3, 11, 6.2f, off);
                 return;
             }
             for (int i = 0; i < 9; i++)
@@ -1188,13 +1184,12 @@ namespace FalconTools
             }
         }
 
-        void Engines(float x, float y, int count, float ring, float size, float lit, Color off)
+        void Engines(float x, float y, int count, float ring, float size, Color off)
         {
             for (int i = 0; i < count; i++)
             {
                 Vector2 p = OnArc(x, y, ring * s, 360f * i / count);
-                // 7 has no common factor with 3, 10 or 20: the engines light all over the ring, not round it
-                Disc(p.x, p.y, size * s, i * 7 % count < Mathf.RoundToInt(lit) ? Color.white : off);
+                Disc(p.x, p.y, size * s, RaptorStart.Lit(count, i) ? Color.white : off);
             }
         }
 

@@ -193,12 +193,12 @@ function flyShip {
         wait 0.1.
     }
     if not armsOpen() { say("[!] the arms are not open, launch stopped"). webcast(false). return. }
-    // The engines light in groups, from the center outwards: 3, then 13, then all 33.
+    // The engines light one after another: center 3, middle 5 + 5, outer 10 + 10. The rings are switched here, RaptorStart.cs does the rest.
     engineMode("Center").
     mark("STARTUP").
     set thr to 0.1.
     tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch"):doaction("activate engine", true).
-    local groups is list(list(2.3, "Middle"), list(1.5, "Outer")).
+    local groups is list(list(2.6, "Middle"), list(1.8, "Outer")).
     until time:seconds > t0 {
         if groups:length > 0 and t0 - time:seconds < groups[0][0] {
             say("engines: " + engineMode(groups[0][1]) + ", " + round(ship:availablethrust) + " kN").

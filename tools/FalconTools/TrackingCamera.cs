@@ -31,6 +31,7 @@ namespace FalconTools
 
         static Vessel last;             // what it looked at in the last picture,
         static Vector3 lastAim, shift;  // where, seen from there, and what is left of the turn to the next one
+        static float side;              // degrees that the camera has moved round to the side
         static float shown;             // length of the picture's subject
 
         public static bool Pose(Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
@@ -67,7 +68,16 @@ namespace FalconTools
             // At stage separation the rocket is more than 40 km away. The same picture is taken from closer by on the line of
             // sight: neither a lens of 0.05 degrees nor KSP's scenery that far out would work.
             float distance = (aim - pos).magnitude;
-            if (distance > Farthest) { pos = aim + (pos - aim) * (Farthest / distance); distance = Farthest; }
+            if (distance > Farthest)
+            {
+                // Far out the rocket flies straight away from the pad and only its engines would be seen. The picture then moves
+                // round to the side, and stays there when the stages separate and the booster turns.
+                if (!Webcast.Boostback)
+                    side = 70 * Mathf.SmoothStep(0, 1, (65 - Vector3.Angle(axis, aim - pos)) / 35) * Mathf.Clamp01((distance - Farthest) / 8000);
+                pos = aim + Quaternion.AngleAxis(side, up) * (pos - aim) * (Farthest / distance);
+                distance = Farthest;
+            }
+            else side = 0;
             // Seen from behind the rocket looks shorter: zoom in to match.
             float seen = Mathf.Max(0.4f, Vector3.Cross(axis, (aim - pos).normalized).magnitude);
             fov = Mathf.Clamp(2 * Mathf.Atan((flying ? 0.8f : 0.72f) * seen * length / distance) * Mathf.Rad2Deg, 0.8f, 50);
