@@ -373,7 +373,7 @@ local rangeFix is 4.       // deg: belly first it comes down this much before th
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
 local resumed is false.    // loaded from a save in orbit
-local orbitMass is 63.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
+local orbitMass is 67.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
 local leadAngle is 138.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
@@ -522,8 +522,9 @@ function shipLanding {
         set course to bearing(ahead).
         if addons:tr:hasimpact {
             local miss is horiz(shipPoint:position - addons:tr:impactpos:position) - ahead * flipThrow.
-            // the last part of the fall is steeper than predicted: aim that much further until then
-            local gapNow is vdot(miss, ahead) + 40000 * clamp((speed - 250) / 1200, 0, 1).
+            // the ship always comes down this much earlier than predicted, measured on the flight home of 2026-12-28
+            local early is 8500 + 16 * clamp(speed - 280, 0, 720) + 6.5 * clamp(speed - 1000, 0, 900) + 48 * clamp(speed - 1900, 0, 250).
+            local gapNow is vdot(miss, ahead) + early.
             local sideNow is vdot(miss, vcrs(up:vector, ahead)).
             if not known { set gap to gapNow. set side to sideNow. set known to true. }
             set gap to gap + (gapNow - gap) * 0.1.
@@ -531,9 +532,9 @@ function shipLanding {
         }
         local dt is time:seconds - lastT.
         set lastT to time:seconds.
-        local each is clamp(speed / 300, 0.8, 7) * 1000.     // m of range for one degree
+        local each is clamp(3.4 * (speed / 1500) ^ 2.2, 0.35, 7) * 1000.     // m of range for one degree
         local angleTo is clamp(65 + max(0, 900 - speed) / 30 - clamp(gap / each, -18, 18), 47, 88).
-        local bankTo is clamp(side / each * 15, -30, 30).
+        local bankTo is clamp(side / max(1000, each) * 15, -30, 30).
         set entryAngle to entryAngle + clamp(angleTo - entryAngle, -dt, dt).
         set bankAngle to bankAngle + clamp(bankTo - bankAngle, -2 * dt, 2 * dt).
         set fast to max(fast, ship:q).
@@ -561,11 +562,11 @@ function shipLanding {
         local hs is horiz(ship:velocity:surface).
         local tgo is max(4, (tankAlt - flipAlt) / max(60, -verticalspeed * 0.85)).
         local ah is off * (6 / tgo ^ 2) - hs * (4 / tgo).
-        local most is gravity() * tan(20).
+        local most is gravity() * tan(28).
         local back is -unit(ship:velocity:surface).
         local wanted is unit(up:vector * gravity() + ah).
         local lean is vang(wanted, back).
-        set push to choose wanted if lean < 20 else unit(back * cos(20) + unit(vxcl(back, wanted)) * sin(20)).
+        set push to choose wanted if lean < 28 else unit(back * cos(28) + unit(vxcl(back, wanted)) * sin(28)).
         if venting and ship:mass < landingMass { set venting to false. ventEngine:shutdown. lock throttle to 0. say("vented down to " + round(ship:mass, 1) + " t at " + km(altitude)). }
         flightRow(off:mag).
         wait 0.
