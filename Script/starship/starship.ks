@@ -370,7 +370,7 @@ local rangeFix is 4.       // deg: belly first it comes down this much before th
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
 local resumed is false.    // loaded from a save in orbit
-local orbitMass is 68.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
+local orbitMass is 63.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
 local leadAngle is 138.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
@@ -473,7 +473,8 @@ function comeHome {
     // time warp until the heating starts
     set kuniverse:timewarp:mode to "PHYSICS".
     set kuniverse:timewarp:rate to 3.
-    when altitude < 58000 then { kuniverse:timewarp:cancelwarp(). }
+    local warpFrom is time:seconds.
+    when altitude < 58000 or time:seconds - warpFrom > 20 and steeringmanager:angleerror > 20 then { kuniverse:timewarp:cancelwarp(). }
     shipLanding().
 }
 
@@ -507,21 +508,31 @@ function shipLanding {
     function offTo { parameter back. return horiz(shipPoint:altitudeposition(altitude) - tank:position) - heading(course, 0):vector * back. }
 
     // Gliding: the angle to the air stream sets how far it comes, a bank to one side how far it drifts there.
-    local nextProfile is 0.
+    // The prediction always reckons with the usual 65 deg. If it followed the commands, the two would chase each other.
     local gap is 0.
     local side is 0.
+    local known is false.
+    local lastT is time:seconds.
     until altitude < 25000 and vang(ship:velocity:surface, -up:vector) < 40 or altitude < 4000 {
         local speed is ship:velocity:surface:mag.
         local ahead is unit(horiz(ship:velocity:surface)).
         set course to bearing(ahead).
         if addons:tr:hasimpact {
             local miss is horiz(shipPoint:position - addons:tr:impactpos:position) - ahead * flipThrow.
-            set gap to vdot(miss, ahead).
-            set side to vdot(miss, vcrs(up:vector, ahead)).
+            // the last part of the fall is steeper than predicted: aim that much further until then
+            local gapNow is vdot(miss, ahead) + 40000 * clamp((speed - 250) / 1200, 0, 1).
+            local sideNow is vdot(miss, vcrs(up:vector, ahead)).
+            if not known { set gap to gapNow. set side to sideNow. set known to true. }
+            set gap to gap + (gapNow - gap) * 0.1.
+            set side to side + (sideNow - side) * 0.1.
         }
-        set entryAngle to clamp(65 + max(0, 900 - speed) / 30 - clamp(gap / 1000, -18, 22), 45, 88).
-        set bankAngle to clamp(side / 120, -30, 30).
-        if time:seconds > nextProfile and addons:tr:available { addons:tr:resetdescentprofile(entryAngle). set nextProfile to time:seconds + 5. }
+        local dt is time:seconds - lastT.
+        set lastT to time:seconds.
+        local each is clamp(speed / 300, 0.8, 7) * 1000.     // m of range for one degree
+        local angleTo is clamp(65 + max(0, 900 - speed) / 30 - clamp(gap / each, -18, 18), 47, 88).
+        local bankTo is clamp(side / each * 15, -30, 30).
+        set entryAngle to entryAngle + clamp(angleTo - entryAngle, -dt, dt).
+        set bankAngle to bankAngle + clamp(bankTo - bankAngle, -2 * dt, 2 * dt).
         set fast to max(fast, ship:q).
         if venting and ship:mass < landingMass { set venting to false. ventEngine:shutdown. lock throttle to 0. say("vented down to " + round(ship:mass, 1) + " t at " + km(altitude)). }
         flightRow(sqrt(gap ^ 2 + side ^ 2) * (choose 1 if gap > 0 else -1)).
