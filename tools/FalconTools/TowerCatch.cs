@@ -14,7 +14,7 @@ namespace FalconTools
         const float PinHeight = 15.74f;     // underside of the pins above the middle of the booster's tank, m
         const float RailHeight = 5.70f;     // top of the rails above the arms' origin while they are down, m
         const float RailTravel = 0.64f;     // how far they can be raised, m
-        const float Sideways = 1.2f, Above = 0.6f, Below = 1.0f, Speed = 3, Tilt = 4;
+        const float Sideways = 1.2f, Above = 0.12f, Below = 1.0f, Speed = 3, Tilt = 4;
 
         ConfigurableJoint joint;
         Vessel held;
