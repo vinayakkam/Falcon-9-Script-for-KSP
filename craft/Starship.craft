@@ -293,9 +293,9 @@ PART
 	part = SEP.23.RAPTOR2.SL.RC_4294500012
 	partName = Part
 	persistentId = 1999516
-	pos = -0.601707,64.04185,0
+	pos = -0.601707,63.94285,0
 	attPos = 0,0,0
-	attPos0 = 0,-9.067431,-0.601707
+	attPos0 = 0,-9.166431,-0.601707
 	rot = 0,0.7071068,0,0.7071068
 	attRot = 0,0,0,1
 	attRot0 = 0,0,0,1
@@ -314,7 +314,7 @@ PART
 	modCost = 0
 	modMass = 0
 	modSize = 0,0,0
-	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.757|0_0|1|0_0|0.757|0_0|1|0
+	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.856|0_0|1|0_0|0.856|0_0|1|0
 	MODULE
 	{
 		name = ModuleB9PartSwitch
@@ -348,9 +348,9 @@ PART
 	part = SEP.23.RAPTOR2.SL.RC_4294500014
 	partName = Part
 	persistentId = 1999517
-	pos = 0.300855,64.04185,-0.521094
+	pos = 0.300855,63.94285,-0.521094
 	attPos = 0,0,0
-	attPos0 = 0.521094,-9.067431,0.300855
+	attPos0 = 0.521094,-9.166431,0.300855
 	rot = 0,-0.258819,0,0.9659258
 	attRot = 0,0,0,1
 	attRot0 = 0,-0.8660254,0,0.5
@@ -369,7 +369,7 @@ PART
 	modCost = 0
 	modMass = 0
 	modSize = 0,0,0
-	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.757|0_0|1|0_0|0.757|0_0|1|0
+	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.856|0_0|1|0_0|0.856|0_0|1|0
 	MODULE
 	{
 		name = ModuleB9PartSwitch
@@ -403,9 +403,9 @@ PART
 	part = SEP.23.RAPTOR2.SL.RC_4294500016
 	partName = Part
 	persistentId = 1999518
-	pos = 0.300855,64.04185,0.521094
+	pos = 0.300855,63.94285,0.521094
 	attPos = 0,0,0
-	attPos0 = -0.521094,-9.067431,0.300855
+	attPos0 = -0.521094,-9.166431,0.300855
 	rot = 0,-0.9659258,0,0.258819
 	attRot = 0,0,0,1
 	attRot0 = 0,-0.8660254,0,-0.5
@@ -424,7 +424,7 @@ PART
 	modCost = 0
 	modMass = 0
 	modSize = 0,0,0
-	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.757|0_0|1|0_0|0.757|0_0|1|0
+	attN = node_top_R2SL,SEP.25.SHIP.CORE_4294500000_0|0.856|0_0|1|0_0|0.856|0_0|1|0
 	MODULE
 	{
 		name = ModuleB9PartSwitch
@@ -458,9 +458,9 @@ PART
 	part = SEP.23.RAPTOR.VAC_4294500018
 	partName = Part
 	persistentId = 1999519
-	pos = 1.884509,64.96887,0
+	pos = 1.884509,63.91988,0
 	attPos = 0,0,0
-	attPos0 = 0,-8.140402,1.884509
+	attPos0 = 0,-9.189402,1.884509
 	rot = 0,0.7071068,0,0.7071068
 	attRot = 0,0,0,1
 	attRot0 = 0,0,0,1
@@ -479,7 +479,7 @@ PART
 	modCost = 0
 	modMass = 0
 	modSize = 0,0,0
-	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|0.740803|0_0|1|0_0|0.740803|0_0|1|0
+	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|1.789803|0_0|1|0_0|1.789803|0_0|1|0
 	MODULE
 	{
 		name = ModuleB9PartSwitch
@@ -506,9 +506,9 @@ PART
 	part = SEP.23.RAPTOR.VAC_4294500020
 	partName = Part
 	persistentId = 1999520
-	pos = -0.942253,64.96887,-1.632033
+	pos = -0.942253,63.91988,-1.632033
 	attPos = 0,0,0
-	attPos0 = 1.632033,-8.140402,-0.942253
+	attPos0 = 1.632033,-9.189402,-0.942253
 	rot = 0,-0.9659258,0,0.258819
 	attRot = 0,0,0,1
 	attRot0 = 0,-0.8660254,0,-0.5
@@ -527,7 +527,7 @@ PART
 	modCost = 0
 	modMass = 0
 	modSize = 0,0,0
-	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|0.740803|0_0|1|0_0|0.740803|0_0|1|0
+	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|1.789803|0_0|1|0_0|1.789803|0_0|1|0
 	MODULE
 	{
 		name = ModuleB9PartSwitch
@@ -554,9 +554,9 @@ PART
 	part = SEP.23.RAPTOR.VAC_4294500022
 	partName = Part
 	persistentId = 1999521
-	pos = -0.942253,64.96887,1.632033
+	pos = -0.942253,63.91988,1.632033
 	attPos = 0,0,0
-	attPos0 = -1.632033,-8.140402,-0.942253
+	attPos0 = -1.632033,-9.189402,-0.942253
 	rot = 0,-0.258819,0,0.9659258
 	attRot = 0,0,0,1
 	attRot0 = 0,-0.8660254,0,0.5
@@ -575,7 +575,7 @@ PART
 	modCost = 0
 	modMass = 0
 	modSize = 0,0,0
-	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|0.740803|0_0|1|0_0|0.740803|0_0|1|0
+	attN = node_top_R2V,SEP.25.SHIP.CORE_4294500000_0|1.789803|0_0|1|0_0|1.789803|0_0|1|0
 	MODULE
 	{
 		name = ModuleB9PartSwitch

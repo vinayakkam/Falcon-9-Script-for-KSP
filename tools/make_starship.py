@@ -27,10 +27,10 @@ PARTS = [
         (-0.490472, 0.31423, -0.656085, 0.479843), -1, [], "flap_fwd_left"),
 ]
 for i, (x, z, turn) in enumerate(((0, -0.601707, 90), (0.521094, 0.300855, -30), (-0.521094, 0.300855, -150)), 1):
-    PARTS.append(("sea%d" % i, "SEP.23.RAPTOR2.SL.RC", "core", ("node_R2_%d" % i, (x, -8.310431, z), DOWN), ("node_top_R2SL", (0, 0.757, 0), UP),
+    PARTS.append(("sea%d" % i, "SEP.23.RAPTOR2.SL.RC", "core", ("node_R2_%d" % i, (x, -8.310431, z), DOWN), ("node_top_R2SL", (0, 0.856, 0), UP),
                   yaw(turn), 0, [("nozzleSwitch", "Enabled"), ("CoverSwitch", "Shielded Ship"), ("CoverNumbers", "E%d" % i)], "ship_sea"))
 for i, (x, z, turn) in enumerate(((0, 1.884509, 90), (1.632033, -0.942253, -150), (-1.632033, -0.942253, -30)), 1):
-    PARTS.append(("vac%d" % i, "SEP.23.RAPTOR.VAC", "core", ("node_rvac_%d" % i, (x, -7.399599, z), DOWN), ("node_top_R2V", (0, 0.740803, 0), UP),
+    PARTS.append(("vac%d" % i, "SEP.23.RAPTOR.VAC", "core", ("node_rvac_%d" % i, (x, -7.399599, z), DOWN), ("node_top_R2V", (0, 1.789803, 0), UP),
                   yaw(turn), 0, [("nozzleSwitch", "Enabled"), ("ShieldSwitch", "Shielded")], "ship_vac"))
 PARTS += [
     ("hsr", B + "HSR", "core", ("node_bottom", (0, -10.293751, 0), DOWN), ("node_top", (0, 0.4, 0), UP), ROCKET, 0, [("DockingSwitch", "Enabled")], "hotstage"),
