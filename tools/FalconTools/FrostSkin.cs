@@ -40,34 +40,45 @@ namespace FalconTools
             return pictures;
         }
 
-        // Starship's frost, after photos of the loaded rocket: bare steel full of cold liquid turns solid white, with a sharp, level
-        // edge where the tank ends. Only a little is thinner: along the welds of the steel rings and in faint runs.
+        // Starship's frost: a thin coat of rime on bare steel, so the metal shows through. It is densest low down, where the wall has
+        // been cold the longest, and thins out upwards into streaks around the level of the liquid. Meltwater and falling cold air
+        // draw fine vertical runs, every steel ring takes it a little differently, and the welds stay darker.
+        // The top of the picture is always the level of the liquid.
         public static byte[][] Solid(int w, int h, double tall, int rings, int count)
         {
             float[] all = new float[w * h], crack = new float[w * h], ice = new float[w * h];
-            for (int y = 0; y < h; y++)
+            System.Threading.Tasks.Parallel.For(0, h, y =>
+            {
                 for (int x = 0; x < w; x++)
                 {
                     double a = 2 * Math.PI * x / w, cx = Math.Cos(a), cz = Math.Sin(a), v = (y + 0.5) / h, up = v * tall * 2 * Math.PI;
-                    double ragged = 0.008 * Fbm(cx * 9, up * 0.5, cz * 9, 137, 3);
-                    double line = Math.Min(Step((v - ragged) / 0.006), Step((1 - v - ragged) / 0.006));
-                    double cloud = Fbm(cx * 2.2, up * 1.6, cz * 2.2, 123, 4), run = Fbm(cx * 14, up * 0.35, cz * 14, 153, 3), grain = Fbm(cx * 45, up * 45, cz * 45, 171, 2);
-                    double at = v * rings, weld = Math.Abs(at - Math.Round(at)) / rings * h;
-                    double thick = 0.86 + 0.22 * (cloud - 0.4) + 0.10 * (grain - 0.5) - 0.11 * Step((run - 0.55) / 0.25) - 0.10 * Step(1 - weld / 1.6);
-                    all[y * w + x] = (float)(line * Math.Max(0.45, thick));
+                    double cloud = Fbm(cx * 1.7, up * 1.1, cz * 1.7, 123, 5), patch = Fbm(cx * 6, up * 3.2, cz * 6, 211, 4);
+                    // runs that wander a little and end somewhere, not ruled lines
+                    double bend = 0.10 * (Fbm(cx * 2, up * 1.7, cz * 2, 301, 3) - 0.5), bx = cx + bend, bz = cz - bend;
+                    double wide = Fbm(bx * 8, up * 0.5, bz * 8, 153, 4), fine = Fbm(bx * 17, up * 1.1, bz * 17, 157, 3), grain = Fbm(cx * 70, up * 70, cz * 70, 171, 2);
+                    double runs = Step((Fbm(cx * 4, up * 1.8, cz * 4, 317, 3) - 0.38) / 0.3);
+                    // the frost line: a soft fade, drawn out into tongues
+                    double level = 0.02 + 0.10 * wide + 0.05 * (fine - 0.5);
+                    double line = Step((1 - v - level) / 0.13) * Step((v - 0.006 * fine) / 0.02);
+                    double at = v * rings, ring = Math.Floor(at), weld = Math.Abs(at - Math.Round(at)) / rings * h;
+                    double thick = 0.80 - 0.20 * v + 0.75 * (cloud - 0.5) + 0.45 * (patch - 0.5) + 0.05 * (Hash((int)ring, 3, 0, 199) - 0.5);
+                    thick -= runs * (0.30 * Step((wide - 0.48) / 0.34) * (0.4 + 0.6 * v) + 0.18 * Step((fine - 0.5) / 0.35));
+                    thick += 0.16 * (grain - 0.5) - 0.09 * Step((patch - 0.35) / 0.3) * Step(1 - weld / 1.8);
+                    all[y * w + x] = (float)(line * Math.Max(0.10, Math.Min(0.94, thick)));
                     crack[y * w + x] = (float)(0.6 * Fbm(cx * 6, up * 5, cz * 6, 61, 4) + 0.4 * Fbm(cx * 2, up * 1.6, cz * 2, 67, 3));
                 }
+            });
             byte[][] pictures = new byte[count][];
             for (int k = 0; k < count; k++)
             {
                 double edge = 0.72 - 0.50 * k / Math.Max(1, count - 1);
-                for (int i = 0; i < ice.Length; i++) ice[i] = (float)(all[i] * (k == 0 ? 1 : 1 - 0.93 * Step((crack[i] - edge) / 0.015)));
-                pictures[k] = Paint(ice, w, h, 1.12);
+                for (int i = 0; i < ice.Length; i++) ice[i] = (float)(all[i] * (k == 0 ? 1 : 1 - 0.93 * Step((crack[i] - edge) / 0.09)));
+                pictures[k] = Paint(ice, w, h, 0.95, 0.35);
             }
             return pictures;
         }
 
-        static byte[] Paint(float[] ice, int w, int h, double cover = 0.82)
+        static byte[] Paint(float[] ice, int w, int h, double cover = 0.82, double relief = 1)
         {
             byte[] px = new byte[4 * w * h];
             for (int y = 0; y < h; y++)
@@ -76,11 +87,11 @@ namespace FalconTools
                     float here = ice[y * w + x];
                     // the relief catches light from above, thin frost lets the cold blue through
                     float rise = here - ice[Math.Min(h - 1, y + 2) * w + (x + 1) % w];
-                    double light = 0.93 + 0.55 * rise, thin = 1 - Math.Min(1, here);
+                    double light = 0.93 + 0.55 * relief * rise, thin = 1 - Math.Min(1, here);
                     int o = 4 * (y * w + x);
-                    px[o] = Bright(light - 0.10 * thin);
-                    px[o + 1] = Bright(light - 0.045 * thin);
-                    px[o + 2] = Bright(light + 0.03);
+                    px[o] = Bright(light - 0.10 * relief * thin);
+                    px[o + 1] = Bright(light - 0.045 * relief * thin);
+                    px[o + 2] = Bright(light + 0.03 * relief);
                     px[o + 3] = Bright(cover * Math.Min(1, here));
                 }
             return px;

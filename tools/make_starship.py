@@ -60,8 +60,8 @@ PLACED = {"mount": (0, -11.368477, 0), "base": (-20.838713, 3.900005, -0.56905),
           "arms": (7.52765, 72.278374, 0.968577), "quick": (1.321331, 47.340839, -0.878441)}   # quick: 2.175 m below the usual place, so that its plate meets the port of the Block 2 ship
 
 TOWER = ("plate", "base", "tower", "top", "arms", "quick")
-BOOSTER_FUEL = 0.9       # part of the full tank
-SHIP_FUEL = 0.47         # a full ship would be too heavy to land on three engines after its orbit
+BOOSTER_FUEL = 1.0       # part of the full tank
+SHIP_FUEL = 0.65         # a full ship would leave the booster too little for the way back to the tower
 GROUND = 7.029            # height of the mount's origin above the ground
 
 

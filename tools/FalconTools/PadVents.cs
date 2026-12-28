@@ -153,19 +153,19 @@ namespace FalconTools
             ParticleSystem ps = Stream(from.transform, at, Quaternion.LookRotation(out_, up));
             ParticleSystem.MainModule m = ps.main;
             m.startLifetime = new ParticleSystem.MinMaxCurve(7, 13);
-            m.startSpeed = new ParticleSystem.MinMaxCurve(1.6f * scale, 3.4f * scale);
-            m.startSize = new ParticleSystem.MinMaxCurve(3.2f * scale, 7.5f * scale);
-            m.maxParticles = 420;
+            m.startSpeed = new ParticleSystem.MinMaxCurve(2.5f * scale, 5.5f * scale);
+            m.startSize = new ParticleSystem.MinMaxCurve(1.6f * scale, 4.6f * scale);
+            m.maxParticles = 700;
             ParticleSystem.ShapeModule s = ps.shape;
             s.shapeType = ParticleSystemShapeType.Cone;
-            s.angle = 14;
-            s.radius = 0.5f * scale;
+            s.angle = 9;
+            s.radius = 0.2f * scale;
             ParticleSystem.LimitVelocityOverLifetimeModule brake = ps.limitVelocityOverLifetime;
             brake.enabled = true;
             brake.limit = 0.7f;
             brake.dampen = 0.05f;
-            Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) * 0.4f - up * 1.9f);
-            Look(ps, 0.14f, 0.5f, 0.3f);
+            Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) * 0.75f - up * 1.5f);
+            Look(ps, 0.12f, 0.24f, 0.12f);
             Begin(ps, rate);
         }
 
@@ -182,10 +182,11 @@ namespace FalconTools
             s.radius = 9;
             s.radiusThickness = 0.8f;
             Drift(ps, PadWind.At(FlightGlobals.ActiveVessel) * 0.55f);
-            Look(ps, 0.35f, 0.24f, 0.2f);
+            Look(ps, 0.35f, 0.17f, 0.15f);
+            Flat(ps, 8, 17, 2.2f, 4.5f);      // low and wide
             ParticleSystem.NoiseModule swirl = ps.noise;
-            swirl.strength = 0.35f;
-            Begin(ps, 30);
+            swirl.strength = 0.2f;
+            Begin(ps, 38);
         }
 
         void Begin(ParticleSystem ps, float rate)
@@ -295,7 +296,7 @@ namespace FalconTools
             {
                 restIce.mainTexture = solidStages[Stages / 3];      // with gaps, the steel shows through
                 restIce.SetFloat("_Opacity", cold);
-                restIce.SetColor("_Color", new Color(1.5f, 1.57f, 1.72f, cold));
+                restIce.SetColor("_Color", new Color(1.16f, 1.18f, 1.21f, cold));
             }
             bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
             if (still && relief == null)
@@ -312,7 +313,7 @@ namespace FalconTools
                 shape.angle = 9;
                 shape.radius = 0.3f;
                 Drift(relief, PadWind.At(booster.vessel) * 0.7f - up * 0.8f);
-                Look(relief, 0.1f, 0.5f, 0.28f);
+                Look(relief, 0.1f, 0.28f, 0.14f);
                 ParticleSystem.EmissionModule e = relief.emission;
                 e.rateOverTime = 32;
                 relief.Play();
@@ -374,8 +375,8 @@ namespace FalconTools
             // most of it goes in the first seconds
             float gone = Mathf.Clamp01(((float)clock - BreaksFrom) / (BreaksFor - BreaksFrom));
             gone = 1 - (1 - gone) * (1 - gone);
-            Show(ice, stages, gone);
-            Show(solidIce, solidStages, gone);
+            Show(ice, stages, gone, new Color(1.5f, 1.57f, 1.72f));    // this shader makes it darker than the paint of the tank
+            Show(solidIce, solidStages, gone, new Color(1.16f, 1.18f, 1.21f));
             foreach (Coat c in frost)
             {
                 if (c.mist == null) continue;
@@ -385,18 +386,19 @@ namespace FalconTools
                 Vector3 up = ship != null ? c.skin.transform.up : Vector3.up;
                 Drift(c.mist, (ship != null && clock <= 0 ? PadWind.At(ship) * 0.22f : Vector3.zero) - up * (2.6f + 0.8f * speed));
                 ParticleSystem.EmissionModule e = c.mist.emission;
-                e.rateOverTime = (c.solid ? 26 : 34) * thick * (1 - gone);
+                e.rateOverTime = (c.solid ? 5.5f * c.length : 34) * thick * (1 - gone);
                 if (!c.mist.isPlaying && gone < 1) c.mist.Play();
             }
             if (gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
         }
 
-        void Show(Material m, Texture2D[] row, float gone)
+        void Show(Material m, Texture2D[] row, float gone, Color tint)
         {
             if (m == null) return;
             m.mainTexture = row[Mathf.Min(Stages - 1, Mathf.FloorToInt(gone * Stages))];
             m.SetFloat("_Opacity", thick);
-            m.SetColor("_Color", new Color(1.5f, 1.57f, 1.72f, thick));    // this shader makes it darker than the paint of the tank
+            tint.a = thick;
+            m.SetColor("_Color", tint);
         }
 
         // Pieces and ice dust come loose somewhere on the tank. The rocket climbs away from them faster and faster.
@@ -461,7 +463,7 @@ namespace FalconTools
                     float a = first + arc * x / Around;
                     normal[n] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                     at[n] = normal[n] * radius + Vector3.up * length * y / Rows;
-                    uv[n] = new Vector2(arc / (2 * Mathf.PI) * x / Around, part * y / Rows);
+                    uv[n] = new Vector2(arc / (2 * Mathf.PI) * x / Around, 1 - part + part * y / Rows);   // cut off at the bottom: the soft frost line stays at the top
                 }
             for (int y = 0, k = 0; y < Rows; y++)
                 for (int x = 0; x < Around; x++)
@@ -483,7 +485,7 @@ namespace FalconTools
             MeshRenderer r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = solid ? solidIce : ice;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            frost.Add(new Coat { solid = solid, skin = go, length = length, radius = radius, chips = Pieces(go.transform, true), powder = Pieces(go.transform, false), mist = Mist(tank, low + up * length * 0.85f, up, radius) });
+            frost.Add(new Coat { solid = solid, skin = go, length = length, radius = radius, chips = Pieces(go.transform, true), powder = Pieces(go.transform, false), mist = solid ? Sheets(tank, low, up, radius, length) : Mist(tank, low + up * length * 0.85f, up, radius) });
             Debug.Log("[FalconTools] frost on " + tank.partInfo.name + ": radius " + radius.ToString("F2") + " m, " + length.ToString("F1") + " m long");
         }
 
@@ -620,6 +622,40 @@ namespace FalconTools
             s.radiusThickness = 0;
             Look(ps, 0.45f, 0.2f, 0.13f);
             return ps;
+        }
+
+        // Starship: cold air comes off the whole wall and slides down along it in tall, thin sheets.
+        ParticleSystem Sheets(Part tank, Vector3 low, Vector3 up, float radius, float length)
+        {
+            ParticleSystem ps = Stream(tank.transform, low, Quaternion.LookRotation(up, tank.transform.forward));
+            ParticleSystem.MainModule m = ps.main;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(3, 6.5f);
+            m.startSpeed = 0;
+            m.maxParticles = 800;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.shapeType = ParticleSystemShapeType.ConeVolume;
+            s.radiusThickness = 0;      // on the wall only
+            s.angle = 0;
+            s.radius = radius + 0.15f;
+            s.length = length * 0.95f;
+            Look(ps, 0.6f, 0.13f, 0.10f);
+            Flat(ps, 1.1f, 2.3f, 3.0f, 6.0f);
+            ParticleSystem.NoiseModule swirl = ps.noise;
+            swirl.strength = 0.25f;
+            return ps;
+        }
+
+        // Upright pictures of their own width and height that hardly turn.
+        static void Flat(ParticleSystem ps, float narrow, float wide, float low, float high)
+        {
+            ParticleSystem.MainModule m = ps.main;
+            m.startSize3D = true;
+            m.startSizeX = new ParticleSystem.MinMaxCurve(narrow, wide);
+            m.startSizeY = new ParticleSystem.MinMaxCurve(low, high);
+            m.startSizeZ = 1;
+            m.startRotation = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
+            ParticleSystem.RotationOverLifetimeModule turn = ps.rotationOverLifetime;
+            turn.enabled = false;
         }
 
         ParticleSystem Stream(Transform parent, Vector3 at, Quaternion turned)
