@@ -366,7 +366,7 @@ local entryAngle is 65.   // deg between the nose and the direction of flight
 local padLat is -0.0972.   // launch pad
 local padLng is -74.5577.
 local landingMass is 60.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
-local flipThrow is 130.    // m: the flip throws it this far towards its nose, so it aims that much short
+local flipThrow is 150.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
 local shipPoint is latlng(-0.0972, -74.45).
 local rangeFix is 4.       // deg: belly first it comes down this much before the point that Trajectories predicts at the deorbit burn
@@ -631,9 +631,9 @@ function shipLanding {
             } else {
                 // it leans over later than it is told: steer by where it will be
                 local soon is off - hs * 0.8.
-                set ah to (unit(soon) * min(6, 0.25 * soon:mag) - hs) * 0.6.
+                set ah to unit(soon) * min(6, 0.4 * soon:mag) - hs.
             }
-            local most is max(6, av) * tan(choose 22 if z > 120 else choose 12 if z > 25 else 6).
+            local most is max(6, av) * tan(choose 28 if z > 120 else choose 18 if z > 15 else 10).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             // three engines, then two, and one for the last moment
@@ -650,6 +650,8 @@ function shipLanding {
     for e in sea { e:shutdown. }
     unlock steering.
     local off is offTo(0).
+    // only a catch if the arms could really have held it: over the point and slow (not when it ran out of fuel)
+    set caught to caught and off:mag < 3 and abs(verticalspeed) < 3 and groundspeed < 2.
     if caught { mark("SIMULATED CATCH"). }
     say((choose "simulated catch" if caught else "no catch") + ", engines off after " + round(time:seconds - flipFrom, 1) + " s: " + round(z, 1) + " m above the catch height, " + round(off:mag, 1) + " m off, " + round(-verticalspeed, 1) + " m/s down, " + round(groundspeed, 1) + " m/s sideways, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass, 1) + " t").
     wait 1.5.
