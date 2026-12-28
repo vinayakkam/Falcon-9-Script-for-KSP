@@ -145,7 +145,9 @@ function flyShip {
         local windward is vxcl(n, ship:velocity:surface):normalized.
         set shieldTurn to vang(windward, ship:facing:topvector) * (choose 1 if vdot(vcrs(windward, ship:facing:topvector), n) > 0 else -1).
         if vang(angleaxis(shieldTurn, n) * windward, ship:facing:topvector) > 5 { set shieldTurn to -shieldTurn. }
-        say("back in orbit " + km(apoapsis) + " x " + km(periapsis) + ", " + round(ship:mass, 1) + " t, heat shield turned " + round(shieldTurn) + " deg").
+        local seen is shieldTurn.
+        set shieldTurn to round(shieldTurn / 90) * 90.      // it floats a few degrees off; taken over, that pushes it to one side all the way down
+        say("back in orbit " + km(apoapsis) + " x " + km(periapsis) + ", " + round(ship:mass, 1) + " t, heat shield turned " + shieldTurn + " deg (looks like " + round(seen, 1) + ")").
         sas off.
         lock steering to bellyFirst().
         set resumed to true.
@@ -170,6 +172,8 @@ function flyShip {
     local shield is vxcl(nose, tagged("mount")[0]:position - tagged("tower_core")[0]:position):normalized.
     set shieldTurn to vang(shield, ship:facing:topvector) * (choose 1 if vdot(vcrs(shield, ship:facing:topvector), nose) > 0 else -1).
     if vang(angleaxis(shieldTurn, nose) * shield, ship:facing:topvector) > 5 { set shieldTurn to -shieldTurn. }
+    say("heat shield turned " + round(shieldTurn, 1) + " deg").
+    set shieldTurn to round(shieldTurn / 90) * 90.
 
     // The pair of arms points at 8.5 deg and stands 96 deg open, the widest that fits around that angle.
     local arms is tagged("arms")[0].
