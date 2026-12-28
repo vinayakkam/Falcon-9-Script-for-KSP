@@ -35,6 +35,10 @@ Super Heavy in the arms of the launch tower, seen from close by and by the tower
 
 ![Super Heavy caught by the launch tower](docs/screenshots/starship-booster-catch.jpg)
 
+The ship in the same arms after its flight home from orbit:
+
+![Starship caught by the launch tower](docs/screenshots/starship-ship-catch.jpg)
+
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
 - [Modular Launch Pads](https://github.com/AlphaMensae/Modular-Launch-Pads) with its StagedAnimation plugin and Community Category Kit, for the launch pad on all crafts.
@@ -132,13 +136,13 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 1. **Climb and hot staging**: 33 Raptors that light one after another, from the center outwards (3, then 5 + 5, then 10 + 10), at 64 km they go out the same way from the outside in, the center three stay on, and the ship separates with its engines already burning. The ground tracking camera follows the booster until the boostback is over.
 2. **Booster return**: flip and boostback right after separation. When the boostback is over and the engines are off, the hot staging ring drops. The next time the engines burn is for the landing: 3, then 5 + 5, and back to 3 for the last 400 m. On the way down the grid fins steer.
 3. **Check 1**, during the boostback: up to here the booster is aimed at the sea. Only with enough fuel, working engines and the right attitude does it burn the rest of the way to the tower, otherwise it lands in the ocean.
-4. **Check 2**: about 500 m up beside the pad. NO GO means a landing next to the tower, GO means that it sinks in front of the open arms and slides in along the middle, its exhaust below them.
+4. **Check 2**: about 500 m up, straight in front of the arms. NO GO means a landing next to the tower. GO means that it sinks until its engines are just above the arms, steadies itself, sinks on between them and slides in along the middle, its exhaust below them. The arms close just below its pins.
 5. **Catch**: the landing rails on the arms are up. The engines burn until the tower holds the booster (`TowerCatch.cs` reports it), then they shut down and the rails sink under its weight.
 6. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
 
-The ship flies home as well: one Raptor brakes it out of orbit, it falls belly first with its four flaps partly folded, swings upright on three engines a few kilometers up and lands. On its first try it touched down upright at 5 m/s, but on land 44 km short of the target, and fell over there. Flaps that steer, a calmer landing burn and a corrected aim are written but not flown yet, and the tower catch of the ship is not written.
+The ship flies home to the tower as well: one Raptor brakes it out of orbit, and it falls belly first, steered by its four flaps and the thrusters. 8 km up it checks itself: too far off or not steady means NO GO, and it comes down over the sea instead. About 650 m above the tower it swings upright on its three sea level engines, or lower when it falls slower, but not below 500 m. It stops 45 m in front of the open arms. With a second GO it slides in between them, the arms close just below its pins, and the engines go out once the tower holds it. A NO GO this late means coming down beside the tower. In its first catch it hung 0.3 m from the middle, after a flip that started 14 m from its aim.
 
-The frost reaches as high as each tank is filled. On the pad the full tanks are white with frost, like the real ones: two bands on the booster and two on the steel side of the ship, with a bare ring between the tanks. The deluge of the mount and the plate comes on again as the booster arrives and stops once it hangs in the arms. The best catch so far was 0.3 m from the middle, with 1.4 % fuel left. The ship reached a 138 x 127 km orbit on that flight.
+The frost reaches as high as each tank is filled. On the pad the full tanks are white with frost, like the real ones: two bands on the booster and two on the steel side of the ship, with a bare ring between the tanks. The deluge of the mount and the plate comes on again as the booster arrives and stops once it hangs in the arms. The best booster catch so far was 0.15 m from the middle.
 
 Two aids to know about, because KSP's physics and the parts do not do it alone:
 - `GameData/FalconTools/Starship.cfg` gives the grid fins more drag than the mod does, to slow the falling booster more like the real one.
