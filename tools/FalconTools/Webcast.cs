@@ -346,7 +346,7 @@ namespace FalconTools
             double oldT0 = t0;
             bool want = kv.TryGetValue("active", out a) && a == "1"
                         && double.TryParse(Get(kv, "t0", "0"), NumberStyles.Float, CultureInfo.InvariantCulture, out t0)
-                        && now - t0 < 3600;
+                        && now - t0 < 36000;   // a flight home from orbit takes more than an hour
             if (want != active)
                 Debug.Log("[FalconTools] webcast " + (want ? "on, T0 in " + (t0 - now).ToString("F1", CultureInfo.InvariantCulture) + " s" : "off"));
             if (want && (!active || t0 != oldT0)) { happened.Clear(); fullTank.Clear(); places.Clear(); sides.Clear(); learnedFor = null; everSeparated = sidesLand = false; lastEvent = null; lastEventUT = 0; d1Spd = d1Alt = d2Spd = d2Alt = 0; split = apart = 0; }

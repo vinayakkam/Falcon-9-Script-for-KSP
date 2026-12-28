@@ -53,6 +53,7 @@ namespace FalconTools
             Thaw();
             if (ice != null) Destroy(ice);
             if (solidIce != null) Destroy(solidIce);
+            if (restIce != null) Destroy(restIce);
             if (stages != null) foreach (Texture2D s in stages) Destroy(s);
             if (solidStages != null) foreach (Texture2D s in solidStages) Destroy(s);
             if (chip != null) { Destroy(chip.mainTexture); Destroy(chip); }
@@ -76,6 +77,7 @@ namespace FalconTools
             if (Webcast.Active && Webcast.Clock < -4 && ship != null && ship != looked) { looked = ship; Starship(ship); }
             Billow(ship);
             FrostUp();
+            Returning();
             bool loading = Webcast.Active && Webcast.Clock < StopAt && ship != null;
             if (!loading)
             {
@@ -120,8 +122,8 @@ namespace FalconTools
             foreach (Part p in ship.parts)
             {
                 string n = p.partInfo.name;
-                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -3.6f, false); Band(p, -0.4f, 14.9f, false); }
-                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -5.3f, 3.3f, true); Band(p, 4.3f, 11.6f, true); }
+                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -3.6f, false, "Oxidizer"); Band(p, -0.4f, 14.9f, false, "LqdMethane"); }
+                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -5.3f, 3.3f, true, "Oxidizer"); Band(p, 4.3f, 11.6f, true, "LqdMethane"); }
             }
             if (frost.Count == 0) return;
             thick = 0.85f;
@@ -216,14 +218,105 @@ namespace FalconTools
             }
         }
 
-        void Band(Part tank, float from, float to, bool shield)
+        static float Full(Part tank, string what)     // how full it is, 0..1
         {
+            PartResource r = tank.Resources.Get(what);
+            return r == null || r.maxAmount <= 0 ? 0 : (float)(r.amount / r.maxAmount);
+        }
+
+        // The frost reaches as high as the tank is filled: only the wall that the cold propellant touches freezes over.
+        void Band(Part tank, float from, float to, bool shield, string what)
+        {
+            float whole = to - from;
+            to = from + whole * Full(tank, what);
+            if (to - from < 0.3f) return;
             Vector3 up = tank.transform.up, bare = Vector3.zero;
             if (shield)     // the tiles sit on one half only: that is where the middle of their mesh lies
                 foreach (MeshFilter f in tank.GetComponentsInChildren<MeshFilter>())
                     if (f.name == "Tiles" && f.sharedMesh != null)
                         bare = Vector3.ProjectOnPlane(f.transform.TransformPoint(f.sharedMesh.bounds.center) - tank.transform.position, up);
-            Cover(tank, tank.transform.position + up * from, tank.transform.position + up * to, up, 2.835f, bare.normalized, true);
+            Cover(tank, tank.transform.position + up * from, tank.transform.position + up * to, up, 2.835f, bare.normalized, true, (to - from) / whole);
+        }
+
+        // The booster on its way back: its big frost is gone, but the little propellant left freezes a narrow band over at the bottom
+        // of each tank again, which sinks as the landing burn empties them. After the catch the tanks blow off their pressure.
+        class Rest { public Part tank; public string what; public float from, whole, shown = -1; public GameObject skin; }
+        readonly List<Rest> rests = new List<Rest>();
+        Material restIce;
+        ParticleSystem relief;
+        float nextLook, cold;
+
+        void Returning()
+        {
+            if (!Webcast.Active || Webcast.Clock < 175) return;
+            if (rests.Count == 0)
+            {
+                if (Time.time < nextLook) return;
+                nextLook = Time.time + 2;
+                foreach (Vessel v in FlightGlobals.VesselsLoaded)
+                {
+                    Part b = v.parts.Find(p => p.partInfo.name.StartsWith("SEP.25.BOOSTER.CORE"));
+                    if (b == null || v.parts.Exists(p => p.partInfo.name.StartsWith("SEP.25.SHIP.CORE"))) continue;
+                    rests.Add(new Rest { tank = b, what = "Oxidizer", from = -23.6f, whole = 20 });
+                    rests.Add(new Rest { tank = b, what = "LqdMethane", from = -0.4f, whole = 15.3f });
+                    cold = 0;
+                    break;
+                }
+                return;
+            }
+            Part booster = rests[0].tank;
+            if (booster == null || booster.vessel == null)     // recovered or lost
+            {
+                foreach (Rest s in rests) if (s.skin != null) { Destroy(s.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.skin); }
+                rests.Clear();
+                nextLook = Time.time + 30;
+                return;
+            }
+            cold = Mathf.MoveTowards(cold, 0.8f, 0.1f / 60);      // it grows within a minute
+            foreach (Rest s in rests)
+            {
+                float height = Mathf.Max(0.5f, s.whole * Full(s.tank, s.what));
+                if (Mathf.Abs(height - s.shown) < 0.25f) continue;
+                if (s.skin != null) { Destroy(s.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.skin); }
+                s.shown = height;
+                if (solidIce == null && solidPictures == null) return;
+                Vector3 up = s.tank.transform.up;
+                float was = thick;
+                Cover(s.tank, s.tank.transform.position + up * s.from, s.tank.transform.position + up * (s.from + height), up, 2.835f, Vector3.zero, true, height / s.whole);
+                thick = was;
+                Coat c = frost[frost.Count - 1];    // not one of those that break off at liftoff
+                frost.RemoveAt(frost.Count - 1);
+                if (c.mist != null) Destroy(c.mist.gameObject);
+                s.skin = c.skin;
+                if (restIce == null) restIce = new Material(solidIce);
+                s.skin.GetComponent<MeshRenderer>().sharedMaterial = restIce;
+            }
+            if (restIce != null)
+            {
+                restIce.mainTexture = solidStages[Stages / 3];      // with gaps, the steel shows through
+                restIce.SetFloat("_Opacity", cold);
+                restIce.SetColor("_Color", new Color(1.5f, 1.57f, 1.72f, cold));
+            }
+            bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
+            if (still && relief == null)
+            {
+                Vector3 up = booster.transform.up, aside = Vector3.ProjectOnPlane(PadWind.At(booster.vessel), up).normalized;
+                relief = Stream(booster.transform, booster.transform.position + up * -2.2f + aside * 2.9f, Quaternion.LookRotation(aside, up));
+                ParticleSystem.MainModule m = relief.main;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(4, 8);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(5, 9);
+                m.startSize = new ParticleSystem.MinMaxCurve(2.5f, 6);
+                m.maxParticles = 300;
+                ParticleSystem.ShapeModule shape = relief.shape;
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = 9;
+                shape.radius = 0.3f;
+                Drift(relief, PadWind.At(booster.vessel) * 0.7f - up * 0.8f);
+                Look(relief, 0.1f, 0.5f, 0.28f);
+                ParticleSystem.EmissionModule e = relief.emission;
+                e.rateOverTime = 32;
+                relief.Play();
+            }
         }
 
         void Find(Vessel ship)
@@ -352,7 +445,7 @@ namespace FalconTools
         }
 
         // bare: the side that stays free of frost, zero for none
-        void Cover(Part tank, Vector3 low, Vector3 high, Vector3 up, float radius, Vector3 bare, bool solid)
+        void Cover(Part tank, Vector3 low, Vector3 high, Vector3 up, float radius, Vector3 bare, bool solid, float part = 1)
         {
             float length = (high - low).magnitude;
             Quaternion turned = Quaternion.FromToRotation(Vector3.up, up);
@@ -368,7 +461,7 @@ namespace FalconTools
                     float a = first + arc * x / Around;
                     normal[n] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                     at[n] = normal[n] * radius + Vector3.up * length * y / Rows;
-                    uv[n] = new Vector2(arc / (2 * Mathf.PI) * x / Around, (float)y / Rows);
+                    uv[n] = new Vector2(arc / (2 * Mathf.PI) * x / Around, part * y / Rows);
                 }
             for (int y = 0, k = 0; y < Rows; y++)
                 for (int x = 0; x < Around; x++)

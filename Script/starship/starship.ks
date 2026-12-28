@@ -130,7 +130,22 @@ function webcast {
 }
 
 function flyShip {
-    if ship:partstagged("mount"):length = 0 { say("no launch mount: nothing to do"). return. }
+    if ship:partstagged("mount"):length = 0 {
+        // Loaded from a save after hot staging: the clock goes on and the ship flies home.
+        if ship:partstagged("booster_engines"):length > 0 or periapsis < 0 or altitude < 70000 { say("no launch mount: nothing to do"). return. }
+        set t0 to time:seconds - missiontime.
+        webcast(true).
+        // it was saved in the attitude for the reentry: that tells which side the heat shield is on
+        local n is ship:facing:forevector.
+        local windward is vxcl(n, ship:velocity:surface):normalized.
+        set shieldTurn to vang(windward, ship:facing:topvector) * (choose 1 if vdot(vcrs(windward, ship:facing:topvector), n) > 0 else -1).
+        if vang(angleaxis(shieldTurn, n) * windward, ship:facing:topvector) > 5 { set shieldTurn to -shieldTurn. }
+        say("back in orbit " + km(apoapsis) + " x " + km(periapsis) + ", " + round(ship:mass, 1) + " t, heat shield turned " + round(shieldTurn) + " deg").
+        sas off.
+        lock steering to bellyFirst().
+        comeHome().
+        return.
+    }
     for f in list("log.txt", "events.txt", "camera.txt", "flight_upper.csv", "flight_core.csv") { if exists(dir + f) { deletepath(dir + f). } }
     longRange().
     webcast(true).
@@ -341,6 +356,8 @@ function flyShip {
 // The way home: coast until the launch site is the right distance ahead, a short burn of one sea level engine, belly first through the air.
 local shieldTurn is 0.
 local entryAngle is 65.   // deg between the nose and the direction of flight
+local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
+local flapAft is 62.
 local leadAngle is 150.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
@@ -348,6 +365,19 @@ function bellyFirst {
     local lift is vxcl(along, up:vector):normalized.
     local n is along * cos(entryAngle) + lift * sin(entryAngle).
     return lookdirup(n, angleaxis(shieldTurn, n) * vxcl(n, along):normalized).
+}
+function setFlaps {   // deg: forward pair, aft pair, and how far they may move from there to steer
+    parameter fwd, aft, room.
+    for side in list("right", "left") {
+        for which in list("fwd", "aft") {
+            for p in tagged("flap_" + which + "_" + side) {
+                local surface is p:getmodule("ModuleSEPControlSurface").
+                surface:setfield("deploy", true).
+                surface:setfield("deploy angle", choose fwd if which = "fwd" else aft).
+                surface:setfield("authority limiter", room).
+            }
+        }
+    }
 }
 function comeHome {
     // the booster first: it has the camera until it hangs in the arms or is down
@@ -407,14 +437,62 @@ function comeHome {
     }
     wait until altitude < 70000.
     mark("REENTRY").
+    setFlaps(flapFwd, flapAft, 30).
     say("reentry at " + round(ship:velocity:surface:mag) + " m/s, " + round(-verticalspeed) + " m/s down").
-    until altitude < 200 {
+    shipLanding().
+}
+
+// Belly first down to a few kilometres, then the flip: three sea level engines light, swing the tail down and brake.
+function shipLanding {
+    local sea is tagged("ship_sea").
+    local tail is 10.4.        // m from the middle of the ship's tank down to the end of the skirt
+    local tank is tagged("ship_sea")[0]:parent.
+    local flipTime is 7.       // s to swing upright
+    function high { return max(0, min(altitude, alt:radar) + vdot(tank:position, up:vector) - tail). }
+    function brakeAcc { return max(1, 0.75 * sea:length * 531 / ship:mass - gravity()). }
+    local fast is 0.
+    until high() < 6000 and high() < -verticalspeed * flipTime + verticalspeed ^ 2 / 2 / brakeAcc() + 150 {
+        // flatter against the air the slower it gets
+        set entryAngle to clamp(65 + (1200 - ship:velocity:surface:mag) / 40, 65, 88).
+        set fast to max(fast, ship:q).
         local gap is 0.
-        if addons:tr:hasimpact { set gap to horiz(seaPoint:position - addons:tr:impactpos:position) * unit(horiz(ship:velocity:surface)). }
+        if addons:tr:hasimpact { set gap to vdot(horiz(seaPoint:position - addons:tr:impactpos:position), unit(horiz(ship:velocity:surface))). }
         flightRow(gap).
-        wait 0.1.
+        wait 0.05.
     }
-    say("ship at 200 m: " + round(-verticalspeed) + " m/s down, " + round(horiz(seaPoint:position):mag) + " m from the goal").
+    mark("LANDING BURN").
+    say("flip at " + round(high()) + " m, " + round(-verticalspeed) + " m/s down, " + round(groundspeed) + " m/s sideways, " + round(ship:mass, 1) + " t, highest air pressure " + round(fast, 2) + " atm").
+    local flipFrom is time:seconds.
+    local thr is 0.6.
+    local aim is up:vector.
+    local roof is ship:facing:topvector.
+    lock throttle to thr.
+    for e in sea { e:activate. }
+    setFlaps(0, 87, 0).      // forward pair away, aft pair out
+    set steeringmanager:maxstoppingtime to 8.
+    lock steering to lookdirup(aim, roof).
+    local upright is false.
+    until ship:status = "LANDED" or ship:status = "SPLASHED" or high() < 0.5 or time:seconds - flipFrom > 120 {
+        local h is high().
+        local tilt is vang(ship:facing:forevector, up:vector).
+        if not upright and tilt < 20 { set upright to true. say("upright after " + round(time:seconds - flipFrom, 1) + " s, " + round(h) + " m, " + round(-verticalspeed) + " m/s down"). }
+        local down is min(60, max(1.5, min(0.3 * h + 1, sqrt(1.2 * brakeAcc() * max(0, h - 5))))).
+        local av is clamp(gravity() + (-down - verticalspeed) * 0.8, 1, 60).
+        local ah is -horiz(ship:velocity:surface) * 0.4.
+        local most is av * tan(choose 20 if h > 300 else 8).
+        if ah:mag > most { set ah to ah:normalized * most. }
+        set aim to (up:vector * max(4, av) + ah):normalized.
+        // The engines turn the ship as well: they stay lit through the flip, full control once it is upright.
+        set thr to choose clamp(av * ship:mass / max(1, ship:availablethrust) / max(0.5, cos(tilt)), 0.05, 1) if tilt < 50 else 0.6.
+        flightRow(0).
+        wait 0.
+    }
+    local speed is -verticalspeed.
+    lock throttle to 0.
+    for e in sea { e:shutdown. }
+    mark("LANDING").
+    say("ship down: " + round(speed, 1) + " m/s, " + round(groundspeed, 1) + " m/s sideways, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass, 1) + " t, " + km(horiz(seaPoint:position):mag) + " from the goal").
+    unlock steering.
 }
 
 // ---------------------------------------------------------------- booster
