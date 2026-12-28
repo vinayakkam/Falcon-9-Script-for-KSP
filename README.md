@@ -130,13 +130,13 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 `craft/Starship.craft` (Block 2, built by `tools/make_starship.py`) flies with `Script/starship/starship.ks`. It launches from its own mount and tower and needs a few more mods: Starship Expansion Project, Starship Launch Expansion, Kerbal Joint Reinforcement Next, Trajectories and Textures Unlimited. The countdown starts by itself, 30 s, as soon as the rocket stands on the pad.
 
 1. **Climb and hot staging**: 33 Raptors that light one after another, from the center outwards (3, then 5 + 5, then 10 + 10), at 64 km they go out the same way from the outside in, the center three stay on, and the ship separates with its engines already burning. The ground tracking camera follows the booster until the boostback is over.
-2. **Booster return**: flip and boostback right after separation. When the boostback is over and the engines are off, the hot staging ring drops. The next time the engines burn is for the landing. On the way down the grid fins steer.
+2. **Booster return**: flip and boostback right after separation. When the boostback is over and the engines are off, the hot staging ring drops. The next time the engines burn is for the landing: 3, then 5 + 5, and back to 3 for the last 400 m. On the way down the grid fins steer.
 3. **Check 1**, during the boostback: up to here the booster is aimed at the sea. Only with enough fuel, working engines and the right attitude does it burn the rest of the way to the tower, otherwise it lands in the ocean.
 4. **Check 2**: about 500 m up beside the pad. NO GO means a landing next to the tower, GO means that it sinks in front of the open arms and slides in along the middle, its exhaust below them.
 5. **Catch**: the landing rails on the arms are up. The engines burn until the tower holds the booster (`TowerCatch.cs` reports it), then they shut down and the rails sink under its weight.
 6. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
 
-The booster has been caught once so far, 0.8 m from the middle with 1.6 % fuel left. The ship reached a 138 x 127 km orbit on that flight. The ship's way home (coast on time warp, deorbit burn with one Raptor, belly-first reentry) is written but has not been flown, and it has no landing burn yet.
+The best catch so far was 0.3 m from the middle, with 1.4 % fuel left. The ship reached a 138 x 127 km orbit on that flight. The ship's way home (coast on time warp, deorbit burn with one Raptor, belly-first reentry) is written but has not been flown, and it has no landing burn yet.
 
 Two aids to know about, because KSP's physics and the parts do not do it alone:
 - `GameData/FalconTools/Starship.cfg` gives the grid fins more drag than the mod does, to slow the falling booster more like the real one.
