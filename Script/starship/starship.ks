@@ -424,6 +424,15 @@ function comeHome {
     }
     set ahead to mod(shipPoint:lng - ship:longitude + 720, 360).
     set pause to mod(ahead - leadAngle + 720, 360) / rate.
+    // It comes back in daylight: if the sun is down at the landing point then, it takes more orbits until it has risen.
+    function sunHeight {     // deg above the horizon at the landing point, that many seconds from now
+        parameter later.
+        local hour is mod(shipPoint:lng - body:geopositionof(body("Sun"):position):lng + later * 360 / 21600 + 900, 360) - 180.
+        return 90 - abs(hour).
+    }
+    local more is 0.
+    until more = 8 or sunHeight(pause + 1050) > 8 { set more to more + 1. set pause to pause + 360 / rate. }
+    say(more + " more orbits, sun " + round(sunHeight(pause + 1050)) + " deg high at the landing in " + round((pause + 1050) / 60) + " min").
     if pause > 90 {
         wait until steeringmanager:angleerror < 2 or time:seconds - ts > 500.
         set kuniverse:timewarp:mode to "RAILS".
