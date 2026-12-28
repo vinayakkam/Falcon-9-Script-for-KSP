@@ -20,6 +20,7 @@ namespace FalconTools
         class Coat { public bool solid; public GameObject skin; public float length, radius; public ParticleSystem chips, powder, mist; }
         readonly List<Coat> frost = new List<Coat>();
         const float BreaksFrom = -2.5f, BreaksFor = 24;    // s before and after liftoff
+        const float SteelBareAt = 150;                     // s after liftoff
         const int Stages = 9;
         Texture2D[] stages, solidStages;
         Material chip;
@@ -40,7 +41,7 @@ namespace FalconTools
             painter = new System.Threading.Thread(() =>
             {
                 pictures = FrostSkin.Pictures(IceWide, IceHigh, 1.3, Stages);
-                solidPictures = FrostSkin.Solid(2 * IceWide, 2 * IceHigh, 1.0, 10, Stages);
+                solidPictures = FrostSkin.Solid(2 * IceWide, 2 * IceHigh, 1.0, 10, 1);
                 chips = FrostSkin.Chips(128);
             }) { IsBackground = true };
             painter.Start();
@@ -273,7 +274,7 @@ namespace FalconTools
                 nextLook = Time.time + 30;
                 return;
             }
-            cold = Mathf.MoveTowards(cold, 0.8f, 0.1f / 60);      // it grows within a minute
+            cold = Mathf.MoveTowards(cold, 0.6f, 0.1f / 60);      // it grows within a minute
             foreach (Rest s in rests)
             {
                 float height = Mathf.Max(0.5f, s.whole * Full(s.tank, s.what));
@@ -294,7 +295,7 @@ namespace FalconTools
             }
             if (restIce != null)
             {
-                restIce.mainTexture = solidStages[Stages / 3];      // with gaps, the steel shows through
+                restIce.mainTexture = solidStages[0];
                 restIce.SetFloat("_Opacity", cold);
                 restIce.SetColor("_Color", new Color(1.16f, 1.18f, 1.21f, cold));
             }
@@ -370,13 +371,19 @@ namespace FalconTools
         {
             if (frost.Count == 0) return;
             double clock = Webcast.Active ? Webcast.Clock : 999;
-            if (clock > BreaksFor + 5) { Thaw(); return; }
+            // On Starship's bare steel it holds. It only gets thinner when the air warms the wall up, and the last of it is gone before MECO.
+            bool steel = frost[0].solid;
+            if (clock > (steel ? SteelBareAt : BreaksFor + 5)) { Thaw(); return; }
             thick = Mathf.MoveTowards(thick, 1, 0.1f / 45);
             // most of it goes in the first seconds
             float gone = Mathf.Clamp01(((float)clock - BreaksFrom) / (BreaksFor - BreaksFrom));
             gone = 1 - (1 - gone) * (1 - gone);
             Show(ice, stages, gone, new Color(1.5f, 1.57f, 1.72f));    // this shader makes it darker than the paint of the tank
-            Show(solidIce, solidStages, gone, new Color(1.16f, 1.18f, 1.21f));
+            if (steel) gone = clock < 0 || clock > 900 ? 0 : Mathf.SmoothStep(0, 1, ((float)clock - 25) / (SteelBareAt - 25));
+            float whole = thick;
+            if (steel) thick *= 1 - gone;
+            Show(solidIce, solidStages, 0, new Color(1.16f, 1.18f, 1.21f));
+            thick = whole;
             foreach (Coat c in frost)
             {
                 if (c.mist == null) continue;
@@ -386,16 +393,16 @@ namespace FalconTools
                 Vector3 up = ship != null ? c.skin.transform.up : Vector3.up;
                 Drift(c.mist, (ship != null && clock <= 0 ? PadWind.At(ship) * 0.22f : Vector3.zero) - up * (2.6f + 0.8f * speed));
                 ParticleSystem.EmissionModule e = c.mist.emission;
-                e.rateOverTime = (c.solid ? 5.5f * c.length : 34) * thick * (1 - gone);
+                e.rateOverTime = (c.solid ? 5.5f * c.length : 34) * thick * (steel && clock > 0 ? Mathf.Clamp01(1 - (float)clock / 20) : 1 - gone);
                 if (!c.mist.isPlaying && gone < 1) c.mist.Play();
             }
-            if (gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
+            if (!steel && gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
         }
 
         void Show(Material m, Texture2D[] row, float gone, Color tint)
         {
             if (m == null) return;
-            m.mainTexture = row[Mathf.Min(Stages - 1, Mathf.FloorToInt(gone * Stages))];
+            m.mainTexture = row[Mathf.Min(row.Length - 1, Mathf.FloorToInt(gone * row.Length))];
             m.SetFloat("_Opacity", thick);
             tint.a = thick;
             m.SetColor("_Color", tint);
@@ -485,7 +492,7 @@ namespace FalconTools
             MeshRenderer r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = solid ? solidIce : ice;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            frost.Add(new Coat { solid = solid, skin = go, length = length, radius = radius, chips = Pieces(go.transform, true), powder = Pieces(go.transform, false), mist = solid ? Sheets(tank, low, up, radius, length) : Mist(tank, low + up * length * 0.85f, up, radius) });
+            frost.Add(new Coat { solid = solid, skin = go, length = length, radius = radius, chips = solid ? null : Pieces(go.transform, true), powder = solid ? null : Pieces(go.transform, false), mist = solid ? Sheets(tank, low, up, radius, length) : Mist(tank, low + up * length * 0.85f, up, radius) });
             Debug.Log("[FalconTools] frost on " + tank.partInfo.name + ": radius " + radius.ToString("F2") + " m, " + length.ToString("F1") + " m long");
         }
 
@@ -538,8 +545,8 @@ namespace FalconTools
         Material NewIce(byte[][] painted, out Texture2D[] stages)
         {
             painter.Join();
-            stages = new Texture2D[Stages];
-            for (int i = 0; i < Stages; i++)
+            stages = new Texture2D[painted.Length];
+            for (int i = 0; i < stages.Length; i++)
             {
                 int fine = painted[i].Length > 4 * IceWide * IceHigh ? 2 : 1;
                 Texture2D tex = new Texture2D(fine * IceWide, fine * IceHigh, TextureFormat.RGBA32, true) { anisoLevel = 8 };
