@@ -461,7 +461,7 @@ function comeHome {
         wait until steeringmanager:angleerror < 3 or time:seconds - ts > 90.
         set kuniverse:timewarp:mode to "RAILS".
         set kuniverse:timewarp:rate to 50.
-        wait until altitude < 78000.
+        wait until altitude < 88000.    // time to line up again before the air begins
         kuniverse:timewarp:cancelwarp().
         wait until kuniverse:timewarp:issettled.
     }
