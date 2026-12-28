@@ -297,7 +297,7 @@ namespace FalconTools
             {
                 restIce.mainTexture = solidStages[0];
                 restIce.SetFloat("_Opacity", cold);
-                restIce.SetColor("_Color", new Color(1.42f, 1.46f, 1.52f, cold));
+                restIce.SetColor("_Color", new Color(White.r, White.g, White.b, cold));
             }
             bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
             if (still && relief == null)
@@ -382,7 +382,8 @@ namespace FalconTools
             if (steel) gone = clock < 0 || clock > 900 ? 0 : Mathf.SmoothStep(0, 1, ((float)clock - 25) / (SteelBareAt - 25));
             float whole = thick;
             if (steel) thick *= 1 - gone;
-            Show(solidIce, solidStages, 0, new Color(1.42f, 1.46f, 1.52f));
+            Show(solidIce, solidStages, 0, White);
+            Glow(solidIce, ActiveDay());
             thick = whole;
             foreach (Coat c in frost)
             {
@@ -397,6 +398,21 @@ namespace FalconTools
                 if (!c.mist.isPlaying && gone < 1) c.mist.Play();
             }
             if (!steel && gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
+        }
+
+        // Fresh frost scatters the light of the whole sky, so it is bright on the side away from the sun too.
+        public static Color White = new Color(1.75f, 1.78f, 1.84f);
+        public static float Scatter = 0.14f;
+
+        static float ActiveDay()
+        {
+            Vessel ship = FlightGlobals.ActiveVessel;
+            return ship == null ? 0 : Mathf.Clamp01(Vector3.Dot(ship.upAxis, (Planetarium.fetch.Sun.position - ship.CoMD).normalized) * 3 + 0.1f);
+        }
+
+        static void Glow(Material m, float day)
+        {
+            if (m != null) m.SetColor("_EmissiveColor", new Color(0.94f, 0.97f, 1) * Scatter * day);
         }
 
         void Show(Material m, Texture2D[] row, float gone, Color tint)

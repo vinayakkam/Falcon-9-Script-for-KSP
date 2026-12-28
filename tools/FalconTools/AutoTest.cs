@@ -144,6 +144,14 @@ namespace FalconTools
             if (cmd == "next") AutoTestLoad.LoadSave(HighLogic.SaveFolder);
             else if (cmd == "quit") Application.Quit();
             else if (cmd == "save") GamePersistence.SaveGame(HighLogic.CurrentGame.Updated(), "quicksave", HighLogic.SaveFolder, SaveMode.OVERWRITE);
+            else if (cmd.StartsWith("frost "))      // brightness and scattered light, to tune it on the pad
+            {
+                string[] w = cmd.Split(' ');
+                System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+                float b = float.Parse(w[1], inv);
+                PadVents.White = new Color(b, b * 1.02f, b * 1.05f);
+                if (w.Length > 2) PadVents.Scatter = float.Parse(w[2], inv);
+            }
             else if (cmd == "resume") AutoTestLoad.Resume(HighLogic.SaveFolder, "quicksave");
             else if (cmd.StartsWith("lose "))
             {
