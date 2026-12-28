@@ -105,10 +105,11 @@ namespace FalconTools
             rot = Quaternion.LookRotation(dir, up);
         }
 
-        // Fixed on a mast above the launch tower, looking down on the arms. It never turns. It takes the place of the booster's own
+        // Fixed on the front edge of the tower's roof, looking down on the arms. It never turns. It takes the place of the booster's own
         // view as soon as the booster has come into its picture, and stays until the end of the catch.
         public const string Mast = "tower_top";
-        const float MastView = 66;      // deg
+        const float MastView = 72;      // deg
+        const float Roof = 9.7f, Edge = 5.8f, Bracket = 1.6f, BoosterTop = 18;   // m: roof above the origin of the tower's top part, its front corner, lens above it; booster above the middle of its tank
         static Part towerTop;
         static bool mastOn;
 
@@ -116,10 +117,12 @@ namespace FalconTools
         {
             Vector3 pos; Quaternion rot; float fov;
             if (!Webcast.TowerCatch || v == null || !v.loaded || !MastPose(v, out pos, out rot, out fov)) return mastOn = false;
-            Vector3 top = v.CoM + (Vector3)v.upAxis * 14 - pos;       // the upper end of the booster
+            Part tank = Webcast.FindTagged(v, "core");
+            if (tank == null) return mastOn = false;
+            Vector3 top = tank.transform.position + (Vector3)v.upAxis * BoosterTop - pos;
             float off = Vector3.Angle(rot * Vector3.forward, top);
             if (top.magnitude > 120) mastOn = false;
-            else if (off < MastView / 2 - 3 && Vector3.Dot(top, v.upAxis) < -4) mastOn = true;
+            else if (off < MastView / 2 - 2) mastOn = true;
             return mastOn;
         }
 
@@ -136,10 +139,8 @@ namespace FalconTools
             if (towerTop == null)
                 foreach (Vessel o in FlightGlobals.VesselsLoaded)
                     if (towerTop == null) towerTop = o.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Top"));
-            Vector3 arms = caught + up * 14;       // the booster hangs from its upper end
-            Vector3 tower = towerTop != null ? towerTop.transform.position : caught - open * 14;
-            pos = arms + Vector3.ProjectOnPlane(tower - arms, up) + up * 34;
-            Vector3 look = arms + open * 6 - pos;
+            pos = towerTop != null ? towerTop.transform.position + up * (Roof + Bracket) + open * Edge : caught - open * 20 + up * 22;
+            Vector3 look = caught + up * 15 - pos;       // the catch pins of the caught booster
             rot = Quaternion.LookRotation(look, Vector3.ProjectOnPlane(open, look));
             return true;
         }
