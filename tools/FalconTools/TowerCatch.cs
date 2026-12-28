@@ -18,6 +18,9 @@ namespace FalconTools
         const float Sideways = 1.2f, Above = 0.12f, Below = 1.0f, Speed = 3, Tilt = 4;
 
         static float railSpeed = 1;     // the setting before the rails were lowered slowly
+        // For the overlay: what hangs in the arms stands still, even when a loose part inside it shakes.
+        static Vessel caught;
+        public static bool Holds(Vessel v) { return v != null && v == caught; }
         ConfigurableJoint joint;
         Vessel held;
         PartModule rails;
@@ -79,7 +82,7 @@ namespace FalconTools
             joint.connectedAnchor = pinsAt = mount.transform.InverseTransformPoint(pins);
             joint.xMotion = joint.yMotion = joint.zMotion = joint.angularXMotion = joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Locked;
             joint.breakForce = joint.breakTorque = float.PositiveInfinity;
-            held = tank.vessel;
+            held = caught = tank.vessel;
             // From now on the joint carries it. Its contacts with the arms would only work against that.
             Collider[] tower = Colliders(arms.vessel), booster = Colliders(held);
             foreach (Collider a in tower) foreach (Collider b in booster) Physics.IgnoreCollision(a, b);

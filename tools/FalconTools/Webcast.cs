@@ -154,13 +154,13 @@ namespace FalconTools
             bool separated = Separated();
             if (s1 != null)
             {
-                d1Spd = Mathf.Lerp(d1Spd, (float)s1.srfSpeed * 3.6f, k);
+                d1Spd = Mathf.Lerp(d1Spd, (float)(global::FalconTools.TowerCatch.Holds(s1) ? 0 : s1.srfSpeed) * 3.6f, k);
                 d1Alt = Mathf.Lerp(d1Alt, (float)s1.altitude, k);
             }
             // The right block flies with the second stage from the start: until separation it shows the whole rocket.
             if (stage2 != null)
             {
-                d2Spd = Mathf.Lerp(d2Spd, (float)(separated ? stage2.obt_speed : stage2.srfSpeed) * 3.6f, k);
+                d2Spd = Mathf.Lerp(d2Spd, (float)(global::FalconTools.TowerCatch.Holds(stage2) ? 0 : separated && stage2.altitude > 70000 ? stage2.obt_speed : stage2.srfSpeed) * 3.6f, k);
                 d2Alt = Mathf.Lerp(d2Alt, (float)stage2.altitude, k);
             }
             Vessel felt = separated && s1 != null ? s1 : stage2;
