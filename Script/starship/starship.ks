@@ -1054,7 +1054,7 @@ function flyBooster {
                 }
                 else if far < 3 { set stay to closeAt - 1. }     // over the middle: down until the pins are just above the height of the rails
                 if not go { set stay to z - max(0, alt:radar - 28). }   // beside the tower down to the ground
-                local down is max(-2, min(slow, min(0.35 * (z - stay), sqrt(1.3 * max(0, z - stay))))).    // three engines hardly brake more than they carry
+                local down is max(-2, min(slow, min(0.35 * (z - stay), sqrt(1.7 * max(0, z - stay))))).    // three engines hardly brake more than they carry
                 if stay < 0 or not go { set down to min(down, 0.6 + 0.12 * max(0, z - min(0, stay))). }
                 set av to gravity() - down - verticalspeed.
             }
