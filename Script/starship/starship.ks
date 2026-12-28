@@ -369,7 +369,7 @@ local shieldTurn is 0.
 local entryAngle is 65.   // deg between the nose and the direction of flight
 local padLat is -0.0972.   // launch pad
 local padLng is -74.5577.
-local landingMass is 72.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
+local landingMass is 74.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
 local flipThrow is 150.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
 local shipPoint is latlng(-0.0972, -74.45).
@@ -384,7 +384,7 @@ local rangeFix is 4.       // deg: belly first it comes down this much before th
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
 local resumed is false.    // loaded from a save in orbit
-local orbitMass is 76.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
+local orbitMass is 78.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
 local leadAngle is 138.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
@@ -519,7 +519,7 @@ function seaCatchPoint {
 }
 
 // Flown like the real one: it comes in almost empty, falls belly first and steers with its flaps, flips 500 m above the tower
-// on three engines and goes down to two. In front of the tower it hovers, slides in between the arms and shuts down when they
+// on three engines. In front of the tower it hovers, slides in between the arms and shuts down when they
 // hold it. Without a GO for the tower it does the same over the sea; there the flight termination system ends the flight.
 function shipLanding {
     local sea is tagged("ship_sea").
@@ -642,11 +642,11 @@ function shipLanding {
             // the engines swing the tail down at full thrust
             // and let the turn run out in time: at full speed it swings 40 deg past the vertical and is thrown off to the side
             set aim to up:vector.
-            if tilt < 45 { set steeringmanager:maxstoppingtime to 0.45. }
+            if tilt < 45 { set steeringmanager:maxstoppingtime to 0.3. }
             set thr to choose 0.3 if time:seconds - flipFrom < 0.3 else 1.
             if tilt < 25 {
                 set upright to true.
-                set steeringmanager:maxstoppingtime to 0.45.    // more and it swings past the attitude it should take
+                set steeringmanager:maxstoppingtime to 0.3.     // more and it swings past the attitude it should take
                 set steeringmanager:pitchts to 2.
                 set steeringmanager:yawts to 2.
                 setFlaps(60, 60, 30).
@@ -693,12 +693,13 @@ function shipLanding {
                 local soon is off - hs * 0.8.
                 set ah to (unit(soon) * min(choose 4 if sliding else 10, 0.28 * soon:mag) - hs) * 0.9 - push * 0.8.
             }
-            local most is max(6, av) * tan(choose 18 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 6 if sliding else 8).
+            local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 6 if sliding else 8).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             set roof to angleaxis(shieldTurn, aim) * vxcl(aim, heading(shipAway, 0):vector):normalized.    // turned like on the pad: catch pins over the rails
-            // three engines, then two; over the sea one for the last moment
-            if lit = 3 and speed < 35 and av * ship:mass < 2 * 531 * 0.85 { set lit to 2. sea[2]:shutdown. say("2 engines, " + round(z) + " m above the catch height"). }
+            // To the tower on all three engines until it hangs in the arms: they push through the middle. Two of them sit off center,
+            // the ship had to lean 8 deg just to stay in place. Over the sea three, two and one for the last moment.
+            if not towerShip and lit = 3 and speed < 35 and av * ship:mass < 2 * 531 * 0.85 { set lit to 2. sea[2]:shutdown. say("2 engines, " + round(z) + " m above the catch height"). }
             if not towerShip and lit = 2 and ready and z < 1.5 and abs(speed) < 1.5 { set lit to 1. sea[1]:shutdown. say("1 engine, " + round(z, 1) + " m above the catch height"). }
             set thr to clamp(av * ship:mass / max(1, ship:availablethrust) / max(0.7, cos(tilt)), 0.05, 1).
             if towerShip {
