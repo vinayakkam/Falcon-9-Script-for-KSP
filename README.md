@@ -129,11 +129,12 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 ## Starship
 `craft/Starship.craft` (Block 2, built by `tools/make_starship.py`) flies with `Script/starship/starship.ks`. It launches from its own mount and tower and needs a few more mods: Starship Expansion Project, Starship Launch Expansion, Kerbal Joint Reinforcement Next, Trajectories and Textures Unlimited. The countdown starts by itself, 30 s, as soon as the rocket stands on the pad.
 
-1. **Climb and hot staging**: 33 Raptors, separation at 64 km with the ship's engines already burning.
-2. **Booster return**: flip and boostback right after separation, then the hot staging ring drops into the sea.
-3. **Check 1**: up to here the booster is aimed at the sea. Only with enough fuel, working engines and the right attitude does it burn the rest of the way to the tower, otherwise it lands in the ocean.
+1. **Climb and hot staging**: 33 Raptors that light in three groups, from the center outwards (3, 13, 33), separation at 64 km with the ship's engines already burning. The ground tracking camera follows the booster until the boostback is over.
+2. **Booster return**: flip and boostback right after separation. When the boostback is over and the engines are off, the hot staging ring drops. The next time the engines burn is for the landing.
+3. **Check 1**, during the boostback: up to here the booster is aimed at the sea. Only with enough fuel, working engines and the right attitude does it burn the rest of the way to the tower, otherwise it lands in the ocean.
 4. **Check 2**: about 500 m up beside the pad. NO GO means a landing next to the tower, GO means that it sinks in front of the open arms and slides in along the middle, its exhaust below them.
-5. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
+5. **Catch**: the landing rails on the arms are up. The engines burn until the booster sits on them, then they shut down and the rails sink under its weight.
+6. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
 
 The booster has been caught once so far, 0.8 m from the middle with 1.6 % fuel left. The ship reached a 138 x 127 km orbit on that flight. The ship's way home (coast on time warp, deorbit burn with one Raptor, belly-first reentry) is written but has not been flown, and it has no landing burn yet.
 
