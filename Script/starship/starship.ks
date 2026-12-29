@@ -800,7 +800,7 @@ function shipLanding {
                     say("arms closing, " + round(z, 1) + " m above the rails, " + round(off:mag, 2) + " m off, " + round(ship:mass, 1) + " t").
                 }
                 // held: no more steering, the weight goes onto the rails, then the engines go out
-                if not (closing and z < 1.2 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
+                if not (closing and z < 2.6 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
                 else { set aim to ship:facing:forevector. set thr to min(thr, 0.4). }
                 if time:seconds - stillSince > 0.7 { set sitting to true. }
                 if sitting or closing and z < -4 { set done to true. }
@@ -924,7 +924,7 @@ function flyBooster {
         // Up to here the booster would come down in the ocean, and that is where it goes if anything is wrong.
         set checked to true.
         local trouble is "".
-        if boosterFuel() < (choose 0.075 if block3 else 0.1) { set trouble to trouble + " fuel " + round(boosterFuel() * 100, 1) + " %,". }
+        if boosterFuel() < (choose 0.06 if block3 else 0.1) { set trouble to trouble + " fuel " + round(boosterFuel() * 100, 1) + " %,". }
         if ship:availablethrust < (choose 1500 if block3 else 5000) { set trouble to trouble + " engines " + round(ship:availablethrust) + " kN,". }
         if vang(ship:facing:forevector, flipDir) > 30 { set trouble to trouble + " attitude,". }
         if trouble = "" {
@@ -982,7 +982,7 @@ function flyBooster {
     // Still off: up to three short corrections with the center engines, straight towards the goal.
     engineMode("Center").
     local tries is 0.
-    until missVec():mag < 200 or tries = 3 or boosterFuel() < (choose 0.065 if block3 else 0.09) {
+    until missVec():mag < 200 or tries = 3 or boosterFuel() < (choose 0.05 if block3 else 0.09) {
         set tries to tries + 1.
         set flipDir to unit(missVec()) + up:vector * 0.35.
         local t1 is time:seconds.
@@ -990,7 +990,7 @@ function flyBooster {
         burnBack(100, 0.35).
         say("aim corrected to " + round(missVec():mag) + " m").
     }
-    if catching and (missVec():mag > 500 or boosterFuel() < (choose 0.06 if block3 else 0.08)) {
+    if catching and (missVec():mag > 500 or boosterFuel() < (choose 0.045 if block3 else 0.08)) {
         toOcean(" " + round(missVec():mag) + " m off after the boostback, fuel " + round(boosterFuel() * 100, 1) + " %,").
         engineMode("Middle").
         burnBack(300, 0.35).
@@ -1127,7 +1127,7 @@ function flyBooster {
             }
             // Center three, then five and five of the middle ten (RaptorStart.cs), and out again the same way.
             if not tenOn and time:seconds - ts > 0.5 { engineMode("Middle"). set tenOn to true. }
-            if braking and tenOut = 0 and z < slowAt and 3 * boosterRaptor / ship:mass > 11.3 {
+            if braking and tenOut = 0 and z < slowAt + 40 and verticalspeed > -26 and 3 * boosterRaptor / ship:mass > (choose 10.6 if block3 else 11.3) {     // as soon as it is slow and three can carry it
                 set tenOut to time:seconds.
                 if homeconnection:isconnected { log "MiddleTen" to dir + "engines.txt". }
             }
@@ -1165,6 +1165,12 @@ function flyBooster {
                     set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
                     set far to off:mag.
                     say("sliding in, " + round(z, 1) + " m above the rails, " + round(far, 1) + " m to the middle of the arms").
+                    // no air to steer in any more: the grid fins lock straight, two of them will carry it
+                    for f in tagged("gridfin") {
+                        local surface is f:getmodule("ModuleControlSurface").
+                        for axis in list("pitch", "yaw", "roll") { if surface:hasfield(axis) { surface:setfield(axis, true). } }
+                    }
+                    say("grid fins locked").
                 }
                 local offSoon is off - hs * 0.4.
                 set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5.
@@ -1201,7 +1207,7 @@ function flyBooster {
                 say("arms closing, " + round(z, 1) + " m above the rails, " + round(off:mag, 2) + " m off, " + round(-verticalspeed, 1) + " m/s").
             }
             // The engines burn until the booster really sits on the rails (TowerCatch.cs says so), and a moment longer.
-            if not (closing and z < 1.2 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
+            if not (closing and z < 2.6 and exists(dir + "caught.txt")) { set stillSince to time:seconds. }
             else { set aim to ship:facing:forevector. set thr to min(thr, 0.4). }   // held: no more steering, the weight goes onto the rails
             if time:seconds - stillSince > 0.7 { set sitting to true. break. }
             flightRow(off:mag).
@@ -1212,7 +1218,7 @@ function flyBooster {
         if sitting { say("sitting on the rails, engines off: " + round(over(), 2) + " m above them, " + round(boosterFuel() * 100, 1) + " % fuel"). }
         local off is horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
         wait 1.5.
-        local held is sitting and abs(over()) < 2.
+        local held is sitting and abs(over()) < 3.
         mark(choose "CATCH" if held else "LANDING").
         say((choose "caught" if held else choose "not caught" if catching else "down in the ocean") + ": " + round(over(), 2) + " m above the rails, " + round(off:mag, 2) + " m off, tilt " + round(vang(ship:facing:forevector, up:vector), 1) + " deg, " + round(ship:mass) + " t, fuel " + round(boosterFuel() * 100, 1) + " %").
         unlock steering.

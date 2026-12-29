@@ -549,8 +549,8 @@ PART
 	RESOURCE
 	{
 		name = LqdMethane
-		amount = 370313
-		maxAmount = 370313
+		amount = 348918
+		maxAmount = 348918
 		flowState = True
 		isTweakable = True
 		hideFlow = False
@@ -560,8 +560,8 @@ PART
 	RESOURCE
 	{
 		name = Oxidizer
-		amount = 123437
-		maxAmount = 123437
+		amount = 116306
+		maxAmount = 116306
 		flowState = True
 		isTweakable = True
 		hideFlow = False
