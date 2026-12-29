@@ -15,7 +15,6 @@ local nl is char(10).
 local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point in the sea off the KSC coast
-local dropRing is true.                      // the hot staging ring leaves the booster after the boostback
 local brakeShort is 900.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
 local checkShort is 4500.                    // m before the goal: here, still aimed at the sea, the booster decides whether it goes to the tower
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
@@ -25,6 +24,16 @@ local liftoffTWR is 1.55.
 local qLimit is 0.20.                        // atm
 local stagingAlt is 64000.                   // hot staging
 local stagingFuel is 0.16.                   // or earlier, when the booster has only this part of a full tank left for its way back
+
+// ---- what differs between Block 2 and Block 3 (parts of the Starship mod's version 26)
+local block3 is false.
+for p in ship:parts { if p:name:startswith("SEP.26.SHIP") or p:name:startswith("SEP.26.BOOSTER") { set block3 to true. } }
+local dropRing is not block3.                // the hot staging ring leaves the booster after the boostback; Block 3 has none
+local boosterPins is choose 17.14 if block3 else 15.74.   // m: underside of the catch pins above the middle of the tank
+local shipPins is choose 11.51 if block3 else 13.05.
+local boosterRaptor is choose 573 if block3 else 535.     // kN of one engine near the ground
+local shipRaptor is choose 577 if block3 else 531.
+local armsAim is choose 10.7 if block3 else 8.5.          // deg: where the pair of arms points to have the rocket in its middle
 
 local t0 is time:seconds + countFrom.
 local done is lexicon().
@@ -84,12 +93,12 @@ function boosterFuel {
     for r in tagged("core")[0]:resources { if r:name = "Oxidizer" { return r:amount / r:capacity. } }
     return 0.
 }
-// The booster's engine switch goes round: all 33, the inner 13, the center 3.
+// The booster's engine switch goes round: all 33, the inner 13, the center 3. Block 3 has one more step, the inner 5.
 function engineMode {
     // the center three, those and the middle ten, or all 33. One group at a time in both directions, never by way of all of them.
     parameter want.
     local m is tagged("booster_engines")[0]:getmodule("ModuleSEPEngineSwitch").
-    function count { local now is m:getfield("mode"). return choose 3 if now:contains("Center") else choose 13 if now:contains("Middle") else 33. }
+    function count { local now is m:getfield("mode"). return choose 3 if now:contains("Center") else choose 5 if now:contains("Two") else choose 13 if now:contains("Middle") else 33. }
     local target is choose 3 if want = "Center" else choose 13 if want = "Middle" else 33.
     local i is 0.
     until count() = target or i > 5 {
@@ -140,6 +149,7 @@ function flyShip {
         webcast(true).
         // The overlay goes by what has happened so far, and a save doesn't keep that: the usual times of the way up.
         local past is list("STARTUP", -3, "LIFTOFF", 0, "MAX-Q", 50, "MECO", 171, "STAGE SEP", 173, "BOOSTBACK", 181, "SECO", 366, "LANDING BURN", 415, "CATCH", 510, "ORBITAL INSERTION", 535, "SECO-2", 543).
+        if falling { past:add("DEORBIT BURN"). past:add(1900). past:add("REENTRY"). past:add(2140). }
         local k is 0.
         until k >= past:length { log past[k] + ";" + (t0 + past[k + 1]) to dir + "events.txt". set k to k + 2. }
         // it was saved in the attitude for the reentry: that tells which side the heat shield is on
@@ -189,7 +199,7 @@ function flyShip {
     say("heat shield turned " + round(shieldTurn, 1) + " deg").
     set shieldTurn to round(shieldTurn / 90) * 90.
 
-    // The pair of arms points at 8.5 deg and stands 96 deg open, the widest that fits around that angle.
+    // The pair of arms points at the rocket and stands 96 deg open, the widest that fits around that angle.
     local arms is tagged("arms")[0].
     if exists(dir + "arms_alt.txt") { deletepath(dir + "arms_alt.txt"). }
     log round(body:altitudeof(arms:position), 2) to dir + "arms_alt.txt".    // for the way home, hours later
@@ -208,14 +218,14 @@ function flyShip {
     function armsOpen {   // the button says "close arms" once they are open; "current angle" is where the pair points
         local i is 0.
         until i >= arms:modules:length {
-            if arms:getmodulebyindex(i):hasevent("close arms") { return fieldOf(arms, "arms open angle") > 90 and abs(fieldOf(arms, "current angle") - 8.5) < 1.5. }
+            if arms:getmodulebyindex(i):hasevent("close arms") { return fieldOf(arms, "arms open angle") > 90 and abs(fieldOf(arms, "current angle") - armsAim) < 1.5. }
             set i to i + 1.
         }
         return false.
     }
     setField(arms, "arms open angle", 96).
     wait 0.1.
-    setField(arms, "target angle", 8.5).
+    setField(arms, "target angle", armsAim).
     press(arms, "open arms").
     press(tagged("quick")[0], "full retraction").
 
@@ -246,6 +256,7 @@ function flyShip {
     set thr to clamp(liftoffTWR * flying * gravity() / push, 0.3, 1).
     say("33 engines, " + round(push) + " kN, throttle " + round(thr * 100) + " %").
     wait 0.3.
+    for e in list("retract bqds", "retract clamps", "retract clamp arms") { press(mount, e). }     // Pad B
     if not press(mount, "release clamp") { say("[!] the mount does not release"). set thr to 0. return. }
     local top0 is ship:facing:topvector.
     lock steering to lookdirup(up:vector, top0).
@@ -291,11 +302,11 @@ function flyShip {
     lock steering to hold.
     set thr to 0.5.
     wait 0.8.
-    press(tagged("hotstage")[0], "activate engine").   // the flames that shoot out of the ring's openings
+    if not block3 { press(tagged("hotstage")[0], "activate engine"). }   // the flames that shoot out of the ring's openings
     for e in tagged("ship_vac") { e:activate. }
     mark("SES-1").
     wait 1.2.
-    if not press(tagged("hotstage")[0], "decouple") { say("[!] the hot staging ring does not release"). }
+    if not press(tagged(choose "core" if block3 else "hotstage")[0], "decouple") { say("[!] the ship does not come off the booster"). }
     wait 0.05.
     mark("STAGE SEP").
     rcs on.
@@ -389,7 +400,7 @@ local entryAngle is 65.   // deg between the nose and the direction of flight
 local padLat is -0.0972.   // launch pad
 local padLng is -74.5577.
 local landingMass is 74.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
-local flipThrow is 150.    // m: the flip throws it this far towards its nose, so it aims that much short
+local flipThrow is 195.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
 local shipPoint is latlng(-0.0972, -74.45).
 local shipSpot is latlng(-0.0972, -74.5577).    // where the arms hold it, and the way they open: written down on the pad
@@ -550,7 +561,7 @@ function shipLanding {
     local tank is sea[0]:parent.
     local armsAlt is 124.
     if exists(dir + "arms_alt.txt") { set armsAlt to open(dir + "arms_alt.txt"):readall:string:trim:tonumber(124). }
-    local holdAlt is armsAlt + 5.7 + 0.64 - 13.05.   // of the middle of the tank when the catch pins sit on the raised rails
+    local holdAlt is armsAlt + 5.7 + 0.64 - shipPins.   // of the middle of the tank when the catch pins sit on the raised rails
     local flipAlt is armsAlt + 25 + 500.             // 500 m above the top of the tower
     local course is bearing(horiz(ship:velocity:surface)).
     local slope is 0.
@@ -611,8 +622,8 @@ function shipLanding {
     }
     lock steering to skydive().
     function flipAt {   // 500 m above the tower, higher only if it could not stop from there
-        local acc is max(1, 0.9 * 3 * 531 / ship:mass - gravity()).
-        return max(flipAlt, holdAlt + 10 - verticalspeed * 2.6 + verticalspeed ^ 2 / 2 / acc).
+        local acc is max(1, 0.9 * 3 * shipRaptor / ship:mass - gravity()).
+        return max(flipAlt, holdAlt + 10 - verticalspeed * 2.1 + verticalspeed ^ 2 / 2 / acc).
     }
     local tankAlt is altitude.
     local checked is false.
@@ -651,7 +662,28 @@ function shipLanding {
     setFlaps(10, 80, 15).    // nose flaps spread, tail flaps folded: the air lifts the nose and lets the tail drop
     rcs on.
     set steeringmanager:maxstoppingtime to 8.
-    lock steering to lookdirup(aim, roof).
+    set steeringmanager:pitchpid:ki to 0.   // it would add up during the long turn and carry the ship past the vertical
+    set steeringmanager:yawpid:ki to 0.
+    // The steering believes the engines turn the ship 3.5 times harder than they do. Its pushes come out too weak and too late,
+    // and the ship sways to and fro every 6 s. Told the real strength it holds still.
+    set steeringmanager:pitchtorquefactor to 0.28.
+    set steeringmanager:yawtorquefactor to 0.28.
+    set steeringmanager:pitchts to 1.
+    set steeringmanager:yawts to 1.
+    // The steering turns the ship at as many deg/s as it is told to be deg away. The engines can slow the turn only so fast,
+    // measured 38 deg/s per second at full thrust and full swivel, so it is never told to turn faster than it can stop again.
+    local fastest is 58.        // deg/s
+    function turnTo {
+        parameter to.
+        local nose is ship:facing:forevector.
+        local away is vang(nose, to).
+        if away < 1 { return to. }
+        local braking is max(3, 34 * thr * (choose sea[0]:gimbal:limit / 100 if sea[0]:hasgimbal else 1)).
+        local pace is min(fastest, choose away if away < braking else sqrt(2 * braking * away - braking ^ 2)).
+        if pace >= away { return to. }
+        return nose * cos(pace) + vxcl(nose, to):normalized * sin(pace).
+    }
+    lock steering to lookdirup(turnTo(aim), roof).
     local upright is false.
     local calm is false.        // the swing of the flip is over
     local lit is 3.
@@ -691,15 +723,10 @@ function shipLanding {
         local speed is -verticalspeed.
         if not upright {
             // the engines swing the tail down at full thrust
-            // and let the turn run out in time: at full speed it swings 40 deg past the vertical and is thrown off to the side
             set aim to up:vector.
-            if tilt < 45 { set steeringmanager:maxstoppingtime to 0.3. }
             set thr to choose 0.3 if time:seconds - flipFrom < 0.3 else 1.
-            if tilt < 25 {
+            if tilt < 40 {
                 set upright to true.
-                set steeringmanager:maxstoppingtime to 0.3.     // more and it swings past the attitude it should take
-                set steeringmanager:pitchts to 2.
-                set steeringmanager:yawts to 2.
                 setFlaps(60, 60, 30).
                 say("upright after " + round(time:seconds - flipFrom, 1) + " s, " + round(z) + " m above the catch height, " + round(speed) + " m/s down, " + round(groundspeed) + " m/s sideways, " + round(off:mag) + " m off").
             }
@@ -707,19 +734,19 @@ function shipLanding {
         // Only the flip needs the engines' full 15 deg of swivel. After it a little is enough, more makes them jerk to and fro.
         if upright and not calm and tilt < 20 and ship:angularvel:mag < 0.14 { set calm to true. }
         if calm {
-            local part is choose 60 if speed > 10 else 40.
+            local part is 70.
             for e in sea { if e:hasgimbal and e:gimbal:limit <> part { set e:gimbal:limit to part. } }
         }
         if upright {
             // Down to a hover in front of the open arms (over the sea: a little above the catch height), then in between them.
             local ready is off:mag < 1.5 and hs:mag < 0.8.
             if towerShip and go and not sliding {
-                if z < 14 and off:mag < 2.5 and hs:mag < 0.8 and abs(speed) < 1.5 and abs(steeringmanager:rollerror) < 6 {
+                if z < 14 and off:mag < 4 and hs:mag < 1.5 and abs(speed) < 1.5 and abs(steeringmanager:rollerror) < 6 {
                     set sliding to true.
                     set shipPoint to shipSpot.
                     set off to offTo(0).
                     say("check 2: GO for the catch, " + round(z, 1) + " m above the rails, " + round(off:mag, 1) + " m to the middle of the arms, " + round(ship:mass, 1) + " t").
-                } else if ship:mass < 52.5 {
+                } else if ship:mass < ship:drymass + 5.2 {
                     set go to false.
                     set shipPoint to besideTower(150).
                     set off to offTo(0).
@@ -729,9 +756,10 @@ function shipLanding {
             }
             local stay is choose -0.5 if ready or z < 1.5 else 4.
             if towerShip {
-                set stay to choose 1.5 if sliding and off:mag < 3 else 10.
+                // it comes from behind the tower: well above it until it is past
+                set stay to choose 1.5 if sliding and off:mag < 3 else choose 10 if sliding else 10 + clamp(3 * (off:mag - 32), 0, 60).
                 if closing {
-                    if time:seconds - closedAt > 9.5 and (off:mag < 1.1 and hs:mag < 1.2 or ship:mass < 48.3) { set lowering to true. }
+                    if time:seconds - closedAt > 9.5 and (off:mag < 1.1 and hs:mag < 1.2 or ship:mass < ship:drymass + 1) { set lowering to true. }
                     if lowering { set stay to -1. }
                 }
                 if not go { set stay to choose 10 if off:mag > 40 else z - max(0, alt:radar - 25). }
@@ -743,20 +771,20 @@ function shipLanding {
             local push is horiz(ship:facing:forevector) * gravity() / max(0.7, vdot(ship:facing:forevector, up:vector)).
             local ah is v(0, 0, 0).
             if speed > 10 {
-                local tgo is max(9, 2 * z / (speed + 2)).
+                local tgo is max(6, 2 * z / (speed + 2)).
                 set ah to off * (6 / tgo ^ 2) - hs * (4 / tgo).
-                set ah to ah - (push * av / gravity() - ah) * 0.24.
+                set ah to ah - (push * av / gravity() - ah) * 0.1.
             } else {
-                local soon is off - hs * 0.8.
-                set ah to (unit(soon) * min(choose 4 if sliding else 10, 0.2 * soon:mag) - hs) * 0.4 - push * 0.4.
+                local soon is off - hs * 1.2.
+                set ah to (unit(soon) * min(min(choose 7 if sliding else 12, 0.3 * soon:mag), sqrt(1.6 * soon:mag)) - hs) * 0.6.
             }
-            local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 6 if sliding else 8).
+            local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 7 if sliding else 12).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             set roof to angleaxis(shieldTurn, aim) * vxcl(aim, heading(shipAway, 0):vector):normalized.    // turned like on the pad: catch pins over the rails
             // To the tower on all three engines until it hangs in the arms: they push through the middle. Two of them sit off center,
             // the ship had to lean 8 deg just to stay in place. Over the sea three, two and one for the last moment.
-            if not towerShip and lit = 3 and speed < 35 and av * ship:mass < 2 * 531 * 0.85 { set lit to 2. sea[2]:shutdown. say("2 engines, " + round(z) + " m above the catch height"). }
+            if not towerShip and lit = 3 and speed < 35 and av * ship:mass < 2 * shipRaptor * 0.85 { set lit to 2. sea[2]:shutdown. say("2 engines, " + round(z) + " m above the catch height"). }
             if not towerShip and lit = 2 and ready and z < 1.5 and abs(speed) < 1.5 { set lit to 1. sea[1]:shutdown. say("1 engine, " + round(z, 1) + " m above the catch height"). }
             set thr to clamp(av * ship:mass / max(1, ship:availablethrust) / max(0.7, cos(tilt)), 0.05, 1).
             if towerShip {
@@ -821,7 +849,7 @@ function flyBooster {
     local fallTo is spot.
     local towerPad is "".
     if catching {
-        set catchAlt to body:altitudeof(tagged("arms")[0]:position) + 5.7 + 0.64 - 15.74.   // of the middle of the tank, pins on the raised rails
+        set catchAlt to body:altitudeof(tagged("arms")[0]:position) + 5.7 + 0.64 - boosterPins.   // of the middle of the tank, pins on the raised rails
         set finTo to bearing(horiz(fin:position - tank:position)).
         // It falls towards a point well in front of the tower, on the open side of the arms, and only goes to the tower while the
         // landing burn works. Without a GO it comes down beside the tower.
@@ -992,7 +1020,7 @@ function flyBooster {
     local slow is 20.       // m/s there
     function over { return body:altitudeof(tank:position) - catchAlt. }
     function landInArms {
-        local push13 is 13 * 535.
+        local push13 is 13 * boosterRaptor.
         lock steering to lookdirup(aim, rolled(aim)).
         // Drag area in m2, measured on the way down: what slows the booster more than gravity speeds it up.
         local dragArea is 25.
@@ -1065,7 +1093,7 @@ function flyBooster {
             }
             // Center three, then five and five of the middle ten (RaptorStart.cs), and out again the same way.
             if not tenOn and time:seconds - ts > 0.5 { engineMode("Middle"). set tenOn to true. }
-            if braking and tenOut = 0 and z < slowAt and 3 * 535 / ship:mass > 11.3 {
+            if braking and tenOut = 0 and z < slowAt and 3 * boosterRaptor / ship:mass > 11.3 {
                 set tenOut to time:seconds.
                 if homeconnection:isconnected { log "MiddleTen" to dir + "engines.txt". }
             }
@@ -1165,6 +1193,17 @@ function shiplist { local all is list(). list targets in all. return all. }
 function deluge {   // the water of mount and plate: the first engine on each is the jet, the others are vents
     parameter what.
     local done is 0.
+    if tagged("plate"):length = 0 {
+        // Pad B has it all in the mount: every engine on it is a jet of water or steam.
+        local p is tagged("mount")[0].
+        local i is 0.
+        until i >= p:modules:length {
+            local m is p:getmodulebyindex(i).
+            if m:name:contains("ModuleEngines") and m:hasevent(what) { m:doevent(what). set done to done + 1. }
+            set i to i + 1.
+        }
+        return done.
+    }
     for p in list(tagged("mount")[0], tagged("plate")[0]) {
         local i is 0.
         until i >= p:modules:length {
@@ -1192,7 +1231,7 @@ function flyMount {
             local i is 0.
             until i >= p:modules:length {
                 local m is p:getmodulebyindex(i).
-                if m:name = "ModuleEnginesFX" and m:hasevent("shutdown engine") { m:doevent("shutdown engine"). }
+                if m:name:contains("ModuleEngines") and m:hasevent("shutdown engine") { m:doevent("shutdown engine"). }
                 set i to i + 1.
             }
         }
@@ -1210,8 +1249,8 @@ function flyTower {
     wait until comingBack() or exists(dir + "tower.txt").
     // Water on the mount and the plate under the hovering booster, refilled while it runs.
     local jets is deluge("activate engine").
-    for p in list("mount", "plate") { press(tagged(p)[0], "reload water"). }
-    say("deluge on for the catch, " + jets + " of 2 jets").
+    for p in list("mount", "plate") { for q in tagged(p) { press(q, "reload water"). } }
+    say("deluge on for the catch, " + jets + " jets").
     wait until exists(dir + "tower.txt").
     say("closing the arms").
     press(tagged("arms")[0], "close arms").
