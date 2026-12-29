@@ -549,8 +549,8 @@ PART
 	RESOURCE
 	{
 		name = LqdMethane
-		amount = 348918
-		maxAmount = 348918
+		amount = 441096
+		maxAmount = 441096
 		flowState = True
 		isTweakable = True
 		hideFlow = False
@@ -560,8 +560,8 @@ PART
 	RESOURCE
 	{
 		name = Oxidizer
-		amount = 116306
-		maxAmount = 116306
+		amount = 147032
+		maxAmount = 147032
 		flowState = True
 		isTweakable = True
 		hideFlow = False
@@ -620,9 +620,9 @@ PART
 	pos = -1.56525,54.48763,2.294571
 	attPos = 0,0,0
 	attPos0 = -2.7776,17.3228,-2.220446e-16
-	rot = 0,0.8841736,0,-0.4671584
+	rot = -0.4671584,0,-0.8841736,-0
 	attRot = 0,0,0,1
-	attRot0 = 0,1,0,0
+	attRot0 = 0,0,-1,0
 	mir = 1,1,1
 	symMethod = Radial
 	autostrutMode = Off
@@ -661,9 +661,9 @@ PART
 	pos = 1.56525,54.48763,-2.294571
 	attPos = 0,0,0
 	attPos0 = 2.7776,17.3228,2.220446e-16
-	rot = 0,0.4671584,0,0.8841736
+	rot = 0.8841736,0,-0.4671584,0
 	attRot = 0,0,0,1
-	attRot0 = 0,0,0,1
+	attRot0 = 1,0,0,0
 	mir = 1,1,1
 	symMethod = Radial
 	autostrutMode = Off
@@ -702,9 +702,9 @@ PART
 	pos = 2.294571,54.48763,1.56525
 	attPos = 0,0,0
 	attPos0 = -2.220446e-16,17.3228,2.7776
-	rot = 0,-0.2948743,0,0.9555361
+	rot = 0.9555361,0,0.2948743,0
 	attRot = 0,0,0,1
-	attRot0 = 0,-0.7071068,0,0.7071068
+	attRot0 = 0.7071068,0,0.7071068,0
 	mir = 1,1,1
 	symMethod = Radial
 	autostrutMode = Off
@@ -867,8 +867,8 @@ PART
 		name = ModuleSLEController
 		isEnabled = True
 		OpenClose = True
-		CurrentOpenCloseLimit = 96
-		OpenCloseLimit = 96
+		CurrentOpenCloseLimit = 92
+		OpenCloseLimit = 92
 		ExtensionLimit = 10.7
 		CurrentExtensionLimit = 10.7
 	}

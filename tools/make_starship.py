@@ -86,7 +86,7 @@ def block3():
     ]
     for i, (at, a) in enumerate((((-2.7904, 17.3228, 0), 180), ((2.7904, 17.3228, 0), 0), ((0, 17.3228, 2.7904), -90)), 1):
         out = tuple(x / 2.7904 for x in (at[0], 0, at[2]))
-        parts.append(("fin%d" % i, V + "GRIDFIN", "booster", ("node_gridfin_%d" % i, at, out), ("node_gridfin", (0.0128, 0, 0), (-1, 0, 0)), qmul(P, yaw(a)), 0,
+        parts.append(("fin%d" % i, V + "GRIDFIN", "booster", ("node_gridfin_%d" % i, at, out), ("node_gridfin", (0.0128, 0, 0), (-1, 0, 0)), qmul(qmul(P, yaw(a)), (1, 0, 0, 0)), 0,      # turned over: the catch point is on the underside
                       [("SEP_CatchPoint", "Bare" if i == 3 else "Installed")], "gridfin"))
     half, r2 = yaw(180), 1.032
     parts += [
@@ -118,7 +118,8 @@ GROUND = 7.029            # height of the mount's origin above the ground
 def build(block=2):
     table, placed = (PARTS, PLACED) if block == 2 else block3()
     ground = GROUND if block == 2 else 9.2      # Pad B stands on its flame trench
-    booster_full, ship_full, ship_fuel, closed = (393000, 100500, SHIP_FUEL, 8.5) if block == 2 else (348918, 153750, 0.44, 10.7)
+    booster_full, ship_full, ship_fuel, closed = (393000, 100500, SHIP_FUEL, 8.5) if block == 2 else (441096, 153750, 0.44, 10.7)
+    wide = 96 if block == 2 else 92
     place, pid = {}, {}
     for n, (key, part, parent, theirs, own, rot, stage, switches, tag) in enumerate(table):
         pid[key] = "%s_%d" % (part, 4294500000 + 2 * n)
@@ -160,8 +161,8 @@ def build(block=2):
         if key in ("core", "booster", "mount"):
             out += ["\tMODULE", "\t{", "\t\tname = kOSProcessor", "\t\tisEnabled = True", "\t\tbootFile = /boot/starship.ks", "\t}"]
         if key == "arms":        # the tower's arms stand wide open for the launch
-            out += ["\tMODULE", "\t{", "\t\tname = ModuleSLEController", "\t\tisEnabled = True", "\t\tOpenClose = True", "\t\tCurrentOpenCloseLimit = 96",
-                    "\t\tOpenCloseLimit = 96", "\t\tExtensionLimit = %s" % closed, "\t\tCurrentExtensionLimit = %s" % closed, "\t}"]
+            out += ["\tMODULE", "\t{", "\t\tname = ModuleSLEController", "\t\tisEnabled = True", "\t\tOpenClose = True", "\t\tCurrentOpenCloseLimit = %d" % wide,
+                    "\t\tOpenCloseLimit = %d" % wide, "\t\tExtensionLimit = %s" % closed, "\t\tCurrentExtensionLimit = %s" % closed, "\t}"]
         if key in ("booster", "core"):
             part_full = BOOSTER_FUEL if key == "booster" else ship_fuel
             for name, full in (("LqdMethane", booster_full), ("Oxidizer", booster_full // 3)) if key == "booster" else (("LqdMethane", ship_full), ("Oxidizer", ship_full // 3)):

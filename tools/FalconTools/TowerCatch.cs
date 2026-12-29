@@ -11,7 +11,7 @@ namespace FalconTools
     public class TowerCatch : MonoBehaviour
     {
         const string Booster = "BOOSTER.CORE", Ship = "SHIP.CORE", Block3 = "SEP.26.";
-        const float PinHeight = 15.74f, PinHeight3 = 17.14f;            // underside of the pins above the middle of the booster's tank, Block 2 and 3, m
+        const float PinHeight = 15.74f, PinHeight3 = 17.02f;            // underside of the pins above the middle of the booster's tank, Block 2 and 3, m
         const float ShipPinHeight = 13.05f, ShipPinHeight3 = 11.51f;    // the same for the ship
         const float RailHeight = 5.70f;     // top of the rails above the arms' origin while they are down, m
         const float RailTravel = 0.64f;     // how far they can be raised, m
