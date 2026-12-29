@@ -29,6 +29,8 @@ local stagingFuel is 0.16.                   // or earlier, when the booster has
 local block3 is false.
 for p in ship:parts { if p:name:startswith("SEP.26.SHIP") or p:name:startswith("SEP.26.BOOSTER") { set block3 to true. } }
 local dropRing is not block3.                // the hot staging ring leaves the booster after the boostback; Block 3 has none
+// The grid fins slow Block 3 down to 200 to 300 m/s without any engine. Its short landing burn starts almost above the arms.
+if block3 { set brakeShort to 120. }
 local boosterPins is choose 17.02 if block3 else 15.74.   // m: underside of the catch pins above the middle of the tank
 local shipPins is choose 11.51 if block3 else 13.05.
 local boosterRaptor is choose 573 if block3 else 535.     // kN of one engine near the ground
@@ -922,7 +924,7 @@ function flyBooster {
         // Up to here the booster would come down in the ocean, and that is where it goes if anything is wrong.
         set checked to true.
         local trouble is "".
-        if boosterFuel() < 0.1 { set trouble to trouble + " fuel " + round(boosterFuel() * 100, 1) + " %,". }
+        if boosterFuel() < (choose 0.075 if block3 else 0.1) { set trouble to trouble + " fuel " + round(boosterFuel() * 100, 1) + " %,". }
         if ship:availablethrust < (choose 1500 if block3 else 5000) { set trouble to trouble + " engines " + round(ship:availablethrust) + " kN,". }
         if vang(ship:facing:forevector, flipDir) > 30 { set trouble to trouble + " attitude,". }
         if trouble = "" {
@@ -980,7 +982,7 @@ function flyBooster {
     // Still off: up to three short corrections with the center engines, straight towards the goal.
     engineMode("Center").
     local tries is 0.
-    until missVec():mag < 200 or tries = 3 or boosterFuel() < 0.09 {
+    until missVec():mag < 200 or tries = 3 or boosterFuel() < (choose 0.065 if block3 else 0.09) {
         set tries to tries + 1.
         set flipDir to unit(missVec()) + up:vector * 0.35.
         local t1 is time:seconds.
@@ -988,7 +990,7 @@ function flyBooster {
         burnBack(100, 0.35).
         say("aim corrected to " + round(missVec():mag) + " m").
     }
-    if catching and (missVec():mag > 500 or boosterFuel() < 0.08) {
+    if catching and (missVec():mag > 500 or boosterFuel() < (choose 0.06 if block3 else 0.08)) {
         toOcean(" " + round(missVec():mag) + " m off after the boostback, fuel " + round(boosterFuel() * 100, 1) + " %,").
         engineMode("Middle").
         burnBack(300, 0.35).
@@ -1082,6 +1084,13 @@ function flyBooster {
             set m to missVec().
             local lean is clamp(m:mag / max(200, over()) * 60, 0, 12) * clamp(ship:q * 12, 0, 1).
             set aim to -ship:velocity:surface:normalized * cos(lean) - unit(m) * sin(lean).
+            if block3 {
+                // Without engines the grid fins at its top push harder than the body: it moves to the side its top leans to. Measured in two
+                // flights: 147 kN for each degree and atmosphere of dynamic pressure.
+                local tgo is max(6, max(0, over()) / max(100, -verticalspeed)).
+                set lean to clamp(2 * m:mag / tgo ^ 2 * ship:mass / (147 * max(0.02, ship:q)), 0, 8) * clamp(ship:q * 12, 0, 1).
+                set aim to -ship:velocity:surface:normalized * cos(lean) + unit(m) * sin(lean).
+            }
             flightRow(m:mag).
             wait 0.
         }
@@ -1167,7 +1176,7 @@ function flyBooster {
                     set stay to choose -1 if lowering else closeAt - 1.
                 }
                 else if far < 3 { set stay to closeAt - 1. }     // over the middle: down until the pins are just above the height of the rails
-                if not go { set stay to z - max(0, alt:radar - 28). }   // beside the tower down to the ground
+                if not go { set stay to z - max(0, alt:radar - (choose 22 if block3 else 28)). }   // beside the tower down to the ground
                 local down is max(-2, min(slow, min(0.35 * (z - stay), sqrt(1.7 * max(0, z - stay))))).    // three engines hardly brake more than they carry
                 if stay < 0 or not go { set down to min(down, 0.6 + 0.12 * max(0, z - min(0, stay))). }
                 set av to gravity() - down - verticalspeed.

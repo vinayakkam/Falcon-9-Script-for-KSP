@@ -118,7 +118,7 @@ GROUND = 7.029            # height of the mount's origin above the ground
 def build(block=2):
     table, placed = (PARTS, PLACED) if block == 2 else block3()
     ground = GROUND if block == 2 else 9.2      # Pad B stands on its flame trench
-    booster_full, ship_full, ship_fuel, closed = (393000, 100500, SHIP_FUEL, 8.5) if block == 2 else (441096, 153750, 0.44, 10.7)
+    booster_full, ship_full, ship_fuel, closed = (393000, 100500, SHIP_FUEL, 8.5) if block == 2 else (370313, 153750, 0.44, 10.7)
     wide = 96 if block == 2 else 92
     place, pid = {}, {}
     for n, (key, part, parent, theirs, own, rot, stage, switches, tag) in enumerate(table):
