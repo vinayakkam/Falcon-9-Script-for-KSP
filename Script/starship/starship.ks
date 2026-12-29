@@ -593,7 +593,8 @@ function shipLanding {
         if addons:tr:hasimpact {
             local miss is horiz(shipPoint:position - addons:tr:impactpos:position) - ahead * flipThrow.
             // the ship always comes down this much earlier than predicted, measured on the flight home of 2026-12-28
-            local early is 8500 + 16 * clamp(speed - 280, 0, 720) + 6.5 * clamp(speed - 1000, 0, 900) + 48 * clamp(speed - 1900, 0, 250).
+            // (Block 3 glides 1.5 km farther)
+            local early is (choose 7000 if block3 else 8500) + 16 * clamp(speed - 280, 0, 720) + 6.5 * clamp(speed - 1000, 0, 900) + 48 * clamp(speed - 1900, 0, 250).
             local gapNow is vdot(miss, ahead) + early.
             local sideNow is vdot(miss, vcrs(up:vector, ahead)).
             if not known { set gap to gapNow. set side to sideNow. set known to true. }
