@@ -29,11 +29,12 @@ local stagingFuel is 0.16.                   // or earlier, when the booster has
 local block3 is false.
 for p in ship:parts { if p:name:startswith("SEP.26.SHIP") or p:name:startswith("SEP.26.BOOSTER") { set block3 to true. } }
 local dropRing is not block3.                // the hot staging ring leaves the booster after the boostback; Block 3 has none
-local boosterPins is choose 17.14 if block3 else 15.74.   // m: underside of the catch pins above the middle of the tank
+local boosterPins is choose 17.02 if block3 else 15.74.   // m: underside of the catch pins above the middle of the tank
 local shipPins is choose 11.51 if block3 else 13.05.
 local boosterRaptor is choose 573 if block3 else 535.     // kN of one engine near the ground
 local shipRaptor is choose 577 if block3 else 531.
 local armsAim is choose 10.7 if block3 else 8.5.          // deg: where the pair of arms points to have the rocket in its middle
+local armsWide is choose 92 if block3 else 96.         // deg: the widest they open around that angle
 
 local t0 is time:seconds + countFrom.
 local done is lexicon().
@@ -110,15 +111,16 @@ function engineMode {
 }
 
 local nextRow is 0.
+local rollError is { return 0. }.     // deg: the booster's catch pins away from the arms' rails
 function flightRow {
     parameter miss.
     if time:seconds < nextRow or not homeconnection:isconnected { return. }
     set nextRow to time:seconds + 1.
     local f is dir + "flight_" + role + ".csv".
-    if not exists(f) { log "t,alt,vs,hs,lat,lon,miss,q,retro,tilt,thr,availThrust,mass,apo,peri,steer" to f. }
+    if not exists(f) { log "t,alt,vs,hs,lat,lon,miss,q,retro,tilt,thr,availThrust,mass,apo,peri,steer,roll" to f. }
     log list(round(time:seconds - t0, 1), round(altitude), round(verticalspeed, 1), round(groundspeed, 1), round(latitude, 5), round(longitude, 5), round(miss),
         round(ship:q, 3), round(vang(ship:facing:forevector, -ship:velocity:surface), 1), round(vang(ship:facing:forevector, up:vector), 1), round(throttle, 2),
-        round(ship:availablethrust), round(ship:mass, 1), round(apoapsis), round(periapsis), round(steeringmanager:angleerror, 1)):join(",") to f.
+        round(ship:availablethrust), round(ship:mass, 1), round(apoapsis), round(periapsis), round(steeringmanager:angleerror, 1), round(rollError(), 1)):join(",") to f.
 }
 function longRange {
     // both stages keep flying while the camera is at the other one
@@ -199,7 +201,7 @@ function flyShip {
     say("heat shield turned " + round(shieldTurn, 1) + " deg").
     set shieldTurn to round(shieldTurn / 90) * 90.
 
-    // The pair of arms points at the rocket and stands 96 deg open, the widest that fits around that angle.
+    // The pair of arms points at the rocket and stands as wide open as fits around that angle.
     local arms is tagged("arms")[0].
     if exists(dir + "arms_alt.txt") { deletepath(dir + "arms_alt.txt"). }
     log round(body:altitudeof(arms:position), 2) to dir + "arms_alt.txt".    // for the way home, hours later
@@ -223,7 +225,7 @@ function flyShip {
         }
         return false.
     }
-    setField(arms, "arms open angle", 96).
+    setField(arms, "arms open angle", armsWide).
     wait 0.1.
     setField(arms, "target angle", armsAim).
     press(arms, "open arms").
@@ -921,12 +923,31 @@ function flyBooster {
         set checked to true.
         local trouble is "".
         if boosterFuel() < 0.1 { set trouble to trouble + " fuel " + round(boosterFuel() * 100, 1) + " %,". }
-        if ship:availablethrust < 5000 { set trouble to trouble + " engines " + round(ship:availablethrust) + " kN,". }
+        if ship:availablethrust < (choose 1500 if block3 else 5000) { set trouble to trouble + " engines " + round(ship:availablethrust) + " kN,". }
         if vang(ship:facing:forevector, flipDir) > 30 { set trouble to trouble + " attitude,". }
         if trouble = "" {
             say("check 1: GO for the tower, fuel " + round(boosterFuel() * 100, 1) + " %, " + km(missVec():mag) + " to go").
             mark("GO FOR CATCH").
         } else { toOcean(trouble). }
+    }
+    // Block 3 burns back on all 33 engines, then the 13 inner ones, then the center three. Each ring goes out engine by engine (RaptorStart.cs).
+    local rings is 0.       // steps still to go, 0 = no change of engines
+    local ringOff is 0.
+    local ringFrom is time:seconds.
+    function stepDown {
+        parameter toGo.
+        if rings = 3 { if time:seconds - ringFrom > 0.95 { say("boostback on 33 engines: " + engineMode("Outer")). set rings to 2. } return. }
+        if rings = 0 { return. }
+        if ringOff = 0 {
+            if toGo < (choose 60000 if rings = 2 else 14000) {
+                set ringOff to time:seconds.
+                if homeconnection:isconnected { log (choose "OuterTwenty" if rings = 2 else "MiddleTen") to dir + "engines.txt". }
+            }
+        } else if time:seconds - ringOff > (choose 1.45 if rings = 2 else 0.95) {
+            set rings to rings - 1.
+            set ringOff to 0.
+            say("boostback, " + km(toGo) + " to go: " + engineMode(choose "Middle" if rings = 1 else "Center")).
+        }
     }
     function burnBack {   // until the booster would come down within this distance of the goal
         parameter stopAt, climb.
@@ -936,10 +957,11 @@ function flyBooster {
             set m to missVec().
             if not checked and m:mag < checkShort { firstCheck(). set m to missVec(). set best to m:mag. }
             set best to min(best, m:mag).
+            stepDown(m:mag).
             if m:mag > 800 { set flipDir to unit(m) + up:vector * climb. }
             // never quite off while it turns: the engines would go out and light again
             local bend is vang(ship:facing:forevector, flipDir).
-            set thr to (choose 0 if bend > 60 else clamp((30 - bend) / 20, 0.3, 1)) * clamp((m:mag - stopAt + 60) / 240 / maxAccel(), 0.05, 1).
+            set thr to (choose 0 if bend > 60 else clamp((30 - bend) / 20, 0.3, 1)) * clamp(min(50, (m:mag - stopAt + 60) / 240) / maxAccel(), 0.05, 1).
             flightRow(m:mag).
             wait 0.
         }
@@ -952,7 +974,9 @@ function flyBooster {
         set catching to false.
         set goal to aimFor(seaPoint).
     }
+    if block3 { set rings to 3. set ringFrom to time:seconds. }
     burnBack(120, 0.05).
+    set rings to 0.
     // Still off: up to three short corrections with the center engines, straight towards the goal.
     engineMode("Center").
     local tries is 0.
@@ -1006,6 +1030,7 @@ function flyBooster {
     // It also rolls to the way it stood on the pad, so that the catch pins point at the rails of the arms.
     function rollOff { return choose vang(vxcl(ship:facing:forevector, ship:facing:topvector), vxcl(ship:facing:forevector, rolled(ship:facing:forevector))) if finTo > 0 else 0. }
     local turned is rollOff().
+    set rollError to rollOff@.
     lock steering to lookdirup(up:vector, rolled(up:vector)).
     until verticalspeed < -60 { flightRow(missVec():mag). wait 0.1. }
     say("rolled for the catch pins: " + round(turned) + " deg off before, " + round(rollOff(), 1) + " deg now").
