@@ -39,6 +39,10 @@ The ship in the same arms after its flight home from orbit:
 
 ![Starship caught by the launch tower](docs/screenshots/starship-ship-catch.jpg)
 
+Block 3's Super Heavy caught by the tower of Pad B, hanging on two of its three grid fins:
+
+![Block 3 Super Heavy caught by the tower of Pad B](docs/screenshots/starship-block3-booster-catch.jpg)
+
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
 - [Modular Launch Pads](https://github.com/AlphaMensae/Modular-Launch-Pads) with its StagedAnimation plugin and Community Category Kit, for the launch pad on all crafts.
