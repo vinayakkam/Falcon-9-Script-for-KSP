@@ -42,7 +42,8 @@ namespace FalconTools
                     if (!landedAt.TryGetValue(v, out at)) landedAt[v] = at = Time.unscaledTime;
                     if (Time.unscaledTime - at < LandedSeconds && !onUpper) continue;
                     // The RocketFailure test in the water runs for a minute; the booster switches SAS on when it is done.
-                    if (v.Splashed && !v.ActionGroups[KSPActionGroup.SAS] && Time.unscaledTime - at < 75) continue;
+                    // Super Heavy has no such test. In the water it would hold the origin back, and the ship, far away in orbit, would shake.
+                    if (v.Splashed && !SuperHeavy(v) && !v.ActionGroups[KSPActionGroup.SAS] && Time.unscaledTime - at < 75) continue;
                 }
                 else if (v.radarAltitude > 1000 && NearStage(v)) continue;
                 VesselRanges.Situation s = new VesselRanges.Situation(2250, 2500, 350, 200);   // KSP's own for landed vessels
@@ -80,6 +81,12 @@ namespace FalconTools
         {
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 if (v != debris && (v.CoM - debris.CoM).sqrMagnitude < 4000f * 4000f && IsMission(v)) return true;
+            return false;
+        }
+
+        static bool SuperHeavy(Vessel v)
+        {
+            foreach (Part p in v.parts) if (p.partInfo != null && p.partInfo.name.StartsWith("SEP.") && p.partInfo.name.EndsWith("BOOSTER.CORE")) return true;
             return false;
         }
 
