@@ -74,8 +74,11 @@ namespace FalconTools
             float height = Vector3.Dot(pins - arms.transform.position, up) - RailHeight - RailTravel * Raised(Rails(arms));
             Vector3 side = Vector3.ProjectOnPlane(pins - mount.transform.position, up);
             Vector3 speed = tank.rb.velocity - mount.rb.velocity;
-            if (height > Above || height < -Below || side.magnitude > Sideways || speed.magnitude > Speed || Vector3.Angle(tank.transform.up, up) > Tilt) return;
             if (Opening(arms) > 40) return;
+            // Pad B's arms close tightly around the rocket and would squeeze it towards the tower. So they hold it from the first touch.
+            bool touched = newer && Touch(arms, tank.vessel);
+            if (height > (touched ? 2.2f : Above) || height < -Below || side.magnitude > (touched ? 2.5f : Sideways) || speed.magnitude > Speed
+                || Vector3.Angle(tank.transform.up, up) > (touched ? 5 : Tilt)) return;
             joint = tank.gameObject.AddComponent<ConfigurableJoint>();
             joint.connectedBody = mount.rb;
             joint.autoConfigureConnectedAnchor = false;
@@ -92,8 +95,16 @@ namespace FalconTools
             rails = Rails(arms);
             drop = 0; gap = height; since = Time.time; lowering = false;
             raised = Raised(rails);
-            Debug.Log("[FalconTools] tower caught " + held.vesselName + ": " + side.magnitude.ToString("0.00") + " m off, " + height.ToString("0.00") + " m above the rails, "
+            Debug.Log("[FalconTools] tower caught " + held.vesselName + ": " + side.magnitude.ToString("0.00") + " m off, " + (touched ? "at the first touch, " : "") + height.ToString("0.00") + " m above the rails, "
                 + speed.magnitude.ToString("0.0") + " m/s, tilt " + Vector3.Angle(tank.transform.up, up).ToString("0.0") + " deg");
+        }
+
+        static bool Touch(Part arms, Vessel v)
+        {
+            foreach (Part p in v.parts)
+                foreach (Collider c in p.currentCollisions.Keys)
+                    if (c != null && c.GetComponentInParent<Part>() == arms) return true;
+            return false;
         }
 
         static Collider[] Colliders(Vessel v)
@@ -129,6 +140,9 @@ namespace FalconTools
             }
             float want = gap + (lowering ? RailTravel * (raised - Raised(rails)) : 0);
             drop = Mathf.MoveTowards(drop, want, 0.3f * Time.fixedDeltaTime);
+            // On the way down the arms bring it over the middle of the mount.
+            Vector3 middle = Vector3.MoveTowards(new Vector3(pinsAt.x, 0, pinsAt.z), Vector3.zero, 0.25f * Time.fixedDeltaTime);
+            pinsAt = new Vector3(middle.x, pinsAt.y, middle.z);
             joint.connectedAnchor = pinsAt - Vector3.up * drop;
         }
 
