@@ -125,12 +125,14 @@ namespace FalconTools
                 string n = p.partInfo.name;
                 if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -3.6f, false, "Oxidizer"); Band(p, -0.4f, 14.9f, false, "LqdMethane"); }
                 else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -5.3f, 3.3f, true, "Oxidizer"); Band(p, 4.3f, 11.6f, true, "LqdMethane"); }
+                else if (n.StartsWith("SEP.26.BOOSTER.CORE")) { Band(p, -20.6f, 5.4f, false, "Oxidizer"); Band(p, 6.3f, 19.2f, false, "LqdMethane"); }
+                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -8.6f, 1.2f, true, "Oxidizer"); Band(p, 2.2f, 7.6f, true, "LqdMethane"); }
             }
             if (frost.Count == 0) return;
             thick = 0.85f;
             Vector3 up = ship.upAxis;
-            Part booster = ship.parts.Find(p => p.partInfo.name.StartsWith("SEP.25.BOOSTER.CORE")), upper = ship.parts.Find(p => p.partInfo.name.StartsWith("SEP.25.SHIP.CORE"));
-            Part mount = ship.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLM")), tower = ship.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Core"));
+            Part booster = ship.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CORE")), upper = ship.parts.Find(p => p.partInfo.name.EndsWith("SHIP.CORE"));
+            Part mount = ship.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLM") || p.partInfo.name.StartsWith("OLM.B2")), tower = ship.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Core") || p.partInfo.name.StartsWith("OLIT.2"));
             if (booster == null || mount == null) return;
             // The oxygen boils off through vents on the side of the tower: thick white vapour that falls along the tank and drifts away.
             Vector3 side = tower != null ? Vector3.ProjectOnPlane(tower.transform.position - booster.transform.position, up).normalized : booster.transform.right;
@@ -257,10 +259,11 @@ namespace FalconTools
                 nextLook = Time.time + 2;
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 {
-                    Part b = v.parts.Find(p => p.partInfo.name.StartsWith("SEP.25.BOOSTER.CORE"));
-                    if (b == null || v.parts.Exists(p => p.partInfo.name.StartsWith("SEP.25.SHIP.CORE"))) continue;
-                    rests.Add(new Rest { tank = b, what = "Oxidizer", from = -23.6f, whole = 20 });
-                    rests.Add(new Rest { tank = b, what = "LqdMethane", from = -0.4f, whole = 15.3f });
+                    Part b = v.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CORE"));
+                    if (b == null || v.parts.Exists(p => p.partInfo.name.EndsWith("SHIP.CORE"))) continue;
+                    bool newer = b.partInfo.name.StartsWith("SEP.26");
+                    rests.Add(new Rest { tank = b, what = "Oxidizer", from = newer ? -20.6f : -23.6f, whole = newer ? 26 : 20 });
+                    rests.Add(new Rest { tank = b, what = "LqdMethane", from = newer ? 6.3f : -0.4f, whole = newer ? 12.9f : 15.3f });
                     cold = 0;
                     break;
                 }

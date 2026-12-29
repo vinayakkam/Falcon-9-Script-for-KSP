@@ -10,9 +10,9 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class TowerCatch : MonoBehaviour
     {
-        const string Arms = "SLE.SS.OLIT.MZ", Mount = "SLE.SS.OLM", Booster = "SEP.25.BOOSTER.CORE", Ship = "SHIP.CORE";
-        const float PinHeight = 15.74f;     // underside of the pins above the middle of the booster's tank, m
-        const float ShipPinHeight = 13.05f; // the same for the ship
+        const string Booster = "BOOSTER.CORE", Ship = "SHIP.CORE", Block3 = "SEP.26.";
+        const float PinHeight = 15.74f, PinHeight3 = 17.14f;            // underside of the pins above the middle of the booster's tank, Block 2 and 3, m
+        const float ShipPinHeight = 13.05f, ShipPinHeight3 = 11.51f;    // the same for the ship
         const float RailHeight = 5.70f;     // top of the rails above the arms' origin while they are down, m
         const float RailTravel = 0.64f;     // how far they can be raised, m
         const float Sideways = 1.2f, Above = 0.12f, Below = 1.0f, Speed = 3, Tilt = 4;
@@ -55,7 +55,7 @@ namespace FalconTools
                 {
                     if (p.partInfo == null) continue;
                     string n = p.partInfo.name;
-                    if (n.StartsWith(Arms)) a = p; else if (n.StartsWith(Mount)) m = p; else if (n.StartsWith(Booster)) b = p; else if (n.EndsWith(Ship)) ship = p;
+                    if (n.StartsWith("SLE.SS.OLIT.MZ") || n.StartsWith("PadB.Chopsticks")) a = p; else if (n.StartsWith("SLE.SS.OLM") || n.StartsWith("OLM.B2")) m = p; else if (n.EndsWith(Booster)) b = p; else if (n.EndsWith(Ship)) ship = p;
                 }
                 if (b != null && ship != null) continue;                    // still one rocket
                 if (a != null && m != null) { arms = a; mount = m; }
@@ -68,7 +68,8 @@ namespace FalconTools
             object limit = stand == null ? null : stand.Fields.GetValue("ExtensionLimit");
             if (limit is float && (float)limit < 1) { stand.Fields.SetValue("ExtensionSpeed", railSpeed); stand.Fields.SetValue("ExtensionLimit", 100f); }
             if (tank == null || mount.rb == null || tank.rb == null) return;
-            float pinHeight = shipHere ? ShipPinHeight : PinHeight;
+            bool newer = tank.partInfo.name.StartsWith(Block3);
+            float pinHeight = shipHere ? (newer ? ShipPinHeight3 : ShipPinHeight) : newer ? PinHeight3 : PinHeight;
             Vector3 up = mount.transform.up, pins = tank.transform.position + tank.transform.up * pinHeight;
             float height = Vector3.Dot(pins - arms.transform.position, up) - RailHeight - RailTravel * Raised(Rails(arms));
             Vector3 side = Vector3.ProjectOnPlane(pins - mount.transform.position, up);
@@ -134,7 +135,7 @@ namespace FalconTools
         static PartModule Rails(Part arms)
         {
             foreach (PartModule pm in arms.Modules)
-                if (pm.moduleName == "ModuleSLEAnimate" && pm.Fields.GetValue("AnimationName") as string == "LandingRails") return pm;
+                if (pm.moduleName == "ModuleSLEAnimate" && (pm.Fields.GetValue("AnimationName") as string ?? "").StartsWith("LandingRails")) return pm;
             return null;
         }
 

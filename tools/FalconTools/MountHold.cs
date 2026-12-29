@@ -9,7 +9,7 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class MountHold : MonoBehaviour
     {
-        const string Mount = "SLE.SS.OLM";
+        static bool IsMount(string part) { return part.StartsWith("SLE.SS.OLM") || part.StartsWith("OLM.B2"); }
 
         class Hold { public Part mount, part; public FixedJoint joint; }
 
@@ -22,7 +22,7 @@ namespace FalconTools
             {
                 if (v.packed) continue;
                 foreach (Part p in v.parts)
-                    if (p.partInfo != null && p.partInfo.name.StartsWith(Mount) && !done.Contains(p)) { done.Add(p); Tie(v, p); }
+                    if (p.partInfo != null && IsMount(p.partInfo.name) && !done.Contains(p)) { done.Add(p); Tie(v, p); }
             }
             for (int i = holds.Count - 1; i >= 0; i--)
             {

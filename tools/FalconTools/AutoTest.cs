@@ -105,6 +105,13 @@ namespace FalconTools
         {
             Dictionary<string, string> kv = AutoTestConfig.Read();
             if (kv == null) return;
+            string state = AutoTestConfig.Get(kv, "resume", "");
+            if (state.Length > 0)
+            {
+                File.Delete(AutoTestConfig.Path);
+                AutoTestLoad.Resume(HighLogic.SaveFolder, state);
+                return;
+            }
             string craft = System.IO.Path.Combine(KSPUtil.ApplicationRootPath,
                 "saves/" + HighLogic.SaveFolder + "/Ships/VAB/" + AutoTestConfig.Get(kv, "craft", "Jaguar 9") + ".craft");
             if (!File.Exists(craft)) { Debug.LogWarning("[FalconTools] autotest: no craft " + craft); return; }

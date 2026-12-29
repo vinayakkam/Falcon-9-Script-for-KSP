@@ -7,7 +7,7 @@ namespace FalconTools
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class SettledFuel : MonoBehaviour
     {
-        const string Tank = "SEP.25.BOOSTER.CORE", Ship = "SHIP.CORE";
+        const string Tank = "BOOSTER.CORE", Ship = "SHIP.CORE";
         const float Bottom = -22, Height = 38;   // of the tank inside the part, m
 
         void FixedUpdate()
@@ -20,7 +20,7 @@ namespace FalconTools
                 foreach (Part p in v.parts)
                 {
                     if (p.partInfo == null) continue;
-                    if (p.partInfo.name.StartsWith(Tank)) tank = p;
+                    if (p.partInfo.name.EndsWith(Tank)) tank = p;
                     else if (p.partInfo.name.Contains(Ship)) ship = true;
                 }
                 if (tank == null || ship) continue;

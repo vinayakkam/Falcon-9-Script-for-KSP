@@ -442,7 +442,7 @@ namespace FalconTools
                 shipFuel = Fuel(stage2, "upper");
                 foreach (Part p in stage2.parts)
                 {
-                    bool sea = p.partInfo.name.Contains("RAPTOR2.SL"), vac = p.partInfo.name.Contains("RAPTOR.VAC");
+                    bool sea = p.partInfo.name.Contains("RAPTOR2.SL") || p.partInfo.name.Contains(".R3.SL"), vac = p.partInfo.name.Contains("RAPTOR.VAC") || p.partInfo.name.Contains(".R3.VAC");
                     ModuleEngines e = sea || vac ? p.FindModuleImplementing<ModuleEngines>() : null;
                     if (e == null || !e.EngineIgnited || e.finalThrust <= 0.01f) continue;
                     if (sea) shipSea++; else shipVac++;
@@ -513,13 +513,15 @@ namespace FalconTools
                 foreach (PartModule pm in p.Modules)
                 {
                     ModuleEngines e = pm as ModuleEngines;
-                    bool heavy = e != null && (e.engineID == "OuterTwenty" || e.engineID == "MiddleTen" || e.engineID == "CenterThree");
+                    bool heavy = e != null && (e.engineID == "OuterTwenty" || e.engineID == "MiddleTen" || e.engineID == "MiddleEight" || e.engineID == "MiddleTwo" || e.engineID == "CenterThree");
                     if (heavy) cluster = Mathf.Max(cluster, 0);
                     if (e == null || !e.EngineIgnited || e.finalThrust <= 0.01f) continue;
                     switch (e.engineID)
                     {
                         case "OuterTwenty": cluster += 20; break;
                         case "MiddleTen": cluster += 10; break;
+                        case "MiddleEight": cluster += 8; break;
+                        case "MiddleTwo": cluster += 2; break;
                         case "CenterThree": cluster += 3; break;
                         case "AllEngines": for (int i = 0; i < 9; i++) engines1[i] = true; break;
                         case "ThreeLanding": engines1[8] = engines1[0] = engines1[4] = true; break;

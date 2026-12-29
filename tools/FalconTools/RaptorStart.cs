@@ -17,6 +17,8 @@ namespace FalconTools
         {
             public ModuleEngines engine;
             public Transform[] nozzles;     // in the order around the ring
+            public int[] place;             // which engine of the whole ring each one is
+            public int count;               // engines in the whole ring
             public bool[] shown;
             public float since = -1;        // time of the ignition, -1 = off
             public float burning;           // last time it gave thrust
@@ -24,7 +26,7 @@ namespace FalconTools
 
             public bool Lit(int i)
             {
-                float after = Delay(i, nozzles.Length);
+                float after = Delay(place[i], count);
                 return since >= 0 && Time.time - since >= after && (stop < 0 || Time.time - stop < after);
             }
         }
@@ -38,7 +40,11 @@ namespace FalconTools
         public static bool Lit(int count, int i)
         {
             foreach (Ring r in rings)
-                if (r.nozzles.Length == count) return r.Lit(i);
+                if (r.count == count)
+                {
+                    int n = System.Array.IndexOf(r.place, i);
+                    if (n >= 0) return r.Lit(n);
+                }
             return false;
         }
 
@@ -66,7 +72,7 @@ namespace FalconTools
                 {
                     string ring = System.IO.File.ReadAllText(order);
                     System.IO.File.Delete(order);
-                    foreach (Ring r in rings) if (ring.Contains(r.engine.engineID)) r.stop = Time.time;
+                    foreach (Ring r in rings) if (ring.Contains(r.engine.engineID) || ring.Contains("MiddleTen") && r.count == 10) r.stop = Time.time;
                 }
                 catch (System.IO.IOException) { }   // still being written: next frame
             }
@@ -106,14 +112,20 @@ namespace FalconTools
                     foreach (PartModule pm in p.Modules)
                     {
                         ModuleEngines e = pm as ModuleEngines;
-                        if (e == null || e.engineID != "OuterTwenty" && e.engineID != "MiddleTen" && e.engineID != "CenterThree") continue;
+                        if (e == null || e.engineID != "OuterTwenty" && e.engineID != "MiddleTen" && e.engineID != "MiddleEight" && e.engineID != "MiddleTwo" && e.engineID != "CenterThree") continue;
                         Transform t = p.transform;
-                        Transform[] around = e.thrustTransforms.Where(x => x != null).OrderBy(x =>
+                        System.Func<Transform, float> angle = x =>
                         {
                             Vector3 at = t.InverseTransformPoint(x.position);
                             return Mathf.Repeat(Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg, 360);
-                        }).ToArray();
-                        rings.Add(new Ring { engine = e, nozzles = around, shown = new bool[around.Length] });
+                        };
+                        Transform[] around = e.thrustTransforms.Where(x => x != null).OrderBy(angle).ToArray();
+                        Transform[] whole = around;
+                        // Block 3 switches the middle ten in two groups, eight and two: together they are one ring.
+                        if (e.engineID == "MiddleEight" || e.engineID == "MiddleTwo")
+                            whole = p.Modules.OfType<ModuleEngines>().Where(x => x.engineID == "MiddleEight" || x.engineID == "MiddleTwo")
+                                .SelectMany(x => x.thrustTransforms).Where(x => x != null).OrderBy(angle).ToArray();
+                        rings.Add(new Ring { engine = e, nozzles = around, shown = new bool[around.Length], count = whole.Length, place = around.Select(x => System.Array.IndexOf(whole, x)).ToArray() });
                         Debug.Log("[FalconTools] " + e.engineID + ": " + around.Length + " nozzles, " + (around.Length > 0 ? around[0].childCount : 0) + " flames each");
                     }
         }

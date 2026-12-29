@@ -138,7 +138,7 @@ namespace FalconTools
             Vector3 open = Quaternion.AngleAxis((float)facing, up) * Vector3.ProjectOnPlane(body.transform.up, up).normalized;
             if (towerTop == null)
                 foreach (Vessel o in FlightGlobals.VesselsLoaded)
-                    if (towerTop == null) towerTop = o.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Top"));
+                    if (towerTop == null) towerTop = o.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLIT.Top") || p.partInfo.name.StartsWith("OLIT.2"));
             pos = towerTop != null ? towerTop.transform.position + up * (Roof + Bracket) + open * Edge : caught - open * 20 + up * 22;
             Vector3 look = caught + up * 15 - pos;       // the catch pins of the caught booster
             rot = Quaternion.LookRotation(look, Vector3.ProjectOnPlane(open, look));
