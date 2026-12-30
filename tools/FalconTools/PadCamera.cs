@@ -145,8 +145,8 @@ namespace FalconTools
             return true;
         }
 
-        // Under the launch mount, looking up at Super Heavy's engines while they light one group after the other. It stands beside
-        // the flames, where no leg of the mount is in the way, and stays there when the rocket leaves.
+        // Under the launch mount, looking up at Super Heavy's engines while they light one group after the other. It is fixed
+        // to the inner side of one of the mount's legs, beside the flames, and stays there when the rocket leaves.
         public const string Mount = "mount";
         const float MountFrom = -12, MountTo = 7;       // s of the mission clock
         static Part mountOf;
@@ -165,29 +165,35 @@ namespace FalconTools
             float deep = 9;
             foreach (RaycastHit h in Physics.RaycastAll(at - up, -up, 30, 1 | Scenery, QueryTriggerInteraction.Ignore))
                 if (!Of(h, v) || h.distance > 4) deep = Mathf.Min(deep, h.distance - 0.2f);
-            deep = Mathf.Max(deep, 3);
+            deep = Mathf.Clamp(deep, 3, 7.5f);
+            // It is fixed to the inner side of a leg: look outwards from below the engines until there is one.
             Vector3 best = at - up * deep + aside * 4.5f;
             float bestScore = float.MinValue;
-            for (int a = 0; a < 360; a += 10)
-                for (float r = 3.5f; r <= 7; r += 1.75f)
+            bool leg = false;
+            for (int a = 0; a < 360; a += 4)
+                for (float d = deep; d > deep - 2.5f && d > 3; d -= 0.8f)
                 {
-                    Vector3 eye = at - up * deep + Quaternion.AngleAxis(a, up) * aside * r;
-                    if (Physics.CheckSphere(eye, 0.4f, 1 | Scenery, QueryTriggerInteraction.Ignore)) continue;
+                    Vector3 from = at - up * d, way = Quaternion.AngleAxis(a, up) * aside, eye = from + way * 5;
+                    float near = float.MaxValue;
+                    foreach (RaycastHit h in Physics.RaycastAll(from, way, 9, 1, QueryTriggerInteraction.Ignore)) if (!Of(h, v)) near = Mathf.Min(near, h.distance);
+                    bool on = near > 2.8f && near < 9;
+                    if (on) eye = from + way * (near - 0.45f);
+                    else if (Physics.CheckSphere(eye, 0.4f, 1 | Scenery, QueryTriggerInteraction.Ignore)) continue;
                     int clear = 0;
                     for (int k = 0; k < 8; k++)
                     {
-                        Vector3 to = at + Quaternion.AngleAxis(45 * k, up) * aside * 2.3f;
+                        Vector3 to = at + Quaternion.AngleAxis(45 * k, up) * aside * 2.3f - eye;
                         bool free = true;
-                        foreach (RaycastHit h in Physics.RaycastAll(eye, to - eye, (to - eye).magnitude, 1 | Scenery, QueryTriggerInteraction.Ignore)) if (!Of(h, v) || h.distance < (to - eye).magnitude - 3) free = false;
+                        foreach (RaycastHit h in Physics.RaycastAll(eye, to, to.magnitude, 1 | Scenery, QueryTriggerInteraction.Ignore)) if (!Of(h, v)) free = false;
                         if (free) clear++;
                     }
-                    float score = clear - Mathf.Abs(r - 5) * 0.3f;
-                    if (score > bestScore) { bestScore = score; best = eye; }
+                    float score = clear + (on ? 6 : 0) + 0.1f * d;
+                    if (score > bestScore) { bestScore = score; best = eye; leg = on; }
                 }
             mountOf = mount;
             mountEye = mount.transform.InverseTransformPoint(best);
             mountLook = mount.transform.InverseTransformPoint(at);
-            Debug.Log("[FalconTools] camera under the launch mount: " + deep.ToString("F1") + " m below the engines, clear view " + bestScore.ToString("F1") + " of 8");
+            Debug.Log("[FalconTools] camera under the launch mount: " + deep.ToString("F1") + " m below the engines, " + (leg ? "on a leg " : "no leg found, ") + Vector3.ProjectOnPlane(best - at, up).magnitude.ToString("F1") + " m from the middle, score " + bestScore.ToString("F1"));
             return true;
         }
 
