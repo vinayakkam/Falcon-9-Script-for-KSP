@@ -143,7 +143,8 @@ namespace FalconTools
             SetHideUI(false);
             SetStagingLock(false);
             ControlWindow.Close();
-            foreach (Globe g in new[] { shipGlobe, boosterGlobe }) if (g.picture != null) g.picture.Release();
+            shipGlobe.Close();
+            boosterGlobe.Close();
         }
 
         void Update()
@@ -641,13 +642,7 @@ namespace FalconTools
             float W = Screen.width, H = Screen.height + 360 * s * slide;
             if (gone >= 1) { StandingDown(); return; }
 
-            bool globeOn = shipTurn > 0.5f && stage2 != null && stage2.ReferenceTransform != null;
-            if (globeOn) DrawGlobe(shipGlobe, stage2, false, shipSea + shipVac > 0);
-            if (globeOn && !shipGlobe.ready) globeOn = false;
-            Vessel b = IsStarship && apart > 0 ? FirstStage() : null;
-            if (b != null && b != stage2 && shipTurn < 0.5f) DrawGlobe(boosterGlobe, b, true, BoosterBurns());
-            if (apart <= 0) boosterGlobe.ready = false;
-            bool boosterOn = IsStarship && apart > 0 && boosterGlobe.ready && shipTurn < 0.5f;     // stays for a moment after the caught booster is recovered
+            bool boosterOn = IsStarship && apart > 0 && boosterGlobe.Ready && shipTurn < 0.5f;     // stays for a moment after the caught booster is recovered
 
             GL.PushMatrix();
             mat.SetPass(0);
@@ -1211,95 +1206,29 @@ namespace FalconTools
             Strip(x, y, r - 3.5f * s, 7 * s, deg - 1.2f, deg + 1.2f, d => c);
         }
 
-        // The attitude globes of the ship and the booster: each is drawn into its own smooth picture first, then set beside the gauges.
-        class Globe
-        {
-            public readonly ShipModel model = new ShipModel();
-            public RenderTexture picture;
-            public Vessel of;
-            public Part tank;
-            public readonly Part[] flaps = new Part[2];
-            public readonly float[] folded = new float[2];
-            public bool ready;
-        }
-        readonly Globe shipGlobe = new Globe(), boosterGlobe = new Globe();
-        Material flat;
+        // The attitude globes of the ship and the booster, beside their gauges
+        readonly AttitudeGlobe shipGlobe = new AttitudeGlobe("SHIP.CORE", 6.2f, 18.6f), boosterGlobe = new AttitudeGlobe("BOOSTER.CORE", -3.8f, 24f);
         float wide;     // 0..1: the left panel has made room for the booster's globe
-        const float GlobeRoom = 1.25f;      // the picture is this much larger than the globe
+        bool globeOn;
 
-        void DrawGlobe(Globe g, Vessel v, bool booster, bool burning)
+        void LateUpdate()
         {
-            int size = Mathf.CeilToInt(2 * 69 * s * GlobeRoom);
-            if (g.picture == null || g.picture.width != size)
-            {
-                if (g.picture != null) g.picture.Release();
-                g.picture = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32) { antiAliasing = 8, hideFlags = HideFlags.HideAndDontSave };
-                g.ready = false;
-            }
-            if (flat == null)
-            {
-                flat = new Material(mat) { hideFlags = HideFlags.HideAndDontSave };
-                flat.SetInt("_SrcBlend", (int)BlendMode.One);
-            }
-            if (g.of != v || g.tank == null)
-            {
-                g.of = v;
-                g.tank = v.parts.Find(p => p.partInfo != null && p.partInfo.name.EndsWith(booster ? "BOOSTER.CORE" : "SHIP.CORE"));
-                g.flaps[0] = booster ? null : FindTagged(v, "flap_fwd_left");
-                g.flaps[1] = booster ? null : FindTagged(v, "flap_aft_left");
-            }
-            if (g.tank == null) return;
-            for (int i = 0; i < 2; i++)
-            {
-                ModuleControlSurface m = g.flaps[i] == null ? null : g.flaps[i].FindModuleImplementing<ModuleControlSurface>();
-                float to = m == null || !m.deploy || float.IsNaN(m.deployAngle) ? 0 : m.deployAngle;
-                g.folded[i] = Mathf.MoveTowards(g.folded[i], to, 40 * Time.unscaledDeltaTime);
-            }
-            Vector3 up = (v.CoMD - v.mainBody.position).normalized;
-            Vector3 north = Vector3.ProjectOnPlane(v.mainBody.transform.up, up).normalized, east = Vector3.Cross(up, north);
-            Func<Vector3, Vector3> map = d => new Vector3(Vector3.Dot(d, east), Vector3.Dot(d, up), Vector3.Dot(d, north));
-            Vector3 way = map(v.srf_velocity);
-            way.y = 0;
-            Transform t = booster ? g.tank.transform : v.ReferenceTransform;     // the ship's heat shield is on the forward side
-
-            g.model.booster = booster;
-            g.model.BuildGlobe(map(t.up), map(-t.forward), way.magnitude > 5 ? way : Vector3.zero, g.folded[0], g.folded[1], burning ? 0.5f : 0);
-
-            RenderTexture globe = g.picture;
-            ShipModel model = g.model;
-            g.ready = true;
-            RenderTexture before = RenderTexture.active;
-            RenderTexture.active = globe;
-            GL.PushMatrix();
-            GL.LoadPixelMatrix(0, size, size, 0);
-            GL.Clear(false, true, Color.clear);
-            flat.SetPass(0);
-            GL.Begin(GL.TRIANGLES);
-            float k = 69 * s / ShipModel.Globe, mid = size / 2f;
-            foreach (ShipModel.Face p in model.faces)
-            {
-                Corner(p.a, p.ca, mid, k);
-                Corner(p.b, p.cb, mid, k);
-                Corner(p.c, p.cc, mid, k);
-            }
-            GL.End();
-            GL.PopMatrix();
-            RenderTexture.active = before;
+            globeOn = false;
+            if (!active || !IsStarship || gone > 0) return;
+            int size = Mathf.CeilToInt(2 * 69 * Screen.height / 1080f);
+            if (shipTurn > 0.4f && stage2 != null) shipGlobe.Render(stage2, size);
+            globeOn = shipTurn > 0.5f && stage2 != null && shipGlobe.Ready;
+            Vessel b = apart > 0 ? FirstStage() : null;
+            if (b != null && b != stage2 && shipTurn < 0.5f) boosterGlobe.Render(b, size);
+            if (apart <= 0) boosterGlobe.Forget();
         }
 
-        void ShowGlobe(Globe g, float x, float y, float alpha)
+        void ShowGlobe(AttitudeGlobe g, float x, float y, float alpha)
         {
-            float half = 69 * s * GlobeRoom, k = 69 * s / ShipModel.Globe;
-            GUI.color = new Color(1, 1, 1, alpha);
-            GUI.DrawTexture(new Rect(x - half, y - half, 2 * half, 2 * half), g.picture);
-            GUI.color = Color.white;
-            Text(x + g.model.north.x * k, y - g.model.north.y * k - 11 * s, "N", 15, true, TextAnchor.MiddleCenter, 0, 0.85f);
-        }
-
-        static void Corner(Vector2 p, Color c, float mid, float k)
-        {
-            GL.Color(new Color(c.r * c.a, c.g * c.a, c.b * c.a, c.a));
-            GL.Vertex3(mid + p.x * k, mid - p.y * k, 0);
+            float r = 69 * s;
+            GUI.DrawTexture(new Rect(x - r, y - r, 2 * r, 2 * r), g.Picture, ScaleMode.StretchToFill, true, 1, new Color(1, 1, 1, 0.94f * alpha), 0, r);
+            Vector2 n = AttitudeGlobe.North;
+            Text(x + n.x * r, y - n.y * r - 11 * s, "N", 15, true, TextAnchor.MiddleCenter, 0, 0.85f);
         }
 
         // The first stage's engines, firing ones white: nine around the center engine, on Super Heavy rings of 20, 10 and 3.
@@ -1319,12 +1248,6 @@ namespace FalconTools
                 Vector2 p = i == 8 ? new Vector2(x, y) : OnArc(x, y, 34 * s, 22.5f + i * 45f);
                 Disc(p.x, p.y, 10.5f * s, on[i] ? Color.white : off);
             }
-        }
-
-        static bool BoosterBurns()
-        {
-            for (int i = 0; i < 3; i++) if (RaptorStart.Lit(3, i)) return true;
-            return false;
         }
 
         // Starship: three sea level engines in the middle, three large vacuum engines around them
