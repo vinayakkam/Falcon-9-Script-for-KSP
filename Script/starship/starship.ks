@@ -410,8 +410,8 @@ local bankAngle is 0.
 // and comes back. The glide ends at a gate short of the tower and north of it, from there it falls. Tuned in a simulation with
 // the drag and lift measured on the flights of 2026-12-29.
 local gateEast is -4300.    // m from the point in front of the tower
-local gateNorth is 3400.
-local gateAlt is 17200.
+local gateNorth is 2600.
+local gateAlt is 17100.
 local lastCourse is 150.    // compass direction of the nose for the flip, after the turn over the sea
 local turnBank is 35.       // deg, between turnFrom and turnTill m/s
 local turnFrom is 2050.
@@ -709,13 +709,14 @@ function shipLanding {
     }
     say("falling at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(gate:altitudeposition(altitude)):mag) + " m from the gate, " + turns + " bank reversals, " + round(more, 1) + " deg more than planned, " + round(ship:mass, 1) + " t").
 
-    // Falling: like a skydiver it leans to where it has to go. The air pushes square onto the belly, so tilting the belly moves it.
-    // On the way down it turns right and comes back from the sea.
+    // Falling: the ship is round, rolling it moves it nowhere. What pushes it sideways is its nose above or below square to the air.
+    // So the nose turns to where it has to go: right, over the sea, until it points back to the tower.
     set course to bearing(horiz(ship:facing:forevector)).
-    local push is -(angleaxis(-shieldTurn, ship:facing:forevector) * ship:facing:topvector).
+    local nosy is 90 - vang(ship:facing:forevector, ship:velocity:surface).     // deg from square to the air, + pushes it to where the nose points
     function skydive {
-        local n is vxcl(push, heading(course, 0):vector):normalized.
-        return lookdirup(n, angleaxis(shieldTurn, n) * vxcl(n, -push):normalized).
+        local along is unit(ship:velocity:surface).
+        local n is along * sin(nosy) + unit(vxcl(along, heading(course, 0):vector)) * cos(nosy).
+        return lookdirup(n, angleaxis(shieldTurn, n) * vxcl(n, along):normalized).
     }
     lock steering to skydive().
     function flipAt {   // 500 m above the tower, higher only if it could not stop from there
@@ -729,23 +730,28 @@ function shipLanding {
         local off is offTo(flipThrow).
         local hs is horiz(ship:velocity:surface).
         local tgo is max(4, (tankAlt - flipAlt) / max(60, -verticalspeed * 0.85)).
-        local ah is off * (6 / tgo ^ 2) - (hs * 4 + heading(225, 0):vector * 12) / tgo.     // arrives slowly, on a south-west course
+        local ah is off * (6 / tgo ^ 2) - hs * (4 / tgo).
         local dt is min(0.5, time:seconds - lastT).
         set lastT to time:seconds.
-        local back is -unit(ship:velocity:surface).
-        local wanted is unit(up:vector * gravity() + ah).
-        local lean is vang(wanted, back).
+        // the share of it, and of the weight, that has to come from the side of the air stream
+        local along is unit(ship:velocity:surface).
+        local wanted is vxcl(along, up:vector * gravity() + ah).
+        local to is horiz(wanted).
+        local drag is ship:q * constant:atmtokpa * 1000 * 132 * size * machFix(ship:velocity:surface:mag) / (ship:mass * 1000).
         if towerShip and not checked and tankAlt < 8000 {
             // Still time to turn away: without a GO it comes down over the sea and does the catch without a tower.
             set checked to true.
-            set towerShip to ah:mag < 5 and vang(ship:facing:forevector, skydive():forevector) < 20 and ship:mass > 58.
+            set towerShip to ah:mag < 5.2 and vang(ship:facing:forevector, skydive():forevector) < 20 and ship:mass > 58.
             say("check 1: " + (choose "GO for the tower" if towerShip else "NO GO, over the sea instead") + ", " + round(off:mag) + " m from the flip point, needs " + round(ah:mag, 1) + " m/s2, " + round(ship:mass, 1) + " t").
             if not towerShip { set shipPoint to seaCatchPoint(). }
         }
-        if lean > 32 { set wanted to unit(back * cos(32) + unit(vxcl(back, wanted)) * sin(32)). }
-        set push to unit(push + (wanted - push) * dt / 2).
-        set course to course + clamp(mod(lastCourse - course + 540, 360) - 180, -4 * dt, 4 * dt).
-        bankRow(0, 0, 1).
+        local goal is choose bearing(to) if tankAlt > 2300 and to:mag > 0.8 else lastCourse.
+        local turnBy is mod(goal - course + 540, 360) - 180.
+        if tankAlt > 2300 and turnBy < -120 { set turnBy to turnBy + 360. }     // always the way round by the south
+        set course to mod(course + clamp(turnBy, -5.8 * dt, 5.8 * dt) + 360, 360).
+        local askFor is arcsin(clamp(vdot(wanted, unit(vxcl(along, heading(course, 0):vector))) / max(1, drag) * 1.05, -0.94, 0.94)).
+        set nosy to nosy + clamp(clamp(askFor, -27, 27) - nosy, -4 * dt, 4 * dt).
+        bankRow(turnBy, 90 - nosy, 1).
         if venting and ship:mass < landingMass { set venting to false. ventEngine:shutdown. lock throttle to 0. say("vented down to " + round(ship:mass, 1) + " t at " + km(altitude)). }
         flightRow(off:mag).
         wait 0.
