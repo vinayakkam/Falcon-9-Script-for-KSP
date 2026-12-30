@@ -403,7 +403,7 @@ local shieldTurn is 0.
 local entryAngle is 65.   // deg between the nose and the direction of flight
 local padLat is -0.0972.   // launch pad
 local padLng is -74.5577.
-local landingMass is 74.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
+local landingMass is choose 74.5 if block3 else 78.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (48 t dry; Block 2's thrusters use 12 t on the way down)
 local flipThrow is 195.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
 // The way home: high up it banks to one side and then the other. It passes north of the tower, flies out over the sea, turns right
@@ -428,7 +428,7 @@ local rangeFix is 4.       // deg: belly first it comes down this much before th
 local flapFwd is 56.       // deg: the flaps for the fall belly first, forward and aft
 local flapAft is 62.
 local resumed is false.    // loaded from a save in orbit
-local orbitMass is 78.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
+local orbitMass is landingMass + 3.5.     // t: vented down to this in orbit already, the prediction of the landing point needs the real weight
 local leadAngle is 138.   // deg of longitude before the goal where the burn starts
 function bellyFirst {
     // nose raised above the direction of flight, heat shield into the wind
