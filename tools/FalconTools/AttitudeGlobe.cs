@@ -168,7 +168,13 @@ namespace FalconTools
                     foreach (Object o in towerMade) Object.Destroy(o);
                     towerMade.Clear();
                     Dictionary<Material, Material> looks = new Dictionary<Material, Material>();
-                    foreach (Part p in found) Take(p, tower, towerMade, looks, 0.8f);
+                    foreach (Part p in found)
+                    {
+                        // the arms are painted black: lighter here, or they vanish in front of the dark glass
+                        string n = p.partInfo.name;
+                        bool arm = n.Contains("OLIT.MZ") || n.Contains("Chopsticks") || n.ToUpper().Contains("SQD");
+                        Take(p, tower, towerMade, arm ? new Dictionary<Material, Material>() : looks, arm ? 3.5f : 0.8f);
+                    }
                     towerParts = found.Count;
                     if (towerParts > 0) Debug.Log("[FalconTools] attitude globe: the tower, " + tower.Count + " pieces of " + towerParts + " parts");
                 }
@@ -201,7 +207,7 @@ namespace FalconTools
                         look.mainTextureScale = m.mainTextureScale;
                         look.mainTextureOffset = m.mainTextureOffset;
                     }
-                    if (bright < 1) look.SetColor("_Color", new Color(bright, bright, bright));
+                    if (bright != 1) look.SetColor("_Color", new Color(bright, bright, bright));
                     looks[m] = look;
                     owned.Add(look);
                 }
