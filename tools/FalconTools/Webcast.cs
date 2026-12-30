@@ -143,6 +143,7 @@ namespace FalconTools
             SetHideUI(false);
             SetStagingLock(false);
             ControlWindow.Close();
+            if (globe != null) globe.Release();
         }
 
         void Update()
@@ -640,6 +641,9 @@ namespace FalconTools
             float W = Screen.width, H = Screen.height + 360 * s * slide;
             if (gone >= 1) { StandingDown(); return; }
 
+            bool globeOn = shipTurn > 0.5f && stage2 != null && stage2.ReferenceTransform != null;
+            if (globeOn) DrawGlobe();
+
             GL.PushMatrix();
             mat.SetPass(0);
             GL.LoadPixelMatrix(0, W, H, 0);
@@ -739,7 +743,15 @@ namespace FalconTools
             if (shipFade > 0)
             {
                 RingText(149 * s, ry, "ALTITUDE", Kilometers(d2Alt), "KM");
-                Text(149 * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
+                if (globeOn)
+                {
+                    float half = 69 * s * GlobeRoom, k = 69 * s / ShipModel.Globe;
+                    GUI.color = new Color(1, 1, 1, shipFade);
+                    GUI.DrawTexture(new Rect(315 * s - half, ry - half, 2 * half, 2 * half), globe);
+                    GUI.color = Color.white;
+                    Text(315 * s + model.north.x * k, ry - model.north.y * k - 11 * s, "N", 15, true, TextAnchor.MiddleCenter, 0, 0.85f);
+                }
+                Text((globeOn ? 232 : 149) * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
             }
             fade = two * boosterFade;
             if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
@@ -1155,6 +1167,74 @@ namespace FalconTools
         void Tick(float x, float y, float r, float deg, Color c)
         {
             Strip(x, y, r - 3.5f * s, 7 * s, deg - 1.2f, deg + 1.2f, d => c);
+        }
+
+        // The attitude globe: drawn into its own smooth picture first, then set beside the ship's altitude.
+        readonly ShipModel model = new ShipModel();
+        RenderTexture globe;
+        Material flat;
+        readonly Part[] flaps = new Part[2];
+        readonly float[] folded = new float[2];
+        Vessel flapsOf;
+        const float GlobeRoom = 1.25f;      // the picture is this much larger than the globe
+
+        void DrawGlobe()
+        {
+            Vessel v = stage2;
+            int size = Mathf.CeilToInt(2 * 69 * s * GlobeRoom);
+            if (globe == null || globe.width != size)
+            {
+                if (globe != null) globe.Release();
+                globe = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32) { antiAliasing = 8, hideFlags = HideFlags.HideAndDontSave };
+            }
+            if (flat == null)
+            {
+                flat = new Material(mat) { hideFlags = HideFlags.HideAndDontSave };
+                flat.SetInt("_SrcBlend", (int)BlendMode.One);
+            }
+            if (flapsOf != v)
+            {
+                flapsOf = v;
+                flaps[0] = FindTagged(v, "flap_fwd_left");
+                flaps[1] = FindTagged(v, "flap_aft_left");
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                ModuleControlSurface m = flaps[i] == null ? null : flaps[i].FindModuleImplementing<ModuleControlSurface>();
+                float to = m == null || !m.deploy || float.IsNaN(m.deployAngle) ? 0 : m.deployAngle;
+                folded[i] = Mathf.MoveTowards(folded[i], to, 40 * Time.unscaledDeltaTime);
+            }
+            Vector3 up = (v.CoMD - v.mainBody.position).normalized;
+            Vector3 north = Vector3.ProjectOnPlane(v.mainBody.transform.up, up).normalized, east = Vector3.Cross(up, north);
+            Func<Vector3, Vector3> map = d => new Vector3(Vector3.Dot(d, east), Vector3.Dot(d, up), Vector3.Dot(d, north));
+            Vector3 way = map(v.srf_velocity);
+            way.y = 0;
+            Transform t = v.ReferenceTransform;     // its heat shield is on the forward side
+            model.BuildGlobe(map(t.up), map(-t.forward), way.magnitude > 5 ? way : Vector3.zero, folded[0], folded[1], shipSea + shipVac > 0 ? 0.5f : 0);
+
+            RenderTexture before = RenderTexture.active;
+            RenderTexture.active = globe;
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, size, size, 0);
+            GL.Clear(false, true, Color.clear);
+            flat.SetPass(0);
+            GL.Begin(GL.TRIANGLES);
+            float k = 69 * s / ShipModel.Globe, mid = size / 2f;
+            foreach (ShipModel.Face p in model.faces)
+            {
+                Corner(p.a, p.ca, mid, k);
+                Corner(p.b, p.cb, mid, k);
+                Corner(p.c, p.cc, mid, k);
+            }
+            GL.End();
+            GL.PopMatrix();
+            RenderTexture.active = before;
+        }
+
+        static void Corner(Vector2 p, Color c, float mid, float k)
+        {
+            GL.Color(new Color(c.r * c.a, c.g * c.a, c.b * c.a, c.a));
+            GL.Vertex3(mid + p.x * k, mid - p.y * k, 0);
         }
 
         // The first stage's engines, firing ones white: nine around the center engine, on Super Heavy rings of 20, 10 and 3.
