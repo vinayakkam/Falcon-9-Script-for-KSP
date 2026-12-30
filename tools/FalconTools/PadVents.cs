@@ -119,16 +119,16 @@ namespace FalconTools
 
         // Where the frost sits on Starship, after photos of the loaded rocket. Super Heavy: the oxygen tank from the engine section
         // up, a bare steel ring at the common dome, the methane tank, and a bare top with the grid fins. The ship: its two
-        // tanks only, from 0.5 m below the top of the aft flaps up, not the skirt, the payload bay or the nose, and nothing on the side with the heat shield.
+        // tanks only, from 1.5 m below the top of the aft flaps up, not the skirt, the payload bay or the nose, and nothing on the side with the heat shield.
         void Starship(Vessel ship)
         {
             foreach (Part p in ship.parts)
             {
                 string n = p.partInfo.name;
                 if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -2.7f, false, "Oxidizer"); Band(p, -1.3f, 14.9f, false, "LqdMethane"); }
-                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -3.2f, 11.6f, true, "LqdMethane"); }
+                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -4.2f, 11.6f, true, "LqdMethane"); }
                 else if (n.StartsWith("SEP.26.BOOSTER.CORE")) { Band(p, -20.6f, 5.4f, false, "Oxidizer"); Band(p, 6.3f, 19.2f, false, "LqdMethane"); }
-                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -5.8f, 8.4f, true, "LqdMethane"); }
+                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -6.8f, 8.4f, true, "LqdMethane"); }
             }
             if (frost.Count == 0) return;
             thick = 0.98f;
