@@ -143,7 +143,7 @@ namespace FalconTools
             SetHideUI(false);
             SetStagingLock(false);
             ControlWindow.Close();
-            if (globe != null) globe.Release();
+            foreach (Globe g in new[] { shipGlobe, boosterGlobe }) if (g.picture != null) g.picture.Release();
         }
 
         void Update()
@@ -175,7 +175,7 @@ namespace FalconTools
             }
             apart = Mathf.MoveTowards(apart, separated ? 1 : 0, dt / 2.4f);
             // Starship: once the booster is caught, down or lost, the ship's engines take the place of the booster's
-            shipTurn = Mathf.MoveTowards(shipTurn, IsStarship && apart >= 1 && (happened.ContainsKey("CATCH") || happened.ContainsKey("LANDING") || FirstStage() == null) ? 1 : 0, dt / 2.4f);
+            shipTurn = Mathf.MoveTowards(shipTurn, IsStarship && apart >= 1 && (happened.ContainsKey("CATCH") && Planetarium.GetUniversalTime() > happened["CATCH"] + 7 || happened.ContainsKey("LANDING") || FirstStage() == null && !happened.ContainsKey("CATCH")) ? 1 : 0, dt / 2.4f);
             gone = Mathf.MoveTowards(gone, scrubbed ? 1 : 0, dt / 1.4f);
             split = Mathf.MoveTowards(split, SplitReady() ? 1 : 0, dt * 2.5f);
         }
@@ -642,7 +642,12 @@ namespace FalconTools
             if (gone >= 1) { StandingDown(); return; }
 
             bool globeOn = shipTurn > 0.5f && stage2 != null && stage2.ReferenceTransform != null;
-            if (globeOn) DrawGlobe();
+            if (globeOn) DrawGlobe(shipGlobe, stage2, false, shipSea + shipVac > 0);
+            if (globeOn && !shipGlobe.ready) globeOn = false;
+            Vessel b = IsStarship && apart > 0 ? FirstStage() : null;
+            if (b != null && b != stage2 && shipTurn < 0.5f) DrawGlobe(boosterGlobe, b, true, BoosterBurns());
+            if (apart <= 0) boosterGlobe.ready = false;
+            bool boosterOn = IsStarship && apart > 0 && boosterGlobe.ready && shipTurn < 0.5f;     // stays for a moment after the caught booster is recovered
 
             GL.PushMatrix();
             mat.SetPass(0);
@@ -659,17 +664,19 @@ namespace FalconTools
             // over to the left, into the place of the altitude, and the gauges of stage 2 come up on the right.
             // A Heavy shows the engines of its three boosters, so all numbers are on the left; the diagrams go when the side boosters do.
             Vessel s1 = FirstStage();
-            bool three = IsHeavy, left = apart <= 0 || s1 != null;
+            bool three = IsHeavy, left = apart <= 0 || s1 != null || boosterOn;
             float ry = H - 94 * s, one = Mathf.Clamp01(1 - apart / 0.3f), two = Mathf.Clamp01((apart - 0.6f) / 0.4f);
             float move = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.15f, 0.65f, apart)), up = ry + (1 - Ease(two)) * 70 * s;
             float a1 = (three ? Mathf.Lerp(114, 149, move) : 149) * s, a2 = (three ? Mathf.Lerp(270, 315, move) : 315) * s;
             float a3 = three ? 426 * s : W - 315 * s;
+            float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1), heightFade = boosterFade * (three ? 1 : one);
+            float third = IsStarship ? two * boosterFade * (boosterOn ? 1 : 0) : 0;
+            wide = Mathf.MoveTowards(wide, third > 0 ? 1 : 0, Time.unscaledDeltaTime / 1.2f);
             fade = 1;
             float inner = (three ? Mathf.Lerp(426, 315, move) : 315) * s;
-            Panel(inner, ry, H, 0, 1);
+            Panel(Mathf.Lerp(inner, 481 * s, Mathf.SmoothStep(0, 1, wide)), ry, H, 0, 1);
             Panel(inner, ry, H, W, -1);
             float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt;
-            float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1), heightFade = boosterFade * (three ? 1 : one);
             if (left)
             {
                 fade = boosterFade;
@@ -712,7 +719,7 @@ namespace FalconTools
             // Timeline: straight at liftoff, slowly bending into an arc as the flight goes on
             float cx = W / 2, top = H - 152 * s;
             bend = Mathf.Max(0.001f, Mathf.SmoothStep(0, 1, (float)(now - t0) / BendSeconds));
-            lineHalf = three ? Mathf.Lerp(HeavyHalfAngle, ArcHalfAngle, apart) : ArcHalfAngle;
+            lineHalf = three ? Mathf.Lerp(HeavyHalfAngle, ArcHalfAngle, apart) : Mathf.Lerp(ArcHalfAngle, 15, Mathf.SmoothStep(0, 1, wide));   // makes room for the booster's globe
             DrawTimeline(cx, top);
             List<KeyValuePair<string, float>> marks = PlaceEvents(now);
             string next = null;
@@ -747,18 +754,16 @@ namespace FalconTools
             if (shipFade > 0)
             {
                 RingText(149 * s, ry, "ALTITUDE", Kilometers(d2Alt), "KM");
-                if (globeOn)
-                {
-                    float half = 69 * s * GlobeRoom, k = 69 * s / ShipModel.Globe;
-                    GUI.color = new Color(1, 1, 1, shipFade);
-                    GUI.DrawTexture(new Rect(315 * s - half, ry - half, 2 * half, 2 * half), globe);
-                    GUI.color = Color.white;
-                    Text(315 * s + model.north.x * k, ry - model.north.y * k - 11 * s, "N", 15, true, TextAnchor.MiddleCenter, 0, 0.85f);
-                }
-                Text((globeOn ? 232 : 149) * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
+                if (globeOn) ShowGlobe(shipGlobe, 315 * s, ry, shipFade);
+                Text((globeOn ? 232 : 149) * s, H - 27 * s, globeOn && shipGlobe.caught ? "STARSHIP  \u00b7  CAUGHT" : "STARSHIP", 15, true, TextAnchor.MiddleCenter);
             }
             fade = two * boosterFade;
-            if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
+            if (boosterOn)
+            {
+                ShowGlobe(boosterGlobe, 481 * s, ry, fade);
+                Text(315 * s, H - 27 * s, boosterGlobe.caught ? "SUPER HEAVY  \u00b7  CAUGHT" : "SUPER HEAVY", 15, true, TextAnchor.MiddleCenter);
+            }
+            else if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
             fade = two;
             if (stage2 != null)
             {
@@ -1206,49 +1211,92 @@ namespace FalconTools
             Strip(x, y, r - 3.5f * s, 7 * s, deg - 1.2f, deg + 1.2f, d => c);
         }
 
-        // The attitude globe: drawn into its own smooth picture first, then set beside the ship's altitude.
-        readonly ShipModel model = new ShipModel();
-        RenderTexture globe;
+        // The attitude globes of the ship and the booster: each is drawn into its own smooth picture first, then set beside the gauges.
+        // The vehicle is in the middle. When it comes to the tower, the arms rise into the globe where they really are, and close.
+        class Globe
+        {
+            public readonly ShipModel model = new ShipModel();
+            public RenderTexture picture;
+            public Vessel of;
+            public Part tank;
+            public readonly Part[] flaps = new Part[2];
+            public readonly float[] folded = new float[2];
+            public float open = 96;
+            public bool ready, caught;
+        }
+        readonly Globe shipGlobe = new Globe(), boosterGlobe = new Globe();
         Material flat;
-        readonly Part[] flaps = new Part[2];
-        readonly float[] folded = new float[2];
-        Vessel flapsOf;
+        Part arms;
+        float armsSought;
+        float wide;     // 0..1: the left panel has made room for the booster's globe
         const float GlobeRoom = 1.25f;      // the picture is this much larger than the globe
 
-        void DrawGlobe()
+        void DrawGlobe(Globe g, Vessel v, bool booster, bool burning)
         {
-            Vessel v = stage2;
             int size = Mathf.CeilToInt(2 * 69 * s * GlobeRoom);
-            if (globe == null || globe.width != size)
+            if (g.picture == null || g.picture.width != size)
             {
-                if (globe != null) globe.Release();
-                globe = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32) { antiAliasing = 8, hideFlags = HideFlags.HideAndDontSave };
+                if (g.picture != null) g.picture.Release();
+                g.picture = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32) { antiAliasing = 8, hideFlags = HideFlags.HideAndDontSave };
+                g.ready = false;
             }
             if (flat == null)
             {
                 flat = new Material(mat) { hideFlags = HideFlags.HideAndDontSave };
                 flat.SetInt("_SrcBlend", (int)BlendMode.One);
             }
-            if (flapsOf != v)
+            if (g.of != v || g.tank == null)
             {
-                flapsOf = v;
-                flaps[0] = FindTagged(v, "flap_fwd_left");
-                flaps[1] = FindTagged(v, "flap_aft_left");
+                g.of = v;
+                g.tank = v.parts.Find(p => p.partInfo != null && p.partInfo.name.EndsWith(booster ? "BOOSTER.CORE" : "SHIP.CORE"));
+                g.flaps[0] = booster ? null : FindTagged(v, "flap_fwd_left");
+                g.flaps[1] = booster ? null : FindTagged(v, "flap_aft_left");
+                g.open = 96;
+                g.caught = false;
             }
+            if (g.tank == null) return;
             for (int i = 0; i < 2; i++)
             {
-                ModuleControlSurface m = flaps[i] == null ? null : flaps[i].FindModuleImplementing<ModuleControlSurface>();
+                ModuleControlSurface m = g.flaps[i] == null ? null : g.flaps[i].FindModuleImplementing<ModuleControlSurface>();
                 float to = m == null || !m.deploy || float.IsNaN(m.deployAngle) ? 0 : m.deployAngle;
-                folded[i] = Mathf.MoveTowards(folded[i], to, 40 * Time.unscaledDeltaTime);
+                g.folded[i] = Mathf.MoveTowards(g.folded[i], to, 40 * Time.unscaledDeltaTime);
             }
             Vector3 up = (v.CoMD - v.mainBody.position).normalized;
             Vector3 north = Vector3.ProjectOnPlane(v.mainBody.transform.up, up).normalized, east = Vector3.Cross(up, north);
             Func<Vector3, Vector3> map = d => new Vector3(Vector3.Dot(d, east), Vector3.Dot(d, up), Vector3.Dot(d, north));
             Vector3 way = map(v.srf_velocity);
             way.y = 0;
-            Transform t = v.ReferenceTransform;     // its heat shield is on the forward side
-            model.BuildGlobe(map(t.up), map(-t.forward), way.magnitude > 5 ? way : Vector3.zero, folded[0], folded[1], shipSea + shipVac > 0 ? 0.5f : 0);
+            Transform t = booster ? g.tank.transform : v.ReferenceTransform;     // the ship's heat shield is on the forward side
 
+            ShipModel.Arms a = new ShipModel.Arms();
+            if (arms == null && Time.unscaledTime > armsSought + 2)
+            {
+                armsSought = Time.unscaledTime;
+                foreach (Vessel w in FlightGlobals.VesselsLoaded)
+                    foreach (Part p in w.parts)
+                        if (p.partInfo != null && (p.partInfo.name.StartsWith("SLE.SS.OLIT.MZ") || p.partInfo.name.StartsWith("PadB.Chopsticks"))) arms = p;
+            }
+            string pad;
+            string[] spot = Pads.TryGetValue(booster ? "core" : "upper", out pad) ? pad.Split(';') : null;
+            double lat, lng;
+            if (arms != null && spot != null && spot.Length > 2 && spot[0] == "TOWER"
+                && double.TryParse(spot[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lat) && double.TryParse(spot[2], NumberStyles.Float, CultureInfo.InvariantCulture, out lng))
+            {
+                Vector3 middle = g.tank.transform.position + g.tank.transform.up * (booster ? -3.8f : 6.2f), root = arms.transform.position;
+                Vector3 to = (Vector3)v.mainBody.GetWorldSurfacePosition(lat, lng, v.altitude) - root;
+                a.there = (root - middle).magnitude < 400;
+                a.root = map(root - middle) + Vector3.up * 4.6f;
+                a.toward = map(to);
+                g.open = Mathf.MoveTowards(g.open, Mathf.Clamp(FalconTools.TowerCatch.Opening(arms), 0, 96), 10 * Time.deltaTime);
+                a.open = g.open;
+            }
+            g.caught = FalconTools.TowerCatch.Holds(v);
+            g.model.booster = booster;
+            g.model.BuildGlobe(map(t.up), map(-t.forward), way.magnitude > 5 ? way : Vector3.zero, g.folded[0], g.folded[1], burning ? 0.5f : 0, a, g.caught);
+
+            RenderTexture globe = g.picture;
+            ShipModel model = g.model;
+            g.ready = true;
             RenderTexture before = RenderTexture.active;
             RenderTexture.active = globe;
             GL.PushMatrix();
@@ -1266,6 +1314,15 @@ namespace FalconTools
             GL.End();
             GL.PopMatrix();
             RenderTexture.active = before;
+        }
+
+        void ShowGlobe(Globe g, float x, float y, float alpha)
+        {
+            float half = 69 * s * GlobeRoom, k = 69 * s / ShipModel.Globe;
+            GUI.color = new Color(1, 1, 1, alpha);
+            GUI.DrawTexture(new Rect(x - half, y - half, 2 * half, 2 * half), g.picture);
+            GUI.color = Color.white;
+            Text(x + g.model.north.x * k, y - g.model.north.y * k - 11 * s, "N", 15, true, TextAnchor.MiddleCenter, 0, 0.85f);
         }
 
         static void Corner(Vector2 p, Color c, float mid, float k)
@@ -1291,6 +1348,12 @@ namespace FalconTools
                 Vector2 p = i == 8 ? new Vector2(x, y) : OnArc(x, y, 34 * s, 22.5f + i * 45f);
                 Disc(p.x, p.y, 10.5f * s, on[i] ? Color.white : off);
             }
+        }
+
+        static bool BoosterBurns()
+        {
+            for (int i = 0; i < 3; i++) if (RaptorStart.Lit(3, i)) return true;
+            return false;
         }
 
         // Starship: three sea level engines in the middle, three large vacuum engines around them
