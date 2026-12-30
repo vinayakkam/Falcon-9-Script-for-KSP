@@ -207,7 +207,7 @@ namespace FalconTools
                     if (Physics.CheckSphere(eye, 0.2f, 1 << Free)) continue;
                     int seen = 0;
                     foreach (Vector3 n in nozzles) if (!Physics.Linecast(eye, n - up * 0.15f, 1 << Free)) seen++;
-                    float score = seen - 0.3f * d;
+                    float score = seen - 0.5f * Mathf.Abs(d - 2.6f);       // near the top of the leg, but not so close that the nearest nozzles fill the picture
                     if (score > bestScore) { bestScore = score; best = eye; bestSeen = seen; bestDeep = d; }
                 }
             Physics.queriesHitBackfaces = behind;
