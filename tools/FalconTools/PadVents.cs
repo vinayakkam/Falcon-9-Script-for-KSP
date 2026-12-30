@@ -247,7 +247,7 @@ namespace FalconTools
 
         // The booster on its way back: its big frost is gone, but the little propellant left freezes a narrow band over at the bottom
         // of each tank again, which sinks as the landing burn empties them. After the catch the tanks blow off their pressure.
-        class Rest { public Part tank; public float from, whole, liquid, level; public GameObject skin; }
+        class Rest { public Part tank; public float from, whole, liquid, level = -1, turn; public string holds; public GameObject skin; public Material ice; }
         readonly List<Rest> rests = new List<Rest>();
         Material restIce;
         ParticleSystem relief;
@@ -265,8 +265,10 @@ namespace FalconTools
                     Part b = v.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CORE"));
                     if (b == null || v.parts.Exists(p => p.partInfo.name.EndsWith("SHIP.CORE"))) continue;
                     bool newer = b.partInfo.name.StartsWith("SEP.26");
-                    // white only as high as the oxygen still stands in its tank, which is 'liquid' metres high
-                    rests.Add(new Rest { tank = b, from = newer ? -20.6f : -23.6f, whole = 8.5f, liquid = newer ? 26 : 20.9f, level = -1 });
+                    // Two tanks, oxygen below and methane above, each 'liquid' metres high: white only as high as each still
+                    // stands in its own, with bare steel between them.
+                    rests.Add(new Rest { tank = b, holds = "Oxidizer", from = newer ? -20.6f : -23.6f, whole = 8.5f, liquid = newer ? 26 : 20.9f });
+                    rests.Add(new Rest { tank = b, holds = "LqdMethane", from = newer ? 6.3f : -1.3f, whole = 8.5f, liquid = newer ? 12.9f : 16.2f, turn = 0.37f });
                     cold = 0;
                     break;
                 }
@@ -275,7 +277,7 @@ namespace FalconTools
             Part booster = rests[0].tank;
             if (booster == null || booster.vessel == null)     // recovered or lost
             {
-                foreach (Rest s in rests) if (s.skin != null) { Destroy(s.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.skin); }
+                foreach (Rest s in rests) if (s.skin != null) { Destroy(s.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.skin); Destroy(s.ice); }
                 rests.Clear();
                 nextLook = Time.time + 30;
                 return;
@@ -300,21 +302,21 @@ namespace FalconTools
                 Vector3[] at = sheet.vertices;
                 for (int i = 0; i < uv.Length; i++) uv[i].y = Mathf.Clamp(at[i].y / s.whole, 0.001f, 0.999f);
                 sheet.uv = uv;
-                s.skin.GetComponent<MeshRenderer>().sharedMaterial = restIce;
+                s.ice = new Material(restIce);
+                s.skin.GetComponent<MeshRenderer>().sharedMaterial = s.ice;
             }
-            if (restIce != null)
+            foreach (Rest s in rests)
             {
+                if (s.ice == null) continue;
                 // it sinks with the liquid, a little later than it: ice needs time to melt
-                Rest s = rests[0];
-                double now = 0, full = 0;
-                foreach (PartResource r in booster.Resources) if (r.info.density > 0) { now += r.amount * r.info.density; full += r.maxAmount * r.info.density; }
-                float stands = full > 0 ? (float)(now / full) * s.liquid : 0, top = (float)FrostSkin.Level;
+                PartResource r = booster.Resources[s.holds];
+                float stands = r != null && r.maxAmount > 0 ? (float)(r.amount / r.maxAmount) * s.liquid : 0, top = (float)FrostSkin.Level;
                 s.level = s.level < 0 ? stands : Mathf.MoveTowards(s.level, stands, 0.008f);
-                restIce.mainTextureOffset = new Vector2(0, Mathf.Clamp(top - s.level / s.whole, -0.2f, 1));
-                restIce.SetFloat("_Opacity", cold);
-                Glow(restIce, Day(booster.vessel));      // dark at night
-                restIce.mainTexture.wrapModeV = TextureWrapMode.Clamp;      // nothing above its upper end
-                restIce.SetColor("_Color", new Color(White.r, White.g, White.b, cold));
+                s.ice.mainTexture.wrapModeV = TextureWrapMode.Clamp;      // nothing above its upper end
+                s.ice.mainTextureOffset = new Vector2(s.turn, Mathf.Clamp(top - s.level / s.whole, -0.2f, 1));
+                s.ice.SetFloat("_Opacity", cold);
+                Glow(s.ice, Day(booster.vessel));      // dark at night
+                s.ice.SetColor("_Color", new Color(White.r, White.g, White.b, cold));
             }
             bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
             if (still && relief == null)
