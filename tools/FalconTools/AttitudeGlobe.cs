@@ -65,9 +65,10 @@ namespace FalconTools
             Vector3 north = Vector3.ProjectOnPlane(v.mainBody.transform.up, up).normalized;
             Quaternion toGlobe = Quaternion.Inverse(Quaternion.LookRotation(north, up));       // x east, y up, z north
             Vector3 center = tank.transform.position + tank.transform.up * middle;
-            Tower(v);
+            Tower(v, up);
             Place(copies, toGlobe, center);
-            Place(tower, toGlobe, center);
+            Place(tower, toGlobe, center - up * lift);
+            Together(toGlobe, center);
             Vector3 way = toGlobe * (Vector3)v.srf_velocity;
             way.y = 0;
             course.SetActive(way.magnitude > 5);
@@ -92,9 +93,10 @@ namespace FalconTools
         }
 
         // Writes a large picture of it, for looking at it closely.
-        public static void Save(Vessel v, bool booster, string file)
+        public static void Save(Vessel v, bool booster, string file, bool pretend = false)
         {
             AttitudeGlobe g = booster ? new AttitudeGlobe("BOOSTER.CORE", -3.8f, 24f) : new AttitudeGlobe("SHIP.CORE", 6.2f, 18.6f);
+            g.pretend = pretend;
             g.Render(v, 900);
             if (g.Ready)
             {
@@ -141,6 +143,8 @@ namespace FalconTools
             Debug.Log("[FalconTools] attitude globe: " + copies.Count + " pieces of " + v.vesselName + (tank == null ? ", no tank" : ""));
         }
 
+        static bool IsArm(Part p) { return p.partInfo.name.Contains("OLIT.MZ") || p.partInfo.name.Contains("Chopsticks"); }
+
         // The parts of the launch towers, of both mods
         static bool IsTower(Part p)
         {
@@ -149,7 +153,49 @@ namespace FalconTools
         }
 
         // When the vehicle comes to the tower for its catch, the real tower comes into the globe, with its arms as they close.
-        void Tower(Vessel v)
+        // Vehicle and tower side by side: as they come together both get smaller and move over, so that the glass holds them both.
+        void Together(Quaternion toGlobe, Vector3 center)
+        {
+            float near = 0;
+            Vector3 aside = Vector3.zero;
+            if (tower.Count > 0 && trunk != null)
+            {
+                aside = toGlobe * (trunk.position - center);
+                aside.y = 0;
+                near = Mathf.SmoothStep(0, 1, (75 - aside.magnitude) / 40);
+            }
+            body.transform.localScale = Vector3.one * Mathf.Lerp(1, 0.74f, near);
+            body.transform.localPosition = -aside.normalized * 4.4f * near;
+        }
+
+        // Only the upper end of the tower: triangles outside of these heights are left out.
+        static Mesh Cut(Mesh from, Transform at, Vector3 up, float low, float high)
+        {
+            if (!from.isReadable) return null;
+            Vector3[] p = from.vertices;
+            float[] h = new float[p.Length];
+            for (int i = 0; i < p.Length; i++) h[i] = Vector3.Dot(at.TransformPoint(p[i]), up);
+            Mesh m = Object.Instantiate(from);
+            for (int s = 0; s < from.subMeshCount; s++)
+            {
+                int[] all = from.GetTriangles(s);
+                List<int> keep = new List<int>();
+                for (int i = 0; i < all.Length; i += 3)
+                {
+                    float a = h[all[i]], b = h[all[i + 1]], c = h[all[i + 2]];
+                    // long struts that begin inside stay, but nothing that reaches far out
+                    if (Mathf.Min(a, Mathf.Min(b, c)) > low - 3 && Mathf.Max(a, Mathf.Max(b, c)) < high + 3 && (a + b + c) / 3 > low && (a + b + c) / 3 < high) { keep.Add(all[i]); keep.Add(all[i + 1]); keep.Add(all[i + 2]); }
+                }
+                m.SetTriangles(keep, s);
+            }
+            return m;
+        }
+
+        Transform trunk;             // a part of the tower itself, for where it stands
+        bool pretend;                // on the pad: as it will look in the catch
+        float lift;
+
+        void Tower(Vessel v, Vector3 up)
         {
             const float Near = 90;       // m
             Vector3 at = tank.transform.position;
@@ -159,8 +205,8 @@ namespace FalconTools
                 List<Part> found = new List<Part>();
                 foreach (Vessel o in FlightGlobals.VesselsLoaded)
                     foreach (Part p in o.parts)
-                        if (p.partInfo != null && IsTower(p) && !p.partInfo.name.StartsWith("OLM") && !p.partInfo.name.Contains(".OLM") && (p.transform.position - at).magnitude < Near + 60) found.Add(p);
-                if (v.missionTime < 60 && v.situation != Vessel.Situations.LANDED) found.Clear();      // not while it is leaving
+                        if (p.partInfo != null && IsTower(p) && !p.partInfo.name.StartsWith("OLM") && !p.partInfo.name.Contains(".OLM") && !p.partInfo.name.ToUpper().Contains("SQD") && (p.transform.position - at).magnitude < Near + 60) found.Add(p);
+                if (!pretend && v.missionTime < 60 && v.situation != Vessel.Situations.LANDED) found.Clear();      // not while it is leaving
                 if (found.Count != towerParts)
                 {
                     foreach (Copy c in tower) Object.Destroy(c.shown);
@@ -168,12 +214,34 @@ namespace FalconTools
                     foreach (Object o in towerMade) Object.Destroy(o);
                     towerMade.Clear();
                     Dictionary<Material, Material> looks = new Dictionary<Material, Material>();
+                    trunk = null;
+                    // how high the arms are: the tower is shown from below the vehicle's end to just above them
+                    float arms = 0;
+                    int pieces = 0;
+                    foreach (Part p in found)
+                        if (IsArm(p))
+                            foreach (MeshRenderer r in p.GetComponentsInChildren<MeshRenderer>())
+                                if (r.enabled && r.GetComponentInParent<Part>() == p) { arms += Vector3.Dot(r.bounds.center, up); pieces++; }
+                    if (pieces > 0) arms /= pieces;
+                    if (pretend) lift = 0.33f * radius + (radius > 20 ? 6 : 0) + Vector3.Dot(tank.transform.position + tank.transform.up * middle, up) - arms;
                     foreach (Part p in found)
                     {
                         // the arms are painted black: lighter here, or they vanish in front of the dark glass
-                        string n = p.partInfo.name;
-                        bool arm = n.Contains("OLIT.MZ") || n.Contains("Chopsticks") || n.ToUpper().Contains("SQD");
+                        bool arm = IsArm(p);
+                        int first = tower.Count;
                         Take(p, tower, towerMade, arm ? new Dictionary<Material, Material>() : looks, arm ? 3.5f : 0.8f);
+                        if (arm || pieces == 0) continue;
+                        trunk = p.transform;
+                        for (int i = tower.Count - 1; i >= first; i--)
+                        {
+                            MeshFilter shape = tower[i].shown.GetComponent<MeshFilter>();
+                            Mesh cut = Cut(shape.sharedMesh, tower[i].from, up, arms - 1.35f * radius, arms + 11);
+                            if (cut == null) continue;
+                            towerMade.Add(cut);
+                            if (cut.triangles.Length > 0) { shape.sharedMesh = cut; continue; }
+                            Object.Destroy(tower[i].shown);
+                            tower.RemoveAt(i);
+                        }
                     }
                     towerParts = found.Count;
                     if (towerParts > 0) Debug.Log("[FalconTools] attitude globe: the tower, " + tower.Count + " pieces of " + towerParts + " parts");
