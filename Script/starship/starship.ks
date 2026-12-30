@@ -884,7 +884,7 @@ function shipLanding {
                 set ah to ah - (push * av / gravity() - ah) * 0.1.
             } else {
                 local soon is off - hs * 1.2.
-                set ah to (unit(soon) * min(min(choose 7 if sliding else 12, 0.3 * soon:mag), sqrt(1.6 * soon:mag)) - hs) * 0.6.
+                set ah to (unit(soon) * min(min(choose 7 if sliding else 12, 0.3 * soon:mag), sqrt(1.6 * soon:mag)) - hs) * 0.6 + learn(off, 0.02).
             }
             local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 7 if sliding else 12).
             if ah:mag > most { set ah to ah:normalized * most. }
@@ -896,7 +896,9 @@ function shipLanding {
             if not towerShip and lit = 2 and ready and z < 1.5 and abs(speed) < 1.5 { set lit to 1. sea[1]:shutdown. say("1 engine, " + round(z, 1) + " m above the catch height"). }
             set thr to clamp(av * ship:mass / max(1, ship:availablethrust) / max(0.7, cos(tilt)), 0.05, 1).
             if towerShip {
-                if sliding and not closing and off:mag < 1.5 and hs:mag < 0.8 and z < 3 {
+                local within is 0.
+                if sliding and not closing and off:mag < 1.5 and z < 3 { set within to closeWithin(5, 1.5, ship:mass < ship:drymass + 3). }
+                if off:mag < within and hs:mag < min(0.8, within + 0.1) {
                     set closing to true.
                     set closedAt to time:seconds.
                     if exists(dir + "caught.txt") { deletepath(dir + "caught.txt"). }
@@ -942,6 +944,27 @@ function updateImpact {
 local goal is seaPoint.
 function missVec { updateImpact(). return horiz(goal:position - impactGeo:position). }
 function bearing { parameter vec. return mod(360 + arctan2(vdot(vec, vcrs(up:vector, north:vector)), vdot(vec, north:vector)), 360). }
+
+// The thrust never pushes exactly through the middle: without this the vehicle hangs beside its goal for good, half a metre and more.
+// In the hover it learns slowly how much it has to push against that.
+local learned is v(0, 0, 0).
+local learnedAt is 0.
+function learn {
+    parameter off, gain.
+    local dt is time:seconds - learnedAt.
+    set learnedAt to time:seconds.
+    if dt < 0.5 and off:mag < 3 { set learned to horiz(learned + off * gain * dt). }
+    if learned:mag > 0.35 { set learned to learned:normalized * 0.35. }
+    return learned.
+}
+// How far off the middle the arms may close: 0.3 m, and more the longer it has been waiting or when the propellant runs out.
+local lineUpFrom is 0.
+function closeWithin {
+    parameter patience, most, hurry.
+    if hurry { return most. }
+    if lineUpFrom = 0 { set lineUpFrom to time:seconds. }
+    return min(most, 0.3 + 0.15 * max(0, time:seconds - lineUpFrom - patience)).
+}
 
 function flyBooster {
     // Still on the pad: remember where the tower's arms will hold the booster. It hangs over the mount it started from, higher up,
@@ -1271,7 +1294,7 @@ function flyBooster {
                     say("grid fins locked").
                 }
                 local offSoon is off - hs * 0.4.
-                set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5.
+                set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5 + learn(off, 0.01).
                 local stay is holdAt.
                 if not sliding { set stay to (choose holdAt if between else waitAt) + 1.2 * max(0, far - 12). }
                 else if closing {
@@ -1297,7 +1320,9 @@ function flyBooster {
                 if lean > free { set aim to (back * cos(free) + vxcl(back, aim):normalized * sin(free)):normalized. }
             }
             set thr to clamp(av / max(0.9, vdot(ship:facing:forevector, up:vector)) * ship:mass / max(1, ship:availablethrust), 0.02, 1).
-            if sliding and not closing and off:mag < 3 and hs:mag < 1.5 and z < closeAt + 0.5 {
+            local within is 0.
+            if sliding and not closing and off:mag < 3 and z < closeAt + 0.5 { set within to closeWithin(7, 3, boosterFuel() < 0.017). }
+            if off:mag < within and hs:mag < min(1.5, within + 0.1) {
                 set closing to true.
                 set closedAt to time:seconds.
                 if exists(dir + "caught.txt") { deletepath(dir + "caught.txt"). }
