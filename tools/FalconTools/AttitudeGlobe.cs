@@ -19,6 +19,7 @@ namespace FalconTools
 
         GameObject root, body, ground, course, rim;
         Camera eye;
+        Light lampLight;
         Vessel of;
         int parts;
         Part tank;
@@ -79,9 +80,19 @@ namespace FalconTools
             if (way.magnitude > 5) course.transform.localRotation = Quaternion.LookRotation(way, Vector3.up);
 
             root.SetActive(true);
+            // only its own lamp and the same soft light by day and night: no sun, no plasma
+            List<Light> others = new List<Light>();
+            foreach (Light l in Light.GetLights(LightType.Directional, Layer)) if (l != lampLight && l.enabled) { others.Add(l); l.enabled = false; }
+            AmbientMode mode = RenderSettings.ambientMode;
+            Color ambient = RenderSettings.ambientLight;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.32f, 0.33f, 0.36f);
             eye.targetTexture = Picture;
             eye.Render();
             eye.targetTexture = null;
+            RenderSettings.ambientMode = mode;
+            RenderSettings.ambientLight = ambient;
+            foreach (Light l in others) l.enabled = true;
             root.SetActive(false);
             Ready = true;
         }
@@ -153,6 +164,7 @@ namespace FalconTools
             GameObject lamp = Child("lamp");
             lamp.transform.localRotation = view * Quaternion.Euler(38, 42, 0);      // over the left shoulder
             Light light = lamp.AddComponent<Light>();
+            lampLight = light;
             light.type = LightType.Directional;
             light.cullingMask = 1 << Layer;
             light.intensity = 1.15f;

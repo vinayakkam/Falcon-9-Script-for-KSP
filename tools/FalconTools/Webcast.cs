@@ -667,6 +667,8 @@ namespace FalconTools
             float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1), heightFade = boosterFade * (three ? 1 : one);
             float speedFade = boosterFade * (boosterOn ? Mathf.Clamp01(1 - 2 * two) : 1), turnFade = boosterOn ? boosterFade * Mathf.Clamp01(2 * two - 1) : 0;     // the globe takes the place of its speed
             float inner = (three ? Mathf.Lerp(426, 315, move) : 315) * s;
+            panelInner = inner;
+            panelTop = ry - 90 * s;
             Panel(inner, ry, H, 0, 1);
             Panel(inner, ry, H, W, -1);
             float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt;
@@ -721,11 +723,12 @@ namespace FalconTools
             foreach (KeyValuePair<string, float> m in marks)
             {
                 float ang = m.Value;
-                if (Mathf.Abs(ang) > lineHalf) continue;
+                float clear = Clear(cx, top, ang);
+                if (Mathf.Abs(ang) > lineHalf || clear <= 0.02f) continue;
                 Vector2 p = OnLine(cx, top, ang, 0);
                 bool done = happened.ContainsKey(m.Key);
-                Circle(p.x, p.y, 6.2f * s, 1.6f * s, new Color(1, 1, 1, Lit(done, ang)), new Color(0.02f, 0.02f, 0.02f));
-                if (done) Disc(p.x, p.y, 2.2f * s, Color.white);
+                Circle(p.x, p.y, 6.2f * s, 1.6f * s, new Color(1, 1, 1, Lit(done, ang) * clear), new Color(0.02f, 0.02f, 0.02f, clear));
+                if (done) Disc(p.x, p.y, 2.2f * s, new Color(1, 1, 1, clear));
             }
             if (hold > 0 && !scrubbed) Pause(cx - ClockWidth(now) / 2 - 30 * s, H - 96 * s, 0.6f + 0.4f * pulse);
             GL.PopMatrix();
@@ -770,7 +773,7 @@ namespace FalconTools
             for (int i = 0; i < marks.Count; i++)
             {
                 KeyValuePair<string, float> m = marks[i];
-                float a = LabelAlpha(happened.ContainsKey(m.Key), m.Key == next, m.Value);
+                float a = LabelAlpha(happened.ContainsKey(m.Key), m.Key == next, m.Value) * Clear(cx, top, m.Value);
                 if (Mathf.Abs(m.Value) > lineHalf || a <= 0) continue;
                 Vector2 p = OnLine(cx, top, m.Value, 0);
                 Matrix4x4 keep = GUI.matrix;
@@ -1131,9 +1134,9 @@ namespace FalconTools
 
         void DrawTimeline(float cx, float top)
         {
-            float span = lineHalf + 4 * bend;
+            float span = lineHalf + 4 * bend, x = cx, y = top;
             // Faded towards the ends: faint where the events are still to come, solid up to now (0 degrees).
-            Func<float, float> ends = deg => Mathf.Clamp01((span - Mathf.Abs(deg)) / 12f);
+            Func<float, float> ends = deg => Mathf.Clamp01((span - Mathf.Abs(deg)) / 12f) * Clear(x, y, deg);
             if (bend > 0.01f) Line(cx, top, 31 * s, 1.2f * s, -span, span, deg => new Color(1, 1, 1, 0.16f * bend * ends(deg)));
             Line(cx, top, 0, 1.8f * s, 0, span, deg => new Color(1, 1, 1, Unlit * ends(deg)));
             Line(cx, top, 0, 2.4f * s, -span, 0, deg => new Color(1, 1, 1, ends(deg)));
@@ -1143,6 +1146,16 @@ namespace FalconTools
         }
 
         // How bright an event on the timeline is: solid once it has happened, else faint and brighter as the line gets close.
+        // 0..1: the timeline is gone before it comes close to the panels in the corners
+        float Clear(float cx, float top, float deg)
+        {
+            Vector2 p = OnLine(cx, top, deg, 0);
+            float edge = panelInner + 50 * s + 1.18f * Mathf.Max(0, p.y - panelTop);
+            return Mathf.SmoothStep(0, 1, (cx - Mathf.Abs(p.x - cx) - edge - 60 * s) / (150 * s));
+        }
+
+        float panelInner, panelTop;
+
         static float Lit(bool done, float deg)
         {
             return done ? 1 : Mathf.Lerp(0.85f, Unlit, (deg - 0.7f) / 6);
