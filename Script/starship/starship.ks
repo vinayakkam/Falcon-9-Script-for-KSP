@@ -34,6 +34,7 @@ if block3 { set brakeShort to 120. }
 local boosterPins is choose 17.02 if block3 else 15.74.   // m: underside of the catch pins above the middle of the tank
 local shipPins is choose 11.51 if block3 else 13.05.
 local boosterRaptor is choose 573 if block3 else 535.     // kN of one engine near the ground
+local centerRaptor is choose 573 if block3 else 605.      // the same for the three in the middle
 local shipRaptor is choose 577 if block3 else 531.
 local armsAim is choose 10.7 if block3 else 8.5.          // deg: where the pair of arms points to have the rocket in its middle
 local armsWide is choose 92 if block3 else 96.         // deg: the widest they open around that angle
@@ -1150,7 +1151,7 @@ function flyBooster {
     local slow is 20.       // m/s there
     function over { return body:altitudeof(tank:position) - catchAlt. }
     function landInArms {
-        local push13 is 13 * boosterRaptor.
+        local push13 is 10 * boosterRaptor + 3 * centerRaptor.
         lock steering to lookdirup(aim, rolled(aim)).
         // Drag area in m2, measured on the way down: what slows the booster more than gravity speeds it up.
         local dragArea is 25.
@@ -1226,7 +1227,7 @@ function flyBooster {
             }
             // Center three, then five and five of the middle ten (RaptorStart.cs), and out again the same way.
             if not tenOn and time:seconds - ts > 0.5 { engineMode("Middle"). set tenOn to true. }
-            if braking and tenOut = 0 and z < slowAt + 40 and verticalspeed > -26 and 3 * boosterRaptor / ship:mass > 10.6 {     // as soon as it is slow and three can carry it
+            if braking and tenOut = 0 and z < slowAt + 40 and verticalspeed > -26 and 3 * centerRaptor / ship:mass > 10.6 {     // as soon as it is slow and three can carry it
                 set tenOut to time:seconds.
                 if homeconnection:isconnected { log "MiddleTen" to dir + "engines.txt". }
             }
