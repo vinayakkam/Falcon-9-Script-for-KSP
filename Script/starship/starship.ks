@@ -406,6 +406,16 @@ local padLng is -74.5577.
 local landingMass is 74.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (47 t dry)
 local flipThrow is 195.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
+// The way home: high up it banks to one side and then the other. It passes north of the tower, flies out over the sea, turns right
+// and comes back. The glide ends at a gate short of the tower and north of it, from there it falls. Tuned in a simulation with
+// the drag and lift measured on the flights of 2026-12-29.
+local gateEast is -4300.    // m from the point in front of the tower
+local gateNorth is 3400.
+local gateAlt is 17200.
+local lastCourse is 150.    // compass direction of the nose for the flip, after the turn over the sea
+local turnBank is 35.       // deg, between turnFrom and turnTill m/s
+local turnFrom is 2050.
+local turnTill is 950.
 local shipPoint is latlng(-0.0972, -74.45).
 local shipSpot is latlng(-0.0972, -74.5577).    // where the arms hold it, and the way they open: written down on the pad
 local shipAway is 90.
@@ -576,51 +586,133 @@ function shipLanding {
     local venting is ventEngine:istype("Engine") and ship:mass > landingMass.
     if venting { ventEngine:activate. lock throttle to 1. }
     say("landing point " + round(shipPoint:lat, 4) + ", " + round(shipPoint:lng, 4) + ", water " + round(-shipPoint:terrainheight) + " m deep; venting " + venting + ", " + round(ship:mass, 1) + " t").
-    function offTo { parameter back. return horiz(shipPoint:altitudeposition(altitude) - tank:position) - heading(course, 0):vector * back. }
+    function offTo { parameter back. return horiz(shipPoint:altitudeposition(altitude) - tank:position) - heading(lastCourse, 0):vector * back. }
 
-    // Gliding: the angle to the air stream sets how far it comes, a bank to one side how far it drifts there.
-    // The prediction always reckons with the usual 65 deg. If it followed the commands, the two would chase each other.
+    // Gliding: the ship computes its own way to the gate, with the angle to the air stream and the banking it has planned. The angle
+    // sets how far it comes. The bank swings it to one side until it points too far past the gate, then to the other.
+    local air is list().        // kg/m3, every km
+    for i in range(0, 73) { air:add(choose body:atm:altitudepressure(i * 1000) * constant:atmtokpa * 1000 * body:atm:molarmass / constant:idealgas / max(100, body:atm:alttemp(i * 1000)) if i < 70 else 0). }
+    local size is choose 1 if block3 else 0.93.      // Block 2 is a little smaller
+    local machAt is list(0, 215, 240, 260, 280, 300, 330, 360, 400, 450, 500, 600, 700, 800, 950, 9999).   // m/s
+    local machDrag is list(1, 1, 1.12, 1.28, 1.6, 2.1, 2.65, 2.35, 2.05, 1.75, 1.55, 1.27, 1.14, 1.08, 1.03, 1.03).
+    function machFix {
+        parameter speed.
+        local i is 1.
+        until speed < machAt[i] or i = 15 { set i to i + 1. }
+        return machDrag[i - 1] + (machDrag[i] - machDrag[i - 1]) * (speed - machAt[i - 1]) / (machAt[i] - machAt[i - 1]).
+    }
+    function bankPlan { parameter speed. return turnBank * clamp((turnFrom - speed) / 150, 0, 1) * clamp((speed - turnTill) / 150, 0, 1). }
+    function anglePlan { parameter speed, more. return clamp(min(88, 65 + max(0, 900 - speed) / 30) + more, 45, 88). }
+    local gate is latlng(shipPoint:lat + gateNorth / body:radius * constant:radtodeg, shipPoint:lng + gateEast / body:radius * constant:radtodeg).
+    local more is 0.            // deg on top of the planned angle
+    local bankSide is 0.
+    local turns is 0.
     local gap is 0.
     local side is 0.
-    local known is false.
-    local bankTrim is 0.
-    local told is false.
+    // the flight ahead, a few steps at a time: once with the angle as it is, once 4 deg flatter
+    local simRun is 0.
+    local simAlt is 0.
+    local simDown is 0.
+    local simFast is 0.
+    local simWay is 0.
+    local simFrom is list(0, 0, 0, 0, 0).    // altitude, vertical, horizontal speed, distance to the gate, share of the planet's turning
+    local simFirst is 0.
+    function simStart {
+        set simAlt to simFrom[0]. set simDown to simFrom[1]. set simFast to simFrom[2]. set simWay to 0.
+    }
+    function simSteps {
+        parameter many.
+        local tilt is more - 4 * simRun.
+        local heavy is ship:mass * 1000 / size.
+        local spin is 2 * constant:pi / body:rotationperiod.
+        for i in range(0, many) {
+            if simAlt <= gateAlt { return true. }
+            local speed is sqrt(simDown ^ 2 + simFast ^ 2).
+            local step is choose 4 if speed > 700 else 2.
+            local low is floor(simAlt / 1000).
+            local thick is choose 0 if low >= 71 else air[low] + (air[low + 1] - air[low]) * (simAlt / 1000 - low).
+            local a is anglePlan(speed, tilt).
+            local s is sin(a).
+            local c is cos(a).
+            local onBelly is choose 151.2 * s if s < 0.906 else 137 - (s - 0.906) * 74.   // m2, measured
+            local stream is 0.5 * thick * speed ^ 2 * machFix(speed) / heavy.
+            local drag is stream * (onBelly * s + 21 * c * c).
+            local lift is stream * (onBelly * c - 21 * c * s) * cos(bankPlan(speed)).
+            local far is body:radius + simAlt.
+            local ax is (-drag * simFast - lift * simDown) / speed - simFast * simDown / far.
+            local ay is (-drag * simDown + lift * simFast) / speed - body:mu / far ^ 2 + (simFast + spin * far * simFrom[4]) ^ 2 / far.
+            set simWay to simWay + (simFast + ax * step / 2) * step * body:radius / far.
+            set simAlt to simAlt + (simDown + ay * step / 2) * step.
+            set simFast to max(1, simFast + ax * step).
+            set simDown to simDown + ay * step.
+        }
+        return false.
+    }
+    local bankLog is dir + "bank.csv".
+    if exists(bankLog) { deletepath(bankLog). }
+    log "t,alt,speed,down,east,north,bankTo,bank,bankReal,angleTo,angleReal,gap,side,course,falling,mass,q" to bankLog.
+    local nextBank is 0.
+    function bankRow {
+        parameter wantBank, wantAngle, falling.
+        if time:seconds < nextBank { return. }
+        set nextBank to time:seconds + 1.
+        local along is unit(ship:velocity:surface).
+        local nose is vxcl(along, ship:facing:forevector).
+        local o is offTo(0).
+        local e is vcrs(up:vector, north:vector).
+        log list(round(missiontime, 1), round(altitude), round(ship:velocity:surface:mag), round(-verticalspeed), round(-vdot(o, e)), round(-vdot(o, north:vector)), round(wantBank, 1), round(bankAngle, 1),
+            round(arctan2(vdot(nose, vcrs(up:vector, along)), vdot(nose, vxcl(along, up:vector))), 1), round(wantAngle, 1), round(vang(along, ship:facing:forevector), 1), round(gap), round(side),
+            round(course), falling, round(ship:mass, 1), round(ship:q, 4)):join(",") to bankLog.
+    }
     local lastT is time:seconds.
-    until altitude < 25000 and vang(ship:velocity:surface, -up:vector) < 40 or altitude < 4000 {
+    local fresh is true.
+    until altitude < gateAlt {
         local speed is ship:velocity:surface:mag.
-        local ahead is unit(horiz(ship:velocity:surface)).
-        set course to bearing(ahead).
-        if addons:tr:hasimpact {
-            local miss is horiz(shipPoint:position - addons:tr:impactpos:position) - ahead * flipThrow.
-            // the ship always comes down this much earlier than predicted, measured on the flight home of 2026-12-28
-            // (Block 3 glides 1.5 km farther)
-            local early is (choose 7000 if block3 else 8500) + 16 * clamp(speed - 280, 0, 720) + 6.5 * clamp(speed - 1000, 0, 900) + 48 * clamp(speed - 1900, 0, 250).
-            local gapNow is vdot(miss, ahead) + early.
-            local sideNow is vdot(miss, vcrs(up:vector, ahead)).
-            if not known { set gap to gapNow. set side to sideNow. set known to true. }
-            set gap to gap + (gapNow - gap) * 0.1.
-            set side to side + (sideNow - side) * 0.1.
+        set course to bearing(horiz(ship:velocity:surface)).
+        local away is vang(ship:position - body:position, gate:position - body:position) * constant:degtorad * body:radius.
+        local turnBy is bearing(horiz(gate:position)) - course.
+        set side to away * sin(turnBy).
+        if fresh {
+            set simFrom to list(altitude, verticalspeed, groundspeed, away * cos(turnBy), sin(course)).
+            set simRun to 0.
+            simStart().
+            set fresh to false.
+        } else if simSteps(8) {
+            if simRun = 0 { set simFirst to simWay. set simRun to 1. simStart(). }
+            else {
+                set gap to simFrom[3] - simFirst.
+                set more to clamp(more - clamp(gap / max(50, (simWay - simFirst) / 4) * 0.5, -3, 3), -18, 23).
+                set fresh to true.
+            }
         }
         local dt is time:seconds - lastT.
         set lastT to time:seconds.
-        local each is clamp(3.4 * (speed / 1500) ^ 2.2, 0.35, 7) * 1000.     // m of range for one degree
-        local angleTo is clamp(65 + max(0, 900 - speed) / 30 - clamp(gap / each, -18, 18), 47, 88).
-        // Something always pulls it a little to one side (the shield is never turned exactly right): the trim learns it and holds against it.
-        local reach is max(1000, each * 0.35).      // m of sideways error for 15 deg of bank
-        if known { set bankTrim to clamp(bankTrim + side / reach * 0.5 * dt, -15, 15). }
-        local bankTo is clamp(side / reach * 15 + bankTrim, -30, 30).
-        if not told and altitude < 40000 { set told to true. say("40 km: " + round(side) + " m to the side, bank " + round(bankAngle, 1) + " deg, trim " + round(bankTrim, 1) + ", roll error " + round(steeringmanager:rollerror, 1)). }
-        set entryAngle to entryAngle + clamp(angleTo - entryAngle, -dt, dt).
-        set bankAngle to bankAngle + clamp(bankTo - bankAngle, -2 * dt, 2 * dt).
+        local much is bankPlan(speed).
+        local bankTo is 0.
+        if much > 1 {
+            if bankSide = 0 { set bankSide to choose 1 if side >= 0 else -1. }
+            if side * bankSide < 0 and abs(side) > 2500 * clamp((speed - 900) / 900, 0.25, 1) {
+                set bankSide to -bankSide.
+                set turns to turns + 1.
+                say("banks to the " + (choose "right" if bankSide > 0 else "left") + " at " + km(altitude) + ", " + round(speed) + " m/s, " + round(side) + " m to the side").
+            }
+            set bankTo to much * bankSide.
+        } else if speed < turnTill { set bankTo to clamp(side / 1000 * 15, -25, 25). }
+        local angleTo is anglePlan(speed, more).
+        set entryAngle to entryAngle + clamp(angleTo - entryAngle, -1.5 * dt, 1.5 * dt).
+        set bankAngle to bankAngle + clamp(bankTo - bankAngle, -4 * dt, 4 * dt).
         set fast to max(fast, ship:q).
         if venting and ship:mass < landingMass { set venting to false. ventEngine:shutdown. lock throttle to 0. say("vented down to " + round(ship:mass, 1) + " t at " + km(altitude)). }
+        bankRow(bankTo, angleTo, 0).
         flightRow(sqrt(gap ^ 2 + side ^ 2) * (choose 1 if gap > 0 else -1)).
-        wait 0.05.
+        wait 0.
     }
-    say("falling at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, " + round(offTo(flipThrow):mag) + " m from the flip point, " + round(side) + " m to the side, bank trim " + round(bankTrim, 1) + ", " + round(ship:mass, 1) + " t").
+    say("falling at " + km(altitude) + ", " + round(ship:velocity:surface:mag) + " m/s, " + round(horiz(gate:altitudeposition(altitude)):mag) + " m from the gate, " + turns + " bank reversals, " + round(more, 1) + " deg more than planned, " + round(ship:mass, 1) + " t").
 
     // Falling: like a skydiver it leans to where it has to go. The air pushes square onto the belly, so tilting the belly moves it.
-    local push is up:vector.
+    // On the way down it turns right and comes back from the sea.
+    set course to bearing(horiz(ship:facing:forevector)).
+    local push is -(angleaxis(-shieldTurn, ship:facing:forevector) * ship:facing:topvector).
     function skydive {
         local n is vxcl(push, heading(course, 0):vector):normalized.
         return lookdirup(n, angleaxis(shieldTurn, n) * vxcl(n, -push):normalized).
@@ -637,19 +729,23 @@ function shipLanding {
         local off is offTo(flipThrow).
         local hs is horiz(ship:velocity:surface).
         local tgo is max(4, (tankAlt - flipAlt) / max(60, -verticalspeed * 0.85)).
-        local ah is off * (6 / tgo ^ 2) - hs * (4 / tgo).
-        local most is gravity() * tan(28).
+        local ah is off * (6 / tgo ^ 2) - (hs * 4 + heading(225, 0):vector * 12) / tgo.     // arrives slowly, on a south-west course
+        local dt is min(0.5, time:seconds - lastT).
+        set lastT to time:seconds.
         local back is -unit(ship:velocity:surface).
         local wanted is unit(up:vector * gravity() + ah).
         local lean is vang(wanted, back).
         if towerShip and not checked and tankAlt < 8000 {
             // Still time to turn away: without a GO it comes down over the sea and does the catch without a tower.
             set checked to true.
-            set towerShip to off:mag < 1550 and vang(ship:facing:forevector, skydive():forevector) < 12 and ship:mass > 58.
-            say("check 1: " + (choose "GO for the tower" if towerShip else "NO GO, over the sea instead") + ", " + round(off:mag) + " m from the flip point, " + round(ship:mass, 1) + " t").
+            set towerShip to ah:mag < 5 and vang(ship:facing:forevector, skydive():forevector) < 20 and ship:mass > 58.
+            say("check 1: " + (choose "GO for the tower" if towerShip else "NO GO, over the sea instead") + ", " + round(off:mag) + " m from the flip point, needs " + round(ah:mag, 1) + " m/s2, " + round(ship:mass, 1) + " t").
             if not towerShip { set shipPoint to seaCatchPoint(). }
         }
-        set push to choose wanted if lean < 28 else unit(back * cos(28) + unit(vxcl(back, wanted)) * sin(28)).
+        if lean > 32 { set wanted to unit(back * cos(32) + unit(vxcl(back, wanted)) * sin(32)). }
+        set push to unit(push + (wanted - push) * dt / 2).
+        set course to course + clamp(mod(lastCourse - course + 540, 360) - 180, -4 * dt, 4 * dt).
+        bankRow(0, 0, 1).
         if venting and ship:mass < landingMass { set venting to false. ventEngine:shutdown. lock throttle to 0. say("vented down to " + round(ship:mass, 1) + " t at " + km(altitude)). }
         flightRow(off:mag).
         wait 0.
