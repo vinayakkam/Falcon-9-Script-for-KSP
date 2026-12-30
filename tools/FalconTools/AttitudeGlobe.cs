@@ -74,6 +74,7 @@ namespace FalconTools
             course.SetActive(way.magnitude > 5);
             if (way.magnitude > 5) course.transform.localRotation = Quaternion.LookRotation(way, Vector3.up);
 
+            root.transform.position = up * 5000;       // far from the pad, whose hidden pieces on the same layer would get into the picture
             root.SetActive(true);
             // only its own lamp and the same soft light by day and night: no sun, no plasma
             List<Light> others = new List<Light>();

@@ -165,18 +165,18 @@ namespace FalconTools
             float deep = 9;
             foreach (RaycastHit h in Physics.RaycastAll(at - up, -up, 30, 1 | Scenery, QueryTriggerInteraction.Ignore))
                 if (!Of(h, v) || h.distance > 4) deep = Mathf.Min(deep, h.distance - 0.2f);
-            deep = Mathf.Clamp(deep, 3, 7.5f);
+            deep = Mathf.Clamp(deep, 3, 4.4f);       // near the top of the leg
             // It is fixed to the inner side of a leg: look outwards from below the engines until there is one.
             Vector3 best = at - up * deep + aside * 4.5f;
             float bestScore = float.MinValue;
             bool leg = false;
             for (int a = 0; a < 360; a += 4)
-                for (float d = deep; d > deep - 2.5f && d > 3; d -= 0.8f)
+                for (float d = deep; d >= 2.6f; d -= 0.6f)
                 {
                     Vector3 from = at - up * d, way = Quaternion.AngleAxis(a, up) * aside, eye = from + way * 5;
                     float near = float.MaxValue;
                     foreach (RaycastHit h in Physics.RaycastAll(from, way, 9, 1, QueryTriggerInteraction.Ignore)) if (!Of(h, v)) near = Mathf.Min(near, h.distance);
-                    bool on = near > 2.8f && near < 9;
+                    bool on = near > 2.6f && near < 9;
                     if (on) eye = from + way * (near - 0.45f);
                     else if (Physics.CheckSphere(eye, 0.4f, 1 | Scenery, QueryTriggerInteraction.Ignore)) continue;
                     int clear = 0;
@@ -187,7 +187,7 @@ namespace FalconTools
                         foreach (RaycastHit h in Physics.RaycastAll(eye, to, to.magnitude, 1 | Scenery, QueryTriggerInteraction.Ignore)) if (!Of(h, v)) free = false;
                         if (free) clear++;
                     }
-                    float score = clear + (on ? 6 : 0) + 0.1f * d;
+                    float score = clear + (on ? 6 : 0) - 0.4f * d;
                     if (score > bestScore) { bestScore = score; best = eye; leg = on; }
                 }
             mountOf = mount;
@@ -209,7 +209,7 @@ namespace FalconTools
             if (mountOf == null) return false;
             pos = mountOf.transform.TransformPoint(mountEye);
             Vector3 look = mountOf.transform.TransformPoint(mountLook) - pos;
-            fov = Mathf.Clamp(2 * Mathf.Atan(3.7f / look.magnitude) * Mathf.Rad2Deg, 35, 75);
+            fov = Mathf.Clamp(2 * Mathf.Atan(3.7f / look.magnitude) * Mathf.Rad2Deg, 35, 88);
             rot = Quaternion.LookRotation(look, v.upAxis);
             return true;
         }
