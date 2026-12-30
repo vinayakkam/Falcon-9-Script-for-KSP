@@ -853,6 +853,7 @@ function shipLanding {
                     set sliding to true.
                     set shipPoint to shipSpot.
                     set off to offTo(0).
+                    set slideWay to horiz(off):normalized.
                     say("check 2: GO for the catch, " + round(z, 1) + " m above the rails, " + round(off:mag, 1) + " m to the middle of the arms, " + round(ship:mass, 1) + " t").
                 } else if ship:mass < ship:drymass + 5.2 {
                     set go to false.
@@ -865,9 +866,9 @@ function shipLanding {
             local stay is choose -0.5 if ready or z < 1.5 else 4.
             if towerShip {
                 // it comes from behind the tower: well above it until it is past
-                set stay to choose 1.5 if sliding and off:mag < 3 else choose 10 if sliding else 10 + clamp(3 * (off:mag - 32), 0, 60).
+                set stay to choose 1.5 + max(0, off:mag - 2) if sliding and off:mag < 8 else choose 10 if sliding else 10 + clamp(3 * (off:mag - 32), 0, 60).
                 if closing {
-                    if time:seconds - closedAt > 9.5 and (off:mag < 1.1 and hs:mag < 1.2 or ship:mass < ship:drymass + 1) { set lowering to true. }
+                    if time:seconds - closedAt > 9.5 and (off:mag < closeWithin(3, 1.1, ship:mass < ship:drymass + 2) and hs:mag < 0.5 or ship:mass < ship:drymass + 1) { set lowering to true. }
                     if lowering { set stay to -1. }
                 }
                 if not go { set stay to choose 10 if off:mag > 40 else z - max(0, alt:radar - 25). }
@@ -886,7 +887,7 @@ function shipLanding {
                 local soon is off - hs * 1.2.
                 set ah to (unit(soon) * min(min(choose 7 if sliding else 12, 0.3 * soon:mag), sqrt(1.6 * soon:mag)) - hs) * 0.6 + learn(off, 0.02).
             }
-            local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing else choose 7 if sliding else 12).
+            local most is max(6, av) * tan(choose 14 if z > 120 else choose 15 if z > 15 else choose 3 if closing and off:mag < 1.5 else choose 7 if sliding else 12).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             set roof to angleaxis(shieldTurn, aim) * vxcl(aim, heading(shipAway, 0):vector):normalized.    // turned like on the pad: catch pins over the rails
@@ -896,9 +897,7 @@ function shipLanding {
             if not towerShip and lit = 2 and ready and z < 1.5 and abs(speed) < 1.5 { set lit to 1. sea[1]:shutdown. say("1 engine, " + round(z, 1) + " m above the catch height"). }
             set thr to clamp(av * ship:mass / max(1, ship:availablethrust) / max(0.7, cos(tilt)), 0.05, 1).
             if towerShip {
-                local within is 0.
-                if sliding and not closing and off:mag < 1.5 and z < 3 { set within to closeWithin(5, 1.5, ship:mass < ship:drymass + 3). }
-                if off:mag < within and hs:mag < min(0.8, within + 0.1) {
+                if sliding and not closing and z < 12 and inLine(off, 5) {
                     set closing to true.
                     set closedAt to time:seconds.
                     if exists(dir + "caught.txt") { deletepath(dir + "caught.txt"). }
@@ -953,12 +952,19 @@ function learn {
     parameter off, gain.
     local dt is time:seconds - learnedAt.
     set learnedAt to time:seconds.
-    if dt < 0.5 and off:mag < 3 { set learned to horiz(learned + off * gain * dt). }
+    // only once it has arrived: what is left of the way in is no push
+    if dt < 0.5 and off:mag < 1.5 and groundspeed < 0.5 { set learned to horiz(learned + off * gain * dt). }
     if learned:mag > 0.35 { set learned to learned:normalized * 0.35. }
     return learned.
 }
 // How far off the middle the arms may close: 0.3 m, and more the longer it has been waiting or when the propellant runs out.
 local lineUpFrom is 0.
+local slideWay is v(1, 0, 0).      // from the front of the arms to their middle
+// The arms need almost 10 s to close, so they start while the vehicle is still coming in: as soon as it is in line between them.
+function inLine {
+    parameter off, near.
+    return off:mag < near and vxcl(slideWay, off):mag < 0.8 and vxcl(slideWay, horiz(ship:velocity:surface)):mag < 0.5.
+}
 function closeWithin {
     parameter patience, most, hurry.
     if hurry { return most. }
@@ -1285,6 +1291,7 @@ function flyBooster {
                     set goal to spot.
                     set off to horiz(goal:altitudeposition(body:altitudeof(tank:position)) - tank:position).
                     set far to off:mag.
+                    set slideWay to off:normalized.
                     say("sliding in, " + round(z, 1) + " m above the rails, " + round(far, 1) + " m to the middle of the arms").
                     // no air to steer in any more: the grid fins lock straight, two of them will carry it
                     for f in tagged("gridfin") {
@@ -1294,22 +1301,22 @@ function flyBooster {
                     say("grid fins locked").
                 }
                 local offSoon is off - hs * 0.4.
-                set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5 + learn(off, 0.01).
+                set ah to (unit(offSoon) * min(fast, min(0.2 * offSoon:mag, sqrt(1.4 * offSoon:mag))) - hs - push * 0.8) * 0.5 + learn(off, 0.015).
                 local stay is holdAt.
                 if not sliding { set stay to (choose holdAt if between else waitAt) + 1.2 * max(0, far - 12). }
                 else if closing {
                     // Down as soon as the arms are closed: they touch the booster, waiting between them makes it sway. Once it goes, it goes.
-                    if time:seconds - closedAt > armsTime and (far < 1.1 and hs:mag < 1.2 or boosterFuel() < 0.008) { set lowering to true. }
-                    set stay to choose -1 if lowering else closeAt - 1.
+                    if time:seconds - closedAt > armsTime and (far < closeWithin(3, 1.1, boosterFuel() < 0.012) and hs:mag < 0.5 or boosterFuel() < 0.008) { set lowering to true. }
+                    set stay to choose -1 if lowering else closeAt - 1 + max(0, far - 2).
                 }
-                else if far < 3 { set stay to closeAt - 1. }     // over the middle: down until the pins are just above the height of the rails
+                else if far < 8 { set stay to closeAt - 1 + max(0, far - 2). }     // down on the way in, until the pins are just above the height of the rails
                 if not go { set stay to z - max(0, alt:radar - (choose 22 if block3 else 28)). }   // beside the tower down to the ground
                 local down is max(-2, min(slow, min(0.35 * (z - stay), sqrt(1.7 * max(0, z - stay))))).    // three engines hardly brake more than they carry
                 if stay < 0 or not go { set down to min(down, 0.6 + 0.12 * max(0, z - min(0, stay))). }
                 set av to gravity() - down - verticalspeed.
             }
             set av to clamp(av, 1, 60).
-            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 9 if not sliding else choose 5 if not closing else 3).
+            local most is max(6, av) * tan(choose 28 if z > 3000 else choose 16 if z > slowAt else choose 9 if not sliding else choose 5 if not closing or off:mag > 1.5 else 3).
             if ah:mag > most { set ah to ah:normalized * most. }
             set aim to (up:vector * max(4, av) + ah):normalized.
             if ship:velocity:surface:mag > 40 {
@@ -1320,9 +1327,7 @@ function flyBooster {
                 if lean > free { set aim to (back * cos(free) + vxcl(back, aim):normalized * sin(free)):normalized. }
             }
             set thr to clamp(av / max(0.9, vdot(ship:facing:forevector, up:vector)) * ship:mass / max(1, ship:availablethrust), 0.02, 1).
-            local within is 0.
-            if sliding and not closing and off:mag < 3 and z < closeAt + 0.5 { set within to closeWithin(7, 3, boosterFuel() < 0.017). }
-            if off:mag < within and hs:mag < min(1.5, within + 0.1) {
+            if sliding and not closing and z < holdAt + 3 and inLine(off, 6) {
                 set closing to true.
                 set closedAt to time:seconds.
                 if exists(dir + "caught.txt") { deletepath(dir + "caught.txt"). }
