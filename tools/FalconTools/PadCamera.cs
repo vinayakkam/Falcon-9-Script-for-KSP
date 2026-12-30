@@ -151,6 +151,7 @@ namespace FalconTools
         const float MountFrom = -12, MountTo = 7;       // s of the mission clock
         static Part mountOf;
         static Vector3 mountEye, mountLook;             // in the coordinates of the mount
+        static float mountView = 60;                    // deg
 
         public static bool MountWanted(Vessel v)
         {
@@ -160,47 +161,78 @@ namespace FalconTools
             foreach (Vessel o in FlightGlobals.VesselsLoaded)
                 if (mount == null) mount = o.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLM") || p.partInfo.name.StartsWith("OLM.B2"));
             if (engines == null || mount == null) return false;
-            Vector3 up = v.upAxis, at = engines.transform.position - up * 2, aside = Vector3.ProjectOnPlane(mount.transform.right, up).normalized;
-            // the ground or the plate under the engines
-            float deep = 9;
-            foreach (RaycastHit h in Physics.RaycastAll(at - up, -up, 30, 1 | Scenery, QueryTriggerInteraction.Ignore))
-                if (!Of(h, v) || h.distance > 4) deep = Mathf.Min(deep, h.distance - 0.2f);
-            deep = Mathf.Clamp(deep, 3, 4.4f);       // near the top of the leg
-            // It is fixed to the inner side of a leg: look outwards from below the engines until there is one.
-            Vector3 best = at - up * deep + aside * 4.5f;
-            float bestScore = float.MinValue;
-            bool leg = false;
-            for (int a = 0; a < 360; a += 4)
-                for (float d = deep; d >= 2.6f; d -= 0.6f)
+            Vector3 up = v.upAxis, aside = Vector3.ProjectOnPlane(mount.transform.right, up).normalized, at = Vector3.zero;
+            List<Vector3> nozzles = new List<Vector3>();
+            foreach (PartModule m in engines.Modules)
+                if (m is ModuleEngines)
+                    foreach (Transform t in ((ModuleEngines)m).thrustTransforms) if (!nozzles.Exists(n => (n - t.position).magnitude < 0.05f)) nozzles.Add(t.position);
+            if (nozzles.Count == 0) nozzles.Add(engines.transform.position - up * 2);
+            foreach (Vector3 n in nozzles) at += n / nozzles.Count;
+            // The mount's collision shapes are rough: for this search it gets exact ones, made from what one sees of it.
+            const int Free = 31;
+            List<GameObject> exact = new List<GameObject>();
+            foreach (Vessel o in FlightGlobals.VesselsLoaded)
+                foreach (Part p in o.parts)
                 {
-                    Vector3 from = at - up * d, way = Quaternion.AngleAxis(a, up) * aside, eye = from + way * 5;
-                    float near = float.MaxValue;
-                    foreach (RaycastHit h in Physics.RaycastAll(from, way, 9, 1, QueryTriggerInteraction.Ignore)) if (!Of(h, v)) near = Mathf.Min(near, h.distance);
-                    bool on = near > 2.6f && near < 9;
-                    if (on) eye = from + way * (near - 0.45f);
-                    else if (Physics.CheckSphere(eye, 0.4f, 1 | Scenery, QueryTriggerInteraction.Ignore)) continue;
-                    int clear = 0;
-                    for (int k = 0; k < 8; k++)
+                    string part = p.partInfo.name;
+                    if (part.StartsWith("SEP") || !part.StartsWith("SLE") && !part.StartsWith("OLM") && !part.StartsWith("OLIT")) continue;
+                    foreach (MeshFilter f in p.FindModelComponents<MeshFilter>())
                     {
-                        Vector3 to = at + Quaternion.AngleAxis(45 * k, up) * aside * 2.3f - eye;
-                        bool free = true;
-                        foreach (RaycastHit h in Physics.RaycastAll(eye, to, to.magnitude, 1 | Scenery, QueryTriggerInteraction.Ignore)) if (!Of(h, v)) free = false;
-                        if (free) clear++;
+                        MeshRenderer r = f.GetComponent<MeshRenderer>();
+                        if (r == null || !r.enabled || !f.gameObject.activeInHierarchy || f.sharedMesh == null || !f.sharedMesh.isReadable || (r.bounds.ClosestPoint(at) - at).magnitude > 16) continue;
+                        GameObject g = new GameObject("FalconTools exact") { layer = Free };
+                        g.transform.position = f.transform.position;
+                        g.transform.rotation = f.transform.rotation;
+                        g.transform.localScale = f.transform.lossyScale;
+                        g.AddComponent<MeshCollider>().sharedMesh = f.sharedMesh;
+                        exact.Add(g);
                     }
-                    float score = clear + (on ? 6 : 0) - 0.4f * d;
-                    if (score > bestScore) { bestScore = score; best = eye; leg = on; }
                 }
+            Physics.SyncTransforms();
+            bool behind = Physics.queriesHitBackfaces;
+            Physics.queriesHitBackfaces = true;
+            // Outwards from under the engines until there is a leg: the lens sits on its inner side, as high as it still sees all engines.
+            Vector3 best = at - up * 5 + aside * 4;
+            float bestScore = float.MinValue, bestDeep = 0;
+            int bestSeen = 0;
+            RaycastHit hit;
+            for (int a = 0; a < 360; a += 4)
+                for (float d = 1.5f; d < 8; d += 0.5f)
+                {
+                    Vector3 way = Quaternion.AngleAxis(a, up) * aside;
+                    if (!Physics.Raycast(at - up * d, way, out hit, 9, 1 << Free) || hit.distance < 2.6f) continue;
+                    float leg = hit.distance;
+                    if (!Physics.Raycast(at - up * (d + 1.2f), way, out hit, 10, 1 << Free) || Mathf.Abs(hit.distance - leg) > 1.5f) continue;      // it goes on downwards: a leg, not the ring
+                    Vector3 eye = at - up * d + way * (leg - 0.35f);
+                    if (Physics.CheckSphere(eye, 0.2f, 1 << Free)) continue;
+                    int seen = 0;
+                    foreach (Vector3 n in nozzles) if (!Physics.Linecast(eye, n - up * 0.15f, 1 << Free)) seen++;
+                    float score = seen - 0.3f * d;
+                    if (score > bestScore) { bestScore = score; best = eye; bestSeen = seen; bestDeep = d; }
+                }
+            Physics.queriesHitBackfaces = behind;
+            foreach (GameObject g in exact) Object.DestroyImmediate(g);
+            // Tilted so that the engines fill the picture.
+            Vector3 look = Vector3.zero;
+            foreach (Vector3 n in nozzles) look += (n - best).normalized;
+            Quaternion turned = Quaternion.LookRotation(look, up);
+            for (int pass = 0; pass < 3; pass++)
+            {
+                float left = 9, right = -9, low = 9, high = -9;
+                foreach (Vector3 n in nozzles)
+                {
+                    Vector3 q = Quaternion.Inverse(turned) * (n - best);
+                    left = Mathf.Min(left, q.x / q.z); right = Mathf.Max(right, q.x / q.z);
+                    low = Mathf.Min(low, q.y / q.z); high = Mathf.Max(high, q.y / q.z);
+                }
+                turned = Quaternion.LookRotation(turned * new Vector3((left + right) / 2, (low + high) / 2, 1), up);
+                mountView = Mathf.Clamp(2 * Mathf.Atan(Mathf.Max((high - low) / 2, (right - left) / 2 * 9 / 16) * 1.25f) * Mathf.Rad2Deg, 30, 95);
+            }
             mountOf = mount;
             mountEye = mount.transform.InverseTransformPoint(best);
-            mountLook = mount.transform.InverseTransformPoint(at);
-            Debug.Log("[FalconTools] camera under the launch mount: " + deep.ToString("F1") + " m below the engines, " + (leg ? "on a leg " : "no leg found, ") + Vector3.ProjectOnPlane(best - at, up).magnitude.ToString("F1") + " m from the middle, score " + bestScore.ToString("F1"));
+            mountLook = mount.transform.InverseTransformPoint(best + turned * Vector3.forward * 10);
+            Debug.Log("[FalconTools] camera under the launch mount: on a leg " + bestDeep.ToString("F1") + " m below the nozzles, " + Vector3.ProjectOnPlane(best - at, up).magnitude.ToString("F1") + " m from the middle, sees " + bestSeen + " of " + nozzles.Count + " engines, view " + mountView.ToString("F0") + " deg, " + exact.Count + " pieces of the mount checked");
             return true;
-        }
-
-        static bool Of(RaycastHit h, Vessel v)
-        {
-            Part p = h.collider.GetComponentInParent<Part>();
-            return p != null && p.partInfo.name.StartsWith("SEP");
         }
 
         public static bool MountPose(Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
@@ -209,7 +241,7 @@ namespace FalconTools
             if (mountOf == null) return false;
             pos = mountOf.transform.TransformPoint(mountEye);
             Vector3 look = mountOf.transform.TransformPoint(mountLook) - pos;
-            fov = Mathf.Clamp(2 * Mathf.Atan(3.7f / look.magnitude) * Mathf.Rad2Deg, 35, 88);
+            fov = mountView;
             rot = Quaternion.LookRotation(look, v.upAxis);
             return true;
         }
