@@ -127,7 +127,7 @@ namespace FalconTools
             foreach (Part p in ship.parts)
             {
                 string n = p.partInfo.name;
-                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -2.7f, false, "Oxidizer"); Band(p, -1.3f, 14.9f, false, "LqdMethane"); }
+                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -2.7f, false, "Oxidizer"); Band(p, 1.0f, 14.9f, false, "LqdMethane"); }
                 else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -4.7f, 11.6f, true, "LqdMethane"); }
                 else if (n.StartsWith("SEP.26.BOOSTER.CORE")) { Band(p, -20.6f, 5.4f, false, "Oxidizer"); Band(p, 6.3f, 19.2f, false, "LqdMethane"); }
                 else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -7.3f, 8.4f, true, "LqdMethane"); }
@@ -268,7 +268,7 @@ namespace FalconTools
                     // Two tanks, oxygen below and methane above, each 'liquid' metres high: white only as high as each still
                     // stands in its own, with bare steel between them.
                     rests.Add(new Rest { tank = b, holds = "Oxidizer", from = newer ? -20.6f : -23.6f, whole = 8.5f, liquid = newer ? 26 : 20.9f });
-                    rests.Add(new Rest { tank = b, holds = "LqdMethane", from = newer ? 6.3f : -1.3f, whole = 8.5f, liquid = newer ? 12.9f : 16.2f, turn = 0.37f });
+                    rests.Add(new Rest { tank = b, holds = "LqdMethane", from = newer ? 6.3f : 1.0f, whole = 8.5f, liquid = newer ? 12.9f : 13.9f, turn = 0.37f });
                     cold = 0;
                     foreach (Rest s in rests)
                     {
