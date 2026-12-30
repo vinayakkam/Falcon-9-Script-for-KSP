@@ -404,7 +404,7 @@ local shieldTurn is 0.
 local entryAngle is 65.   // deg between the nose and the direction of flight
 local padLat is -0.0972.   // launch pad
 local padLng is -74.5577.
-local landingMass is choose 74.5 if block3 else 78.5.   // t: it vents down to this before the landing, like the real one it comes in almost empty (48 t dry; Block 2's thrusters use 12 t on the way down)
+local landingMass is choose 74.5 if block3 else 80.   // t: it vents down to this before the landing, like the real one it comes in almost empty (48 t dry; Block 2's thrusters use 12 t on the way down)
 local flipThrow is 195.    // m: the flip throws it this far towards its nose, so it aims that much short
 local bankAngle is 0.
 // The way home: high up it banks to one side and then the other. It passes north of the tower, flies out over the sea, turns right
