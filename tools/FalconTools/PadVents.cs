@@ -54,6 +54,7 @@ namespace FalconTools
             Thaw();
             if (ice != null) Destroy(ice);
             if (solidIce != null) Destroy(solidIce);
+            if (shipIce != null) Destroy(shipIce);
             if (restIce != null) Destroy(restIce);
             if (stages != null) foreach (Texture2D s in stages) Destroy(s);
             if (solidStages != null) foreach (Texture2D s in solidStages) Destroy(s);
@@ -79,6 +80,7 @@ namespace FalconTools
             Billow(ship);
             FrostUp();
             Returning();
+            ShipFrost();
             bool loading = Webcast.Active && Webcast.Clock < StopAt && ship != null;
             if (!loading)
             {
@@ -242,7 +244,7 @@ namespace FalconTools
 
         // The booster on its way back: its big frost is gone, but the little propellant left freezes a narrow band over at the bottom
         // of each tank again, which sinks as the landing burn empties them. After the catch the tanks blow off their pressure.
-        class Rest { public Part tank; public string what; public float from, whole, shown = -1; public GameObject skin; }
+        class Rest { public Part tank; public float from, whole; public GameObject skin; }
         readonly List<Rest> rests = new List<Rest>();
         Material restIce;
         ParticleSystem relief;
@@ -260,8 +262,8 @@ namespace FalconTools
                     Part b = v.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CORE"));
                     if (b == null || v.parts.Exists(p => p.partInfo.name.EndsWith("SHIP.CORE"))) continue;
                     bool newer = b.partInfo.name.StartsWith("SEP.26");
-                    rests.Add(new Rest { tank = b, what = "Oxidizer", from = newer ? -20.6f : -23.6f, whole = newer ? 26 : 20 });
-                    rests.Add(new Rest { tank = b, what = "LqdMethane", from = newer ? 6.3f : -0.4f, whole = newer ? 12.9f : 15.3f });
+                    // what is left is cold oxygen at the bottom: white up to where the fins of the raceways end
+                    rests.Add(new Rest { tank = b, from = newer ? -20.6f : -23.6f, whole = newer ? 19.1f : 15.6f });
                     cold = 0;
                     break;
                 }
@@ -278,14 +280,11 @@ namespace FalconTools
             cold = Mathf.MoveTowards(cold, 0.6f, 0.1f / 60);      // it grows within a minute
             foreach (Rest s in rests)
             {
-                float height = Mathf.Max(0.5f, s.whole * Full(s.tank, s.what));
-                if (Mathf.Abs(height - s.shown) < 0.25f) continue;
-                if (s.skin != null) { Destroy(s.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.skin); }
-                s.shown = height;
+                if (s.skin != null) continue;
                 if (solidIce == null && solidPictures == null) return;
                 Vector3 up = s.tank.transform.up;
                 float was = thick;
-                Cover(s.tank, s.tank.transform.position + up * s.from, s.tank.transform.position + up * (s.from + height), up, 2.835f, Vector3.zero, true, height / s.whole);
+                Cover(s.tank, s.tank.transform.position + up * s.from, s.tank.transform.position + up * (s.from + s.whole), up, 2.853f, Vector3.zero, true);
                 thick = was;
                 Coat c = frost[frost.Count - 1];    // not one of those that break off at liftoff
                 frost.RemoveAt(frost.Count - 1);
@@ -298,6 +297,7 @@ namespace FalconTools
             {
                 restIce.mainTexture = solidStages[0];
                 restIce.SetFloat("_Opacity", cold);
+                Glow(restIce, Day(booster.vessel));      // dark at night
                 restIce.SetColor("_Color", new Color(White.r, White.g, White.b, cold));
             }
             bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
@@ -374,6 +374,8 @@ namespace FalconTools
             double clock = Webcast.Active ? Webcast.Clock : 999;
             // On Starship's bare steel it holds. It only gets thinner when the air warms the wall up, and the last of it is gone before MECO.
             bool steel = frost[0].solid;
+            if (steel && clock > 20) KeepShip();
+            if (frost.Count == 0) return;
             if (clock > (steel ? SteelBareAt : BreaksFor + 5)) { Thaw(); return; }
             thick = Mathf.MoveTowards(thick, 1, 0.1f / 45);
             // most of it goes in the first seconds
@@ -405,9 +407,10 @@ namespace FalconTools
         public static Color White = new Color(1.72f, 1.80f, 1.92f);
         public static float Scatter = 0.33f;
 
-        static float ActiveDay()
+        static float ActiveDay() { return Day(FlightGlobals.ActiveVessel); }
+
+        static float Day(Vessel ship)
         {
-            Vessel ship = FlightGlobals.ActiveVessel;
             return ship == null ? 0 : Mathf.Clamp01(Vector3.Dot(ship.upAxis, (Planetarium.fetch.Sun.position - ship.CoMD).normalized) * 3 + 0.1f);
         }
 
@@ -455,6 +458,43 @@ namespace FalconTools
                     ps.Emit(e, 1);
                 }
             }
+        }
+
+        // The ship stays white: its tanks are cold all the way through space, only the heat of its reentry clears the steel.
+        Coat shipCoat;
+        Material shipIce;
+        float shipWhite;
+
+        void KeepShip()
+        {
+            Coat c = frost.Find(k => k.skin != null && k.skin.GetComponentInParent<Part>() != null && k.skin.GetComponentInParent<Part>().partInfo.name.EndsWith("SHIP.CORE"));
+            if (c == null || solidIce == null) return;
+            frost.Remove(c);
+            if (c.mist != null) Destroy(c.mist.gameObject, 8);
+            if (c.mist != null) c.mist.Stop();
+            shipCoat = c;
+            shipWhite = thick;
+            shipIce = new Material(solidIce);
+            c.skin.GetComponent<MeshRenderer>().sharedMaterial = shipIce;
+        }
+
+        void ShipFrost()
+        {
+            if (shipCoat == null) return;
+            Part tank = shipCoat.skin != null ? shipCoat.skin.GetComponentInParent<Part>() : null;
+            Vessel v = tank != null ? tank.vessel : null;
+            if (v == null || shipWhite <= 0)
+            {
+                if (shipCoat.skin != null) { Destroy(shipCoat.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(shipCoat.skin); }
+                Destroy(shipIce);
+                shipCoat = null;
+                return;
+            }
+            bool hot = v.verticalSpeed < -20 && v.altitude < 62000 && v.srfSpeed > 1000;
+            shipWhite = Mathf.MoveTowards(shipWhite, hot ? 0 : 0.88f, Time.deltaTime * (hot ? 1 / 40f : 1 / 600f));
+            shipIce.SetFloat("_Opacity", shipWhite);
+            shipIce.SetColor("_Color", new Color(White.r, White.g, White.b, shipWhite));
+            Glow(shipIce, Day(v));
         }
 
         void Thaw()
