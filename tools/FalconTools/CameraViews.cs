@@ -110,6 +110,7 @@ namespace FalconTools
                 if (landing) max = 2;
                 // The catch: the camera at the tower on one half, the booster from close by on the other.
                 if (Webcast.TowerCatch && want.Count == 1) want.Add(new View { vessel = want[0].vessel, label = Webcast.TowerTag == "upper" ? "STARSHIP" : "SUPER HEAVY" });
+                if (!landing && PadCamera.MountWanted(main)) want.Add(new View { vessel = main, pad = PadCamera.Mount, label = "ENGINE CAMERA" });
                 if (!landing && TrackingCamera.Wanted(main)) want.Add(new View { vessel = TrackingCamera.Target(main), pad = TrackingCamera.Pad, label = "TRACKING CAMERA" });
                 if (ring != null) want.Add(new View { vessel = ring.vessel, cam = ring, label = "INTERSTAGE CAMERA" });
                 foreach (string tag in Tags)
@@ -175,7 +176,7 @@ namespace FalconTools
         }
 
         // The interstage and the tracking camera get another vessel at the separation: that must not restart their views.
-        static bool Same(View a, View b) { return a.pad == b.pad && a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam) || a.pad == TrackingCamera.Pad); }
+        static bool Same(View a, View b) { return a.pad == b.pad && a.cam == b.cam && (a.vessel == b.vessel || IsInterstage(a.cam) || a.pad == TrackingCamera.Pad || a.pad == PadCamera.Mount); }
 
         static bool IsInterstage(Part p) { return p != null && p.partInfo.name.Contains("Interstage"); }
 
@@ -316,7 +317,7 @@ namespace FalconTools
             if (v.pad != null)
             {
                 Vector3 padPos; Quaternion padRot; float padFov;
-                if (v.pad == TrackingCamera.Pad ? TrackingCamera.Pose(v.vessel, out padPos, out padRot, out padFov) : v.pad == PadCamera.Mast ? PadCamera.MastPose(v.vessel, out padPos, out padRot, out padFov) : PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
+                if (v.pad == TrackingCamera.Pad ? TrackingCamera.Pose(v.vessel, out padPos, out padRot, out padFov) : v.pad == PadCamera.Mount ? PadCamera.MountPose(v.vessel, out padPos, out padRot, out padFov) : v.pad == PadCamera.Mast ? PadCamera.MastPose(v.vessel, out padPos, out padRot, out padFov) : PadCamera.Pose(v.pad, v.vessel, out padPos, out padRot, out padFov)) { pos = padPos; rot = padRot; fov = padFov; }
             }
             if (v.cam != null)
             {
@@ -352,7 +353,7 @@ namespace FalconTools
                 foreach (Renderer r in v.cam.FindModelComponents<Renderer>())
                     if (r.enabled) { housing.Add(r); r.enabled = false; }
             // It is dark inside the interstage: a lamp beside the lens, only lit while this picture is drawn.
-            bool lit = IsInterstage(v.cam);
+            bool under = v.pad == PadCamera.Mount, lit = IsInterstage(v.cam) || under;
             if (lit && lamp == null)
             {
                 lamp = new GameObject("FalconTools lamp").AddComponent<Light>();
@@ -362,7 +363,7 @@ namespace FalconTools
                 lamp.shadows = LightShadows.None;
                 lamp.renderMode = LightRenderMode.ForcePixel;
             }
-            if (lit) lamp.transform.position = pos - v.cam.transform.right * 0.3f;
+            if (lit) { lamp.transform.position = under ? pos : pos - v.cam.transform.right * 0.3f; lamp.range = under ? 22 : 9; }
             if (lamp != null) lamp.enabled = lit;
             try
             {

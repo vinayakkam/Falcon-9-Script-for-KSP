@@ -143,6 +143,9 @@ namespace FalconTools
             Debug.Log("[FalconTools] attitude globe: " + copies.Count + " pieces of " + v.vesselName + (tank == null ? ", no tank" : ""));
         }
 
+        // Only the column and its arms: no mount, no plate under it, no fuel arm
+        static bool IsColumn(Part p) { return IsArm(p) || p.partInfo.name.Contains("OLIT") && !p.partInfo.name.Contains("SQD") && !p.partInfo.name.Contains("Base"); }
+
         static bool IsArm(Part p) { return p.partInfo.name.Contains("OLIT.MZ") || p.partInfo.name.Contains("Chopsticks"); }
 
         // The parts of the launch towers, of both mods
@@ -205,7 +208,7 @@ namespace FalconTools
                 List<Part> found = new List<Part>();
                 foreach (Vessel o in FlightGlobals.VesselsLoaded)
                     foreach (Part p in o.parts)
-                        if (p.partInfo != null && IsTower(p) && !p.partInfo.name.StartsWith("OLM") && !p.partInfo.name.Contains(".OLM") && !p.partInfo.name.ToUpper().Contains("SQD") && (p.transform.position - at).magnitude < Near + 60) found.Add(p);
+                        if (p.partInfo != null && IsColumn(p) && (p.transform.position - at).magnitude < Near + 60) found.Add(p);
                 if (!pretend && v.missionTime < 60 && v.situation != Vessel.Situations.LANDED) found.Clear();      // not while it is leaving
                 if (found.Count != towerParts)
                 {
@@ -217,7 +220,7 @@ namespace FalconTools
                     trunk = null;
                     // how high the arms are: the tower is shown from below the vehicle's end to just above them
                     float arms = 0;
-                    int pieces = 0;
+                    int pieces = 0, locked = 0;
                     foreach (Part p in found)
                         if (IsArm(p))
                             foreach (MeshRenderer r in p.GetComponentsInChildren<MeshRenderer>())
@@ -236,7 +239,7 @@ namespace FalconTools
                         {
                             MeshFilter shape = tower[i].shown.GetComponent<MeshFilter>();
                             Mesh cut = Cut(shape.sharedMesh, tower[i].from, up, arms - 1.35f * radius, arms + 11);
-                            if (cut == null) continue;
+                            if (cut == null) { locked++; continue; }
                             towerMade.Add(cut);
                             if (cut.triangles.Length > 0) { shape.sharedMesh = cut; continue; }
                             Object.Destroy(tower[i].shown);
@@ -244,7 +247,7 @@ namespace FalconTools
                         }
                     }
                     towerParts = found.Count;
-                    if (towerParts > 0) Debug.Log("[FalconTools] attitude globe: the tower, " + tower.Count + " pieces of " + towerParts + " parts");
+                    if (towerParts > 0) Debug.Log("[FalconTools] attitude globe: the tower, " + tower.Count + " pieces of " + towerParts + " parts, " + locked + " could not be cut, arms " + (arms - Vector3.Dot(tank.transform.position, up)).ToString("F1") + " m above the tank's origin");
                 }
             }
         }

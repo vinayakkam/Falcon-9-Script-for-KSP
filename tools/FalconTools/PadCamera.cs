@@ -145,6 +145,69 @@ namespace FalconTools
             return true;
         }
 
+        // Under the launch mount, looking up at Super Heavy's engines while they light one group after the other. It stands beside
+        // the flames, where no leg of the mount is in the way, and stays there when the rocket leaves.
+        public const string Mount = "mount";
+        const float MountFrom = -12, MountTo = 7;       // s of the mission clock
+        static Part mountOf;
+        static Vector3 mountEye, mountLook;             // in the coordinates of the mount
+
+        public static bool MountWanted(Vessel v)
+        {
+            if (Webcast.Clock < MountFrom || Webcast.Clock > MountTo) { mountOf = null; return false; }
+            if (mountOf != null) return true;
+            Part engines = v.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CLUSTER")), mount = null;
+            foreach (Vessel o in FlightGlobals.VesselsLoaded)
+                if (mount == null) mount = o.parts.Find(p => p.partInfo.name.StartsWith("SLE.SS.OLM") || p.partInfo.name.StartsWith("OLM.B2"));
+            if (engines == null || mount == null) return false;
+            Vector3 up = v.upAxis, at = engines.transform.position - up * 2, aside = Vector3.ProjectOnPlane(mount.transform.right, up).normalized;
+            // the ground or the plate under the engines
+            float deep = 9;
+            foreach (RaycastHit h in Physics.RaycastAll(at - up, -up, 30, 1 | Scenery, QueryTriggerInteraction.Ignore))
+                if (!Of(h, v) || h.distance > 4) deep = Mathf.Min(deep, h.distance - 0.2f);
+            deep = Mathf.Max(deep, 3);
+            Vector3 best = at - up * deep + aside * 4.5f;
+            float bestScore = float.MinValue;
+            for (int a = 0; a < 360; a += 10)
+                for (float r = 3.5f; r <= 7; r += 1.75f)
+                {
+                    Vector3 eye = at - up * deep + Quaternion.AngleAxis(a, up) * aside * r;
+                    if (Physics.CheckSphere(eye, 0.4f, 1 | Scenery, QueryTriggerInteraction.Ignore)) continue;
+                    int clear = 0;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        Vector3 to = at + Quaternion.AngleAxis(45 * k, up) * aside * 2.3f;
+                        bool free = true;
+                        foreach (RaycastHit h in Physics.RaycastAll(eye, to - eye, (to - eye).magnitude, 1 | Scenery, QueryTriggerInteraction.Ignore)) if (!Of(h, v) || h.distance < (to - eye).magnitude - 3) free = false;
+                        if (free) clear++;
+                    }
+                    float score = clear - Mathf.Abs(r - 5) * 0.3f;
+                    if (score > bestScore) { bestScore = score; best = eye; }
+                }
+            mountOf = mount;
+            mountEye = mount.transform.InverseTransformPoint(best);
+            mountLook = mount.transform.InverseTransformPoint(at);
+            Debug.Log("[FalconTools] camera under the launch mount: " + deep.ToString("F1") + " m below the engines, clear view " + bestScore.ToString("F1") + " of 8");
+            return true;
+        }
+
+        static bool Of(RaycastHit h, Vessel v)
+        {
+            Part p = h.collider.GetComponentInParent<Part>();
+            return p != null && p.partInfo.name.StartsWith("SEP");
+        }
+
+        public static bool MountPose(Vessel v, out Vector3 pos, out Quaternion rot, out float fov)
+        {
+            pos = Vector3.zero; rot = Quaternion.identity; fov = 46;
+            if (mountOf == null) return false;
+            pos = mountOf.transform.TransformPoint(mountEye);
+            Vector3 look = mountOf.transform.TransformPoint(mountLook) - pos;
+            fov = Mathf.Clamp(2 * Mathf.Atan(3.7f / look.magnitude) * Mathf.Rad2Deg, 35, 75);
+            rot = Quaternion.LookRotation(look, v.upAxis);
+            return true;
+        }
+
         // A place 14 to 24 m from the pad's center at about the same height, with a clear view of it.
         static Spot Find(CelestialBody body, double lat, double lon, double alt, out bool sure)
         {
