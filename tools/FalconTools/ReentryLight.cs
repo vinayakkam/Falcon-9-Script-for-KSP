@@ -36,7 +36,7 @@ namespace FalconTools
             }
             Vessel v = FlightGlobals.ActiveVessel;
             if (effect == null || effect.fxLight == null || !effect.fxLight.enabled || v == null) return;
-            if ((c.transform.position - v.transform.position).sqrMagnitude < Near * Near) return;
+            if ((c.transform.position - v.transform.position).sqrMagnitude < Near * Near && !BoosterPlasma.Falling(v)) return;     // the booster only glows faintly: no lamp for it at all
             effect.fxLight.enabled = false;
             off = true;
         }
