@@ -65,15 +65,9 @@ namespace FalconTools
             Vector3 north = Vector3.ProjectOnPlane(v.mainBody.transform.up, up).normalized;
             Quaternion toGlobe = Quaternion.Inverse(Quaternion.LookRotation(north, up));       // x east, y up, z north
             Vector3 center = tank.transform.position + tank.transform.up * middle;
-            foreach (Copy c in copies)
-            {
-                bool there = c.from != null && c.seen != null && c.seen.enabled && c.from.gameObject.activeInHierarchy;
-                if (c.shown.activeSelf != there) c.shown.SetActive(there);
-                if (!there) continue;
-                c.to.localPosition = toGlobe * (c.from.position - center);
-                c.to.localRotation = toGlobe * c.from.rotation;
-                c.to.localScale = c.from.lossyScale;
-            }
+            Tower(v);
+            Place(copies, toGlobe, center);
+            Place(tower, toGlobe, center);
             Vector3 way = toGlobe * (Vector3)v.srf_velocity;
             way.y = 0;
             course.SetActive(way.magnitude > 5);
@@ -121,6 +115,7 @@ namespace FalconTools
         {
             if (Picture != null) Picture.Release();
             foreach (Object o in made) Object.Destroy(o);
+            foreach (Object o in towerMade) Object.Destroy(o);
             if (root != null) Object.Destroy(root);
             Ready = false;
         }
@@ -134,46 +129,106 @@ namespace FalconTools
             copies.Clear();
             foreach (Object o in made) Object.Destroy(o);
             made.Clear();
-            Shader plain = Shader.Find("KSP/Diffuse");
             Dictionary<Material, Material> looks = new Dictionary<Material, Material>();
             string own = tankName.Substring(0, tankName.IndexOf('.') + 1), other = own == "SHIP." ? "BOOSTER." : "SHIP.";
             foreach (Part p in v.parts)
-                foreach (MeshRenderer r in p.GetComponentsInChildren<MeshRenderer>(true))
-                {
-                    MeshFilter f = r.GetComponent<MeshFilter>();
-                    Material m = r.sharedMaterial;
-                    // on the pad and at the tower only its own parts
-                    string n = p.partInfo.name;
-                    if (n.StartsWith("SLE") || n.Contains(other) || own == "BOOSTER." && n.Contains("RAPTOR")) continue;
-                    if (f == null || f.sharedMesh == null || m == null || r.GetComponentInParent<Part>() != p) continue;
-                    if (r.name.StartsWith("FalconTools") || m.renderQueue >= 2900) continue;       // frost, flames and glass
-                    string shader = m.shader.name;
-                    if (shader.Contains("Waterfall") || shader.Contains("Particle") || shader.Contains("Additive")) continue;
-                    Material look;
-                    if (!looks.TryGetValue(m, out look))
-                    {
-                        look = new Material(plain);
-                        if (m.HasProperty("_MainTex"))
-                        {
-                            look.mainTexture = m.mainTexture;
-                            look.mainTextureScale = m.mainTextureScale;
-                            look.mainTextureOffset = m.mainTextureOffset;
-                        }
-                        looks[m] = look;
-                        made.Add(look);
-                    }
-                    GameObject go = new GameObject("part") { layer = Layer };
-                    go.transform.SetParent(body.transform, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh;
-                    MeshRenderer to = go.AddComponent<MeshRenderer>();
-                    Material[] all = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
-                    for (int i = 0; i < all.Length; i++) all[i] = look;
-                    to.sharedMaterials = all;
-                    to.shadowCastingMode = ShadowCastingMode.Off;
-                    to.receiveShadows = false;
-                    copies.Add(new Copy { from = r.transform, to = go.transform, seen = r, shown = go });
-                }
+            {
+                // on the pad and at the tower only its own parts
+                string n = p.partInfo.name;
+                if (IsTower(p) || n.Contains(other) || own == "BOOSTER." && n.Contains("RAPTOR")) continue;
+                Take(p, copies, made, looks, 1);
+            }
             Debug.Log("[FalconTools] attitude globe: " + copies.Count + " pieces of " + v.vesselName + (tank == null ? ", no tank" : ""));
+        }
+
+        // The parts of the launch towers, of both mods
+        static bool IsTower(Part p)
+        {
+            string n = p.partInfo.name;
+            return n.StartsWith("SLE") || n.StartsWith("OLIT") || n.StartsWith("OLM") || n.StartsWith("PadB") || n.StartsWith("Sqd");
+        }
+
+        // When the vehicle comes to the tower for its catch, the real tower comes into the globe, with its arms as they close.
+        void Tower(Vessel v)
+        {
+            const float Near = 90;       // m
+            Vector3 at = tank.transform.position;
+            if (Time.unscaledTime > towerLook)
+            {
+                towerLook = Time.unscaledTime + 1;
+                List<Part> found = new List<Part>();
+                foreach (Vessel o in FlightGlobals.VesselsLoaded)
+                    foreach (Part p in o.parts)
+                        if (p.partInfo != null && IsTower(p) && !p.partInfo.name.StartsWith("OLM") && !p.partInfo.name.Contains(".OLM") && (p.transform.position - at).magnitude < Near + 60) found.Add(p);
+                if (v.missionTime < 60 && v.situation != Vessel.Situations.LANDED) found.Clear();      // not while it is leaving
+                if (found.Count != towerParts)
+                {
+                    foreach (Copy c in tower) Object.Destroy(c.shown);
+                    tower.Clear();
+                    foreach (Object o in towerMade) Object.Destroy(o);
+                    towerMade.Clear();
+                    Dictionary<Material, Material> looks = new Dictionary<Material, Material>();
+                    foreach (Part p in found) Take(p, tower, towerMade, looks, 0.8f);
+                    towerParts = found.Count;
+                    if (towerParts > 0) Debug.Log("[FalconTools] attitude globe: the tower, " + tower.Count + " pieces of " + towerParts + " parts");
+                }
+            }
+        }
+
+        readonly List<Copy> tower = new List<Copy>();
+        readonly List<Object> towerMade = new List<Object>();
+        int towerParts;
+        float towerLook;
+
+        void Take(Part p, List<Copy> into, List<Object> owned, Dictionary<Material, Material> looks, float bright)
+        {
+            Shader plain = Shader.Find("KSP/Diffuse");
+            foreach (MeshRenderer r in p.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                MeshFilter f = r.GetComponent<MeshFilter>();
+                Material m = r.sharedMaterial;
+                if (f == null || f.sharedMesh == null || m == null || r.GetComponentInParent<Part>() != p) continue;
+                if (r.name.StartsWith("FalconTools") || m.renderQueue >= 2900) continue;       // frost, flames and glass
+                string shader = m.shader.name;
+                if (shader.Contains("Waterfall") || shader.Contains("Particle") || shader.Contains("Additive")) continue;
+                Material look;
+                if (!looks.TryGetValue(m, out look))
+                {
+                    look = new Material(plain);
+                    if (m.HasProperty("_MainTex"))
+                    {
+                        look.mainTexture = m.mainTexture;
+                        look.mainTextureScale = m.mainTextureScale;
+                        look.mainTextureOffset = m.mainTextureOffset;
+                    }
+                    if (bright < 1) look.SetColor("_Color", new Color(bright, bright, bright));
+                    looks[m] = look;
+                    owned.Add(look);
+                }
+                GameObject go = new GameObject("part") { layer = Layer };
+                go.transform.SetParent(body.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh;
+                MeshRenderer to = go.AddComponent<MeshRenderer>();
+                Material[] all = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+                for (int i = 0; i < all.Length; i++) all[i] = look;
+                to.sharedMaterials = all;
+                to.shadowCastingMode = ShadowCastingMode.Off;
+                to.receiveShadows = false;
+                into.Add(new Copy { from = r.transform, to = go.transform, seen = r, shown = go });
+            }
+        }
+
+        static void Place(List<Copy> list, Quaternion toGlobe, Vector3 center)
+        {
+            foreach (Copy c in list)
+            {
+                bool there = c.from != null && c.seen != null && c.seen.enabled && c.from.gameObject.activeInHierarchy;
+                if (c.shown.activeSelf != there) c.shown.SetActive(there);
+                if (!there) continue;
+                c.to.localPosition = toGlobe * (c.from.position - center);
+                c.to.localRotation = toGlobe * c.from.rotation;
+                c.to.localScale = c.from.lossyScale;
+            }
         }
 
         void Scene()
@@ -257,7 +312,7 @@ namespace FalconTools
             for (int i = 0; i < n; i++)
             {
                 Vector3 a = view * Up(i, n), b = view * Up(i + 1, n), front = view * Vector3.back * 3;
-                ring.Quad(a * 0.975f + front, b * 0.975f + front, b + front, a + front, edge);
+                ring.Quad(a * 0.984f + front, b * 0.984f + front, b + front, a + front, edge);
             }
             // The glass: darker in the middle, lighter towards the edge, behind everything; a soft light on it at the upper left, in front.
             Vector3 far = view * Vector3.forward * 1.5f, close = view * Vector3.back * 1.5f;
