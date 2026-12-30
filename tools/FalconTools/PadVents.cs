@@ -252,7 +252,7 @@ namespace FalconTools
         // behind it. So it sinks in each of the two tanks as they empty, down to the narrow bands of the landing propellant.
         // 'skin' is the ragged upper end, 'old' the frost of the pad below it. The ship's melts in its reentry.
         // After the catch the booster's tanks blow off their pressure.
-        class Rest { public Part tank; public float from, whole, liquid, level = -1, turn; public string holds; public GameObject skin; public Material ice; public Coat old; public float cut; public Vector3[] shape; public Vector2[] picture; }
+        class Rest { public Part tank; public float atStart = 1; public float from, whole, liquid, level = -1, turn; public string holds; public GameObject skin; public Material ice; public Coat old; public float cut; public Vector3[] shape; public Vector2[] picture; }
         class Tanks { public string part; public readonly List<Rest> rests = new List<Rest>(); public float nextLook, cold, white = 1; }
         readonly Tanks boosterTanks = new Tanks { part = "BOOSTER.CORE" }, shipTanks = new Tanks { part = "SHIP.CORE" };
         Material restIce;
@@ -284,6 +284,10 @@ namespace FalconTools
                     }
                     t.cold = 0;
                     t.white = 1;
+                    // The ship starts with partly filled tanks, but its frost covers them whole: the level counts from what it had at
+                    // liftoff. Loaded later in the flight, it is taken from how our crafts are filled.
+                    if (ship)
+                        foreach (Rest s in t.rests) s.atStart = Webcast.Clock < 100 ? Mathf.Max(0.05f, Full(b, s.holds)) : newer ? 0.44f : 0.65f;
                     foreach (Rest s in t.rests)
                     {
                         Coat c = frost.Find(k => k.solid && k.skin != null && k.skin.GetComponentInParent<Part>() == b && Mathf.Abs(Vector3.Dot(k.skin.transform.position - b.transform.position, b.transform.up) - s.from) < 0.5f);
@@ -347,7 +351,7 @@ namespace FalconTools
             {
                 if (s.ice == null) continue;
                 // it sinks with the liquid, a little later than it: ice needs time to melt
-                float stands = Full(tank, s.holds) * s.liquid, top = (float)FrostSkin.Level;
+                float stands = Mathf.Clamp01(Full(tank, s.holds) / s.atStart) * s.liquid, top = (float)FrostSkin.Level;
                 s.level = s.level < 0 ? stands : Mathf.MoveTowards(s.level, stands, Webcast.Clock < 200 ? 0.022f : 0.012f);
                 float low = Mathf.Max(0, s.level - 5);         // this piece moves down with the level, the frost under it stays where it is
                 s.skin.transform.position = tank.transform.position + tank.transform.up * (s.from + low);
