@@ -123,10 +123,10 @@ namespace FalconTools
             foreach (Part p in ship.parts)
             {
                 string n = p.partInfo.name;
-                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -2.7f, false, "Oxidizer"); Band(p, -1.3f, 14.9f, false, "LqdMethane"); }
-                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -9.4f, 3.3f, true, "Oxidizer"); Band(p, 3.7f, 11.6f, true, "LqdMethane"); }
+                if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -2.7f, false, "Oxidizer"); Band(p, -1.3f, 19.1f, false, "LqdMethane"); }
+                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -9.5f, 11.6f, true, "LqdMethane"); }
                 else if (n.StartsWith("SEP.26.BOOSTER.CORE")) { Band(p, -20.6f, 5.4f, false, "Oxidizer"); Band(p, 6.3f, 19.2f, false, "LqdMethane"); }
-                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -9.4f, 1.5f, true, "Oxidizer"); Band(p, 1.9f, 8.4f, true, "LqdMethane"); }
+                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -9.5f, 8.4f, true, "LqdMethane"); }
             }
             if (frost.Count == 0) return;
             thick = 0.98f;
@@ -395,7 +395,7 @@ namespace FalconTools
                 Vector3 up = ship != null ? c.skin.transform.up : Vector3.up;
                 Drift(c.mist, (ship != null && clock <= 0 ? PadWind.At(ship) * 0.22f : Vector3.zero) - up * (2.6f + 0.8f * speed));
                 ParticleSystem.EmissionModule e = c.mist.emission;
-                e.rateOverTime = (c.solid ? 1.6f * c.length : 34) * thick * (steel && clock > 0 ? Mathf.Clamp01(1 - (float)clock / 20) : 1 - gone);
+                e.rateOverTime = (c.solid ? 5 * c.length : 34) * thick * (steel && clock > 0 ? Mathf.Clamp01(1 - (float)clock / 20) : 1 - gone);
                 if (!c.mist.isPlaying && gone < 1) c.mist.Play();
             }
             if (!steel && gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
@@ -403,7 +403,7 @@ namespace FalconTools
 
         // Fresh frost scatters the light of the whole sky, so it is bright on the side away from the sun too.
         public static Color White = new Color(1.72f, 1.80f, 1.92f);
-        public static float Scatter = 0.5f;
+        public static float Scatter = 0.33f;
 
         static float ActiveDay()
         {
@@ -477,7 +477,7 @@ namespace FalconTools
             Quaternion turned = Quaternion.FromToRotation(Vector3.up, up);
             Vector3 free = Quaternion.Inverse(turned) * -bare;
             float arc = bare == Vector3.zero ? 2 * Mathf.PI : 0.96f * Mathf.PI, first = bare == Vector3.zero ? 0 : Mathf.Atan2(free.z, free.x) - arc / 2;
-            const int Around = 128, Rows = 12;
+            int Around = 128, Rows = solid ? 72 : 12;
             Vector3[] at = new Vector3[(Around + 1) * (Rows + 1)], normal = new Vector3[at.Length];
             Vector2[] uv = new Vector2[at.Length];
             int[] tri = new int[Around * Rows * 6];
@@ -487,6 +487,7 @@ namespace FalconTools
                     float a = first + arc * x / Around;
                     normal[n] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                     at[n] = normal[n] * radius + Vector3.up * length * y / Rows;
+                    if (solid) normal[n] = Dented(normal[n], length * y / Rows);
                     uv[n] = new Vector2(arc / (2 * Mathf.PI) * x / Around, 1 - part + part * y / Rows);   // cut off at the bottom: the soft frost line stays at the top
                 }
             for (int y = 0, k = 0; y < Rows; y++)
@@ -511,6 +512,16 @@ namespace FalconTools
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             frost.Add(new Coat { solid = solid, skin = go, length = length, radius = radius, chips = solid ? null : Pieces(go.transform, true), powder = solid ? null : Pieces(go.transform, false), mist = solid ? Sheets(tank, low, up, radius, length) : Mist(tank, low + up * length * 0.85f, up, radius) });
             Debug.Log("[FalconTools] frost on " + tank.partInfo.name + ": radius " + radius.ToString("F2") + " m, " + length.ToString("F1") + " m long");
+        }
+
+        // The thin steel rings are a little dented and drawn in at their welds: the light plays on them and the coat does not look flat.
+        static Vector3 Dented(Vector3 n, float height)
+        {
+            const float ring = 1.15f;
+            float a = Mathf.Atan2(n.z, n.x), k = Mathf.Floor(height / ring), within = height / ring - k;
+            float sideways = 0.075f * (Mathf.PerlinNoise(3 + 2.2f * n.x + 7.3f * k, 5 + 2.2f * n.z + 0.35f * within) - 0.5f) * 2 + 0.03f * Mathf.Sin(9 * a + 2.4f * k);
+            float upwards = 0.16f * (within - 0.5f) * Mathf.Abs(within - 0.5f) * 2 + 0.05f * (Mathf.PerlinNoise(20 + 3 * n.x, height * 0.8f + 3 * n.z) - 0.5f);
+            return (n + new Vector3(-n.z, 0, n.x) * sideways + Vector3.up * upwards).normalized;
         }
 
         ParticleSystem Pieces(Transform skin, bool solid)
@@ -661,10 +672,10 @@ namespace FalconTools
             s.shapeType = ParticleSystemShapeType.ConeVolume;
             s.radiusThickness = 0;      // on the wall only
             s.angle = 0;
-            s.radius = radius + 0.15f;
+            s.radius = radius + 0.5f;
             s.length = length * 0.95f;
-            Look(ps, 0.6f, 0.13f, 0.10f);
-            Flat(ps, 1.1f, 2.3f, 3.0f, 6.0f);
+            Look(ps, 0.55f, 0.12f, 0.085f);
+            Flat(ps, 2.0f, 3.8f, 2.6f, 4.8f);
             ParticleSystem.NoiseModule swirl = ps.noise;
             swirl.strength = 0.25f;
             return ps;

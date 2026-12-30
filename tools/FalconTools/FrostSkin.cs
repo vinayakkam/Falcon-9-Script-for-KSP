@@ -46,7 +46,7 @@ namespace FalconTools
         // The top of the picture is always the level of the liquid.
         public static byte[][] Solid(int w, int h, double tall, int rings, int count)
         {
-            float[] all = new float[w * h], crack = new float[w * h], ice = new float[w * h];
+            float[] all = new float[w * h], crack = new float[w * h], ice = new float[w * h], high = new float[w * h], tone = new float[w * h];
             System.Threading.Tasks.Parallel.For(0, h, y =>
             {
                 for (int x = 0; x < w; x++)
@@ -61,6 +61,9 @@ namespace FalconTools
                         - 0.04 * Step(1 - weld / 2.6) + 0.05 * (grain - 0.5);
                     all[y * w + x] = (float)(line * Math.Max(0, Math.Min(1, much)));
                     crack[y * w + x] = (float)(0.6 * Fbm(cx * 6, up * 5, cz * 6, 61, 4) + 0.4 * Fbm(cx * 2, up * 1.6, cz * 2, 67, 3));
+                    // the relief of the crust, and lighter and darker drifts, runs and rings in the white
+                    high[y * w + x] = (float)(1.5 * Fbm(cx * 34, up * 26, cz * 34, 331, 4) + 0.5 * grain);
+                    tone[y * w + x] = (float)(0.17 * (cloud - 0.5) + 0.14 * (patch - 0.5) + 0.12 * (run - 0.5) + 0.03 * (Hash((int)Math.Floor(at), 3, 0, 199) - 0.5) - 0.05 * Step(1 - weld / 3));
                 }
             });
             byte[][] pictures = new byte[count][];
@@ -69,6 +72,15 @@ namespace FalconTools
                 double edge = 0.72 - 0.50 * k / Math.Max(1, count - 1);
                 for (int i = 0; i < ice.Length; i++) ice[i] = (float)(all[i] * (k == 0 ? 1 : 1 - 0.93 * Step((crack[i] - edge) / 0.09)));
                 pictures[k] = Paint(ice, w, h, 1, 0.35);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x, o = 4 * i;
+                        double shade = 1.0 + tone[i] + 0.42 * (high[i] - high[Math.Min(h - 1, y + 2) * w + (x + 1) % w]), cold = Math.Max(0, 1 - shade);
+                        pictures[k][o] = Bright(pictures[k][o] / 255.0 * (shade - 0.35 * cold));
+                        pictures[k][o + 1] = Bright(pictures[k][o + 1] / 255.0 * (shade - 0.12 * cold));
+                        pictures[k][o + 2] = Bright(pictures[k][o + 2] / 255.0 * (shade + 0.15 * cold));
+                    }
             }
             return pictures;
         }
