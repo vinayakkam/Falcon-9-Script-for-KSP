@@ -236,7 +236,7 @@ namespace FalconTools
         {
             Vector3 bare = Vector3.zero;
             foreach (MeshFilter f in tank.GetComponentsInChildren<MeshFilter>())
-                if (f.name == "Tiles" && f.sharedMesh != null)
+                if ((f.name == "Tiles" || f.name == "NewTiles") && f.sharedMesh != null)      // Block 2, Block 3
                     bare = Vector3.ProjectOnPlane(f.transform.TransformPoint(f.sharedMesh.bounds.center) - tank.transform.position, tank.transform.up);
             return bare;
         }
