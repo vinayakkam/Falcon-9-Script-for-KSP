@@ -19,7 +19,7 @@ namespace FalconTools
 
         GameObject root, body, ground, course, rim;
         Camera eye;
-        Light lampLight;
+        Light lampLight, edgeLight;
         Vessel of;
         int parts;
         Part tank;
@@ -82,7 +82,7 @@ namespace FalconTools
             root.SetActive(true);
             // only its own lamp and the same soft light by day and night: no sun, no plasma
             List<Light> others = new List<Light>();
-            foreach (Light l in Light.GetLights(LightType.Directional, Layer)) if (l != lampLight && l.enabled) { others.Add(l); l.enabled = false; }
+            foreach (Light l in Light.GetLights(LightType.Directional, Layer)) if (l != lampLight && l != edgeLight && l.enabled) { others.Add(l); l.enabled = false; }
             AmbientMode mode = RenderSettings.ambientMode;
             Color ambient = RenderSettings.ambientLight;
             RenderSettings.ambientMode = AmbientMode.Flat;
@@ -95,6 +95,24 @@ namespace FalconTools
             foreach (Light l in others) l.enabled = true;
             root.SetActive(false);
             Ready = true;
+        }
+
+        // Writes a large picture of it, for looking at it closely.
+        public static void Save(Vessel v, bool booster, string file)
+        {
+            AttitudeGlobe g = booster ? new AttitudeGlobe("BOOSTER.CORE", -3.8f, 24f) : new AttitudeGlobe("SHIP.CORE", 6.2f, 18.6f);
+            g.Render(v, 900);
+            if (g.Ready)
+            {
+                RenderTexture was = RenderTexture.active;
+                RenderTexture.active = g.Picture;
+                Texture2D t = new Texture2D(900, 900, TextureFormat.RGB24, false);
+                t.ReadPixels(new Rect(0, 0, 900, 900), 0, 0);
+                RenderTexture.active = was;
+                System.IO.File.WriteAllBytes(file, ImageConversion.EncodeToPNG(t));
+                Object.Destroy(t);
+            }
+            g.Close();
         }
 
         public void Forget() { Ready = false; }
@@ -118,11 +136,15 @@ namespace FalconTools
             made.Clear();
             Shader plain = Shader.Find("KSP/Diffuse");
             Dictionary<Material, Material> looks = new Dictionary<Material, Material>();
+            string own = tankName.Substring(0, tankName.IndexOf('.') + 1), other = own == "SHIP." ? "BOOSTER." : "SHIP.";
             foreach (Part p in v.parts)
                 foreach (MeshRenderer r in p.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     MeshFilter f = r.GetComponent<MeshFilter>();
                     Material m = r.sharedMaterial;
+                    // on the pad and at the tower only its own parts
+                    string n = p.partInfo.name;
+                    if (n.StartsWith("SLE") || n.Contains(other) || own == "BOOSTER." && n.Contains("RAPTOR")) continue;
                     if (f == null || f.sharedMesh == null || m == null || r.GetComponentInParent<Part>() != p) continue;
                     if (r.name.StartsWith("FalconTools") || m.renderQueue >= 2900) continue;       // frost, flames and glass
                     string shader = m.shader.name;
@@ -167,9 +189,20 @@ namespace FalconTools
             lampLight = light;
             light.type = LightType.Directional;
             light.cullingMask = 1 << Layer;
-            light.intensity = 1.15f;
+            light.intensity = 1.2f;
             light.shadows = LightShadows.None;
             light.renderMode = LightRenderMode.ForcePixel;
+
+            // a cooler, weaker one from behind on the other side draws the edge
+            GameObject behind = Child("edge lamp");
+            behind.transform.localRotation = view * Quaternion.Euler(-12, 215, 0);
+            edgeLight = behind.AddComponent<Light>();
+            edgeLight.type = LightType.Directional;
+            edgeLight.cullingMask = 1 << Layer;
+            edgeLight.color = new Color(0.7f, 0.82f, 1);
+            edgeLight.intensity = 0.75f;
+            edgeLight.shadows = LightShadows.None;
+            edgeLight.renderMode = LightRenderMode.ForcePixel;
 
             GameObject cam = Child("camera");
             cam.transform.localRotation = view;
@@ -196,19 +229,52 @@ namespace FalconTools
             glass.SetInt("_ZWrite", 0);
             glass.SetInt("_ZTest", (int)CompareFunction.LessEqual);     // the vehicle above the horizon hides the disc, the disc covers what is below
 
-            Shape disc = new Shape(), way = new Shape(), ring = new Shape();
-            const int n = 96;
+            Shape disc = new Shape(), way = new Shape(), ring = new Shape(), back = new Shape(), glow = new Shape();
+            const int n = 144;
             Color faint = new Color(1, 1, 1, 0.15f), edge = new Color(1, 1, 1, 0.45f);
             for (int i = 0; i < n; i++) disc.Triangle(Vector3.zero, On(i, n), On(i + 1, n), new Color(0.75f, 0.77f, 0.8f, 0.13f));
-            disc.Bar(Vector3.back, Vector3.forward, Vector3.right, 0.013f, faint);
-            disc.Bar(Vector3.left, Vector3.right, Vector3.forward, 0.013f, faint);
+            disc.Bar(Vector3.back, Vector3.forward, Vector3.right, 0.012f, faint);
+            disc.Bar(Vector3.left, Vector3.right, Vector3.forward, 0.012f, faint);
+            // a compass rose: a mark every 30 degrees, longer ones at north, east, south and west
+            for (int i = 0; i < 12; i++)
+            {
+                Vector3 o = On(i, 12);
+                disc.Bar(o * (i % 3 == 0 ? 0.86f : 0.92f), o * 0.985f, Vector3.Cross(Vector3.up, o), i % 3 == 0 ? 0.028f : 0.016f, new Color(1, 1, 1, i % 3 == 0 ? 0.7f : 0.4f));
+            }
+            // the globe's lines through north and south, east and west, brighter on the near side
+            for (int k = 0; k < 2; k++)
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 a = Up(i, n), b = Up(i + 1, n);
+                    if (k == 1) { a = new Vector3(0, a.y, a.x); b = new Vector3(0, b.y, b.x); }
+                    float near = Mathf.Clamp01(0.5f - 0.5f * Vector3.Dot(a, view * Vector3.forward));
+                    disc.Quad(a * 0.99f, b * 0.99f, b, a, new Color(1, 1, 1, 0.04f + 0.12f * near));
+                }
             for (int i = 0; i < n; i++) disc.Quad(On(i, n) * 0.985f, On(i + 1, n) * 0.985f, On(i + 1, n), On(i, n), edge);
-            way.Bar(Vector3.zero, Vector3.forward, Vector3.right, 0.024f, new Color(1, 1, 1, 0.85f));      // where it is flying to
+            // where it is flying to: a line with an arrowhead
+            way.Bar(Vector3.zero, Vector3.forward * 0.8f, Vector3.right, 0.022f, new Color(1, 1, 1, 0.85f));
+            way.Triangle(new Vector3(-0.055f, 0, 0.77f), new Vector3(0.055f, 0, 0.77f), Vector3.forward * 0.95f, new Color(1, 1, 1, 0.95f));
             for (int i = 0; i < n; i++)
             {
                 Vector3 a = view * Up(i, n), b = view * Up(i + 1, n), front = view * Vector3.back * 3;
                 ring.Quad(a * 0.975f + front, b * 0.975f + front, b + front, a + front, edge);
             }
+            // The glass: darker in the middle, lighter towards the edge, behind everything; a soft light on it at the upper left, in front.
+            Vector3 far = view * Vector3.forward * 1.5f, close = view * Vector3.back * 1.5f;
+            const int rings = 16;
+            for (int j = 0; j < rings; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    float u = (float)j / rings, w = (j + 1f) / rings;
+                    Vector3 a = view * Up(i, n), b = view * Up(i + 1, n);
+                    back.Quad(a * u + far, b * u + far, b * w + far, a * w + far, Glass(u), Glass(u), Glass(w), Glass(w));
+                    float turn = Mathf.DeltaAngle(360f * i / n, 128), next = Mathf.DeltaAngle(360f * (i + 1) / n, 128);
+                    glow.Quad(a * u + close, b * u + close, b * w + close, a * w + close, Shine(u, turn), Shine(u, next), Shine(w, next), Shine(w, turn));
+                }
+            GameObject behindAll = Child("glass"), inFront = Child("shine");
+            back.Give(behindAll, new Material(glass) { hideFlags = HideFlags.HideAndDontSave, renderQueue = 2990 }, Layer);
+            glow.Give(inFront, new Material(glass) { hideFlags = HideFlags.HideAndDontSave, renderQueue = 3010 }, Layer);
+            behindAll.transform.localScale = inFront.transform.localScale = Vector3.one * radius;
             ground = Child("horizon");
             disc.Give(ground, glass, Layer);
             course = Child("course");
@@ -225,6 +291,9 @@ namespace FalconTools
             return g;
         }
 
+        static Color Glass(float r) { return Color.Lerp(new Color(0.045f, 0.05f, 0.06f, 1), new Color(0.17f, 0.19f, 0.225f, 1), r * r * r * r); }
+        static Color Shine(float r, float turn) { return new Color(0.9f, 0.95f, 1, 0.17f * Mathf.Exp(-turn * turn / 1500) * Mathf.Exp(-(r - 0.86f) * (r - 0.86f) / 0.008f)); }
+
         static Vector3 On(int i, int n) { float a = 2 * Mathf.PI * i / n; return new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); }
         static Vector3 Up(int i, int n) { float a = 2 * Mathf.PI * i / n; return new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0); }
 
@@ -239,6 +308,13 @@ namespace FalconTools
                 foreach (Vector3 p in new[] { a, b, c }) { index.Add(at.Count); at.Add(p); color.Add(col); }
             }
 
+            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color ca, Color cb, Color cc, Color cd)
+            {
+                Vector3[] p = { a, b, c, a, c, d };
+                Color[] q = { ca, cb, cc, ca, cc, cd };
+                for (int i = 0; i < 6; i++) { index.Add(at.Count); at.Add(p[i]); color.Add(q[i]); }
+            }
+
             public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col) { Triangle(a, b, c, col); Triangle(a, c, d, col); }
 
             public void Bar(Vector3 a, Vector3 b, Vector3 side, float wide, Color col)
@@ -250,6 +326,7 @@ namespace FalconTools
             public void Give(GameObject to, Material m, int layer)
             {
                 Mesh mesh = new Mesh();
+                mesh.indexFormat = IndexFormat.UInt32;
                 mesh.SetVertices(at);
                 mesh.SetColors(color);
                 mesh.SetTriangles(index, 0);

@@ -169,6 +169,13 @@ namespace FalconTools
             else if (cmd == "sound stop") SoundRecorder.End();
             else if (cmd.StartsWith("sound ")) SoundRecorder.Begin(cmd.Substring(6).Trim());
             else if (cmd.StartsWith("shot ")) ScreenCapture.CaptureScreenshot(cmd.Substring(5).Trim());
+            else if (cmd.StartsWith("globe "))      // globe ship|booster <file>
+            {
+                bool booster = cmd.StartsWith("globe booster");
+                string tank = booster ? "BOOSTER.CORE" : "SHIP.CORE";
+                Vessel of = FlightGlobals.VesselsLoaded.Find(x => x.parts.Exists(p => p.partInfo.name.EndsWith(tank)));
+                if (of != null) AttitudeGlobe.Save(of, booster, cmd.Substring(booster ? 14 : 11).Trim());
+            }
             else if (cmd == "soot")
             {
                 foreach (Part p in FlightGlobals.ActiveVessel.parts)
