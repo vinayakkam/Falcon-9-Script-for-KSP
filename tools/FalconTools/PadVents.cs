@@ -124,9 +124,9 @@ namespace FalconTools
             {
                 string n = p.partInfo.name;
                 if (n.StartsWith("SEP.25.BOOSTER.CORE")) { Band(p, -23.6f, -2.7f, false, "Oxidizer"); Band(p, -1.3f, 14.9f, false, "LqdMethane"); }
-                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -5.3f, 3.3f, true, "Oxidizer"); Band(p, 4.3f, 11.6f, true, "LqdMethane"); }
+                else if (n.StartsWith("SEP.25.SHIP.CORE")) { Band(p, -9.4f, 3.3f, true, "Oxidizer"); Band(p, 3.7f, 11.6f, true, "LqdMethane"); }
                 else if (n.StartsWith("SEP.26.BOOSTER.CORE")) { Band(p, -20.6f, 5.4f, false, "Oxidizer"); Band(p, 6.3f, 19.2f, false, "LqdMethane"); }
-                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -8.6f, 1.2f, true, "Oxidizer"); Band(p, 2.2f, 7.6f, true, "LqdMethane"); }
+                else if (n.StartsWith("SEP.26.SHIP.CORE")) { Band(p, -9.4f, 1.5f, true, "Oxidizer"); Band(p, 1.9f, 8.4f, true, "LqdMethane"); }
             }
             if (frost.Count == 0) return;
             thick = 0.98f;
@@ -228,18 +228,16 @@ namespace FalconTools
             return r == null || r.maxAmount <= 0 ? 0 : (float)(r.amount / r.maxAmount);
         }
 
-        // The frost reaches as high as the tank is filled: only the wall that the cold propellant touches freezes over.
+        // The whole tank is white, like on the photos: cold gas chills the wall above the liquid too. An empty tank stays bare.
         void Band(Part tank, float from, float to, bool shield, string what)
         {
-            float whole = to - from;
-            to = from + whole * Full(tank, what);
-            if (to - from < 0.3f) return;
+            if (Full(tank, what) < 0.2f) return;
             Vector3 up = tank.transform.up, bare = Vector3.zero;
             if (shield)     // the tiles sit on one half only: that is where the middle of their mesh lies
                 foreach (MeshFilter f in tank.GetComponentsInChildren<MeshFilter>())
                     if (f.name == "Tiles" && f.sharedMesh != null)
                         bare = Vector3.ProjectOnPlane(f.transform.TransformPoint(f.sharedMesh.bounds.center) - tank.transform.position, up);
-            Cover(tank, tank.transform.position + up * from, tank.transform.position + up * to, up, 2.835f, bare.normalized, true, (to - from) / whole);
+            Cover(tank, tank.transform.position + up * from, tank.transform.position + up * to, up, 2.853f, bare.normalized, true);     // 2 cm above the hull: right on it the two surfaces flicker
         }
 
         // The booster on its way back: its big frost is gone, but the little propellant left freezes a narrow band over at the bottom
@@ -397,7 +395,7 @@ namespace FalconTools
                 Vector3 up = ship != null ? c.skin.transform.up : Vector3.up;
                 Drift(c.mist, (ship != null && clock <= 0 ? PadWind.At(ship) * 0.22f : Vector3.zero) - up * (2.6f + 0.8f * speed));
                 ParticleSystem.EmissionModule e = c.mist.emission;
-                e.rateOverTime = (c.solid ? 5.5f * c.length : 34) * thick * (steel && clock > 0 ? Mathf.Clamp01(1 - (float)clock / 20) : 1 - gone);
+                e.rateOverTime = (c.solid ? 1.6f * c.length : 34) * thick * (steel && clock > 0 ? Mathf.Clamp01(1 - (float)clock / 20) : 1 - gone);
                 if (!c.mist.isPlaying && gone < 1) c.mist.Play();
             }
             if (!steel && gone > 0 && gone < 1) foreach (Coat c in frost) if (c.skin != null) Break(c, 1 - gone);
@@ -405,7 +403,7 @@ namespace FalconTools
 
         // Fresh frost scatters the light of the whole sky, so it is bright on the side away from the sun too.
         public static Color White = new Color(1.72f, 1.80f, 1.92f);
-        public static float Scatter = 0.42f;
+        public static float Scatter = 0.5f;
 
         static float ActiveDay()
         {
@@ -479,7 +477,7 @@ namespace FalconTools
             Quaternion turned = Quaternion.FromToRotation(Vector3.up, up);
             Vector3 free = Quaternion.Inverse(turned) * -bare;
             float arc = bare == Vector3.zero ? 2 * Mathf.PI : 0.96f * Mathf.PI, first = bare == Vector3.zero ? 0 : Mathf.Atan2(free.z, free.x) - arc / 2;
-            const int Around = 48, Rows = 12;
+            const int Around = 128, Rows = 12;
             Vector3[] at = new Vector3[(Around + 1) * (Rows + 1)], normal = new Vector3[at.Length];
             Vector2[] uv = new Vector2[at.Length];
             int[] tri = new int[Around * Rows * 6];
