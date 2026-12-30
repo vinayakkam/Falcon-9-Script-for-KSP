@@ -287,6 +287,36 @@ namespace FalconTools
             return c;
         }
 
+        static Material darker;
+        static bool darkerSought;
+
+        static bool Darker()
+        {
+            if (!darkerSought)
+            {
+                darkerSought = true;
+                Shader s = Shader.Find("Hidden/BlitCopy");
+                if (s != null) darker = new Material(s) { hideFlags = HideFlags.HideAndDontSave };
+                Debug.Log("[FalconTools] engine camera exposure " + (darker != null && darker.HasProperty("_Color") ? "on" : "not available"));
+                if (darker != null && !darker.HasProperty("_Color")) darker = null;
+            }
+            return darker != null;
+        }
+
+        float exposed = 1;
+
+        // 1 before the engines start, then darker with their thrust; the lens takes a moment.
+        float Exposure(Vessel v)
+        {
+            float thrust = 0;
+            foreach (Part p in v.parts)
+                if (p.partInfo.name.EndsWith("BOOSTER.CLUSTER"))
+                    foreach (PartModule m in p.Modules)
+                        if (m is ModuleEngines && ((ModuleEngines)m).EngineIgnited) thrust += ((ModuleEngines)m).finalThrust;
+            float want = Mathf.Lerp(1, 0.3f, Mathf.Sqrt(Mathf.Clamp01(thrust / 12000)));
+            return exposed = Mathf.Lerp(exposed, want, 0.25f);
+        }
+
         void Render(View v)
         {
             if (local == null)
@@ -367,7 +397,16 @@ namespace FalconTools
             if (lamp != null) lamp.enabled = lit;
             try
             {
-                foreach (Camera c in new[] { stars, planets, local }) { c.targetTexture = v.tex; c.aspect = (float)v.tex.width / v.tex.height; c.Render(); c.targetTexture = null; }
+                // Under the mount the flames would only be a white area: this picture keeps how bright they are and is exposed darker then.
+                float exposure = under ? Exposure(v.vessel) : 1;
+                RenderTexture bright = under && Darker() ? RenderTexture.GetTemporary(v.tex.width, v.tex.height, 24, RenderTextureFormat.ARGBHalf) : null;
+                foreach (Camera c in new[] { stars, planets, local }) { c.targetTexture = bright != null ? bright : v.tex; c.aspect = (float)v.tex.width / v.tex.height; c.Render(); c.targetTexture = null; }
+                if (bright != null)
+                {
+                    darker.SetColor("_Color", new Color(exposure, exposure, exposure, 1));
+                    Graphics.Blit(bright, v.tex, darker);
+                    RenderTexture.ReleaseTemporary(bright);
+                }
             }
             finally
             {
