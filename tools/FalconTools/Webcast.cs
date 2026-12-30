@@ -665,16 +665,14 @@ namespace FalconTools
             float a1 = (three ? Mathf.Lerp(114, 149, move) : 149) * s, a2 = (three ? Mathf.Lerp(270, 315, move) : 315) * s;
             float a3 = three ? 426 * s : W - 315 * s;
             float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1), heightFade = boosterFade * (three ? 1 : one);
-            float third = IsStarship ? two * boosterFade * (boosterOn ? 1 : 0) : 0;
-            wide = Mathf.MoveTowards(wide, third > 0 ? 1 : 0, Time.unscaledDeltaTime / 1.2f);
-            fade = 1;
+            float speedFade = boosterFade * (boosterOn ? Mathf.Clamp01(1 - 2 * two) : 1), turnFade = boosterOn ? boosterFade * Mathf.Clamp01(2 * two - 1) : 0;     // the globe takes the place of its speed
             float inner = (three ? Mathf.Lerp(426, 315, move) : 315) * s;
-            Panel(Mathf.Lerp(inner, 481 * s, Mathf.SmoothStep(0, 1, wide)), ry, H, 0, 1);
+            Panel(inner, ry, H, 0, 1);
             Panel(inner, ry, H, W, -1);
             float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt;
             if (left)
             {
-                fade = boosterFade;
+                fade = speedFade;
                 DrawRing(a1, ry, speed / 8000);
                 fade = heightFade;
                 DrawRing(a2, ry, height / 120000);
@@ -714,7 +712,7 @@ namespace FalconTools
             // Timeline: straight at liftoff, slowly bending into an arc as the flight goes on
             float cx = W / 2, top = H - 152 * s;
             bend = Mathf.Max(0.001f, Mathf.SmoothStep(0, 1, (float)(now - t0) / BendSeconds));
-            lineHalf = three ? Mathf.Lerp(HeavyHalfAngle, ArcHalfAngle, apart) : Mathf.Lerp(ArcHalfAngle, 15, Mathf.SmoothStep(0, 1, wide));   // makes room for the booster's globe
+            lineHalf = three ? Mathf.Lerp(HeavyHalfAngle, ArcHalfAngle, apart) : ArcHalfAngle;
             DrawTimeline(cx, top);
             List<KeyValuePair<string, float>> marks = PlaceEvents(now);
             string next = null;
@@ -738,7 +736,7 @@ namespace FalconTools
             // ---- text
             if (left)
             {
-                fade = boosterFade;
+                fade = speedFade;
                 RingText(a1, ry, "SPEED", KmH(speed), "KM/H");
                 fade = heightFade;
                 RingText(a2, ry, "ALTITUDE", Kilometers(height), "KM");
@@ -755,8 +753,10 @@ namespace FalconTools
             fade = two * boosterFade;
             if (boosterOn)
             {
-                ShowGlobe(boosterGlobe, 481 * s, ry, fade);
-                Text(315 * s, H - 27 * s, "SUPER HEAVY", 15, true, TextAnchor.MiddleCenter);
+                fade = turnFade;
+                ShowGlobe(boosterGlobe, a1, ry, fade);
+                fade = two * boosterFade;
+                Text(232 * s, H - 27 * s, "SUPER HEAVY", 15, true, TextAnchor.MiddleCenter);
             }
             else if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
             fade = two;
@@ -1208,7 +1208,6 @@ namespace FalconTools
 
         // The attitude globes of the ship and the booster, beside their gauges
         readonly AttitudeGlobe shipGlobe = new AttitudeGlobe("SHIP.CORE", 6.2f, 18.6f), boosterGlobe = new AttitudeGlobe("BOOSTER.CORE", -3.8f, 24f);
-        float wide;     // 0..1: the left panel has made room for the booster's globe
         bool globeOn;
 
         void LateUpdate()
