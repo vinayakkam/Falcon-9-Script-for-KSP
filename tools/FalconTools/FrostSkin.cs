@@ -85,6 +85,45 @@ namespace FalconTools
             return pictures;
         }
 
+        // What is left on a booster that comes back: thick and closed up to the level of the last cold oxygen (at Level of the
+        // picture's height), above it broken into patches with runs where it has melted, then only specks. No straight edge.
+        public const double Level = 0.62;
+        public static byte[] Rest(int w, int h, double tall)
+        {
+            float[] ice = new float[w * h], high = new float[w * h], tone = new float[w * h];
+            System.Threading.Tasks.Parallel.For(0, h, y =>
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    double a = 2 * Math.PI * x / w, cx = Math.Cos(a), cz = Math.Sin(a), v = (y + 0.5) / h, up = v * tall * 2 * Math.PI;
+                    double warp = Fbm(cx * 3, up * 3, cz * 3, 401, 3) - 0.5;
+                    double wide = Fbm(cx * 1.7 + warp, up * 0.8, cz * 1.7, 411, 3), patch = Fbm(cx * 6 + warp, up * 4.5 + warp, cz * 6, 421, 5);
+                    double run = Fbm(cx * 9 + warp, up * 1.3 + warp, cz * 9, 431, 4), fine = Fbm(cx * 42, up * 36, cz * 42, 441, 4), grain = Noise(cx * 150, up * 150, cz * 150, 451);
+                    // how far it reaches up here, and how much is left at this height
+                    double reach = Level + 0.05 + 0.24 * (wide - 0.5) + 0.22 * (run - 0.5), left = (reach - v) / 0.30;
+                    double closed = patch + 0.22 * (fine - 0.5) + 0.75 * left - 0.42;
+                    double much = Step(closed / 0.20) * Step((1 - v) / 0.10) ;
+                    // melted runs, and a thinner coat between the thick drifts
+                    much *= 1 - 0.45 * Step((run - 0.54) / 0.18) * Step((v - Level + 0.25) / 0.3);
+                    much *= 0.72 + 0.28 * Step((closed - 0.12) / 0.4) + 0.10 * (grain - 0.5);
+                    ice[y * w + x] = (float)Math.Max(0, Math.Min(1, much));
+                    high[y * w + x] = (float)(1.2 * fine + 0.5 * grain + 0.9 * much);
+                    tone[y * w + x] = (float)(0.20 * (wide - 0.5) + 0.22 * (patch - 0.5) + 0.12 * (run - 0.5));
+                }
+            });
+            byte[] px = Paint(ice, w, h, 0.98, 0.6);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x, o = 4 * i;
+                    double shade = 1.0 + tone[i] + 0.40 * (high[i] - high[Math.Min(h - 1, y + 2) * w + (x + 1) % w]), cold = Math.Max(0, 1 - shade);
+                    px[o] = Bright(px[o] / 255.0 * (shade - 0.35 * cold));
+                    px[o + 1] = Bright(px[o + 1] / 255.0 * (shade - 0.12 * cold));
+                    px[o + 2] = Bright(px[o + 2] / 255.0 * (shade + 0.15 * cold));
+                }
+            return px;
+        }
+
         static byte[] Paint(float[] ice, int w, int h, double cover = 0.82, double relief = 1)
         {
             byte[] px = new byte[4 * w * h];

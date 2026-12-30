@@ -28,7 +28,8 @@ namespace FalconTools
         bool searched;
 
         const int IceWide = 512, IceHigh = 768;
-        byte[][] pictures, solidPictures;
+        byte[][] pictures, solidPictures, restPictures;
+        Texture2D[] restStages;
         Vessel looked;               // for the tanks of Starship
         class Cloud { public ParticleSystem smoke; public float rate, phase; }
         readonly List<Cloud> clouds = new List<Cloud>();     // Starship: vapour from the vents of the rocket and the fog on the ground
@@ -42,6 +43,7 @@ namespace FalconTools
             {
                 pictures = FrostSkin.Pictures(IceWide, IceHigh, 1.3, Stages);
                 solidPictures = FrostSkin.Solid(2 * IceWide, 2 * IceHigh, 1.0, 10, 1);
+                restPictures = new[] { FrostSkin.Rest(2 * IceWide, 2 * IceHigh, 8.5 / 18) };
                 chips = FrostSkin.Chips(128);
             }) { IsBackground = true };
             painter.Start();
@@ -58,6 +60,7 @@ namespace FalconTools
             if (restIce != null) Destroy(restIce);
             if (stages != null) foreach (Texture2D s in stages) Destroy(s);
             if (solidStages != null) foreach (Texture2D s in solidStages) Destroy(s);
+            if (restStages != null) foreach (Texture2D s in restStages) Destroy(s);
             if (chip != null) { Destroy(chip.mainTexture); Destroy(chip); }
             if (vapour != null) { Destroy(vapour.mainTexture); Destroy(vapour); }
         }
@@ -244,7 +247,7 @@ namespace FalconTools
 
         // The booster on its way back: its big frost is gone, but the little propellant left freezes a narrow band over at the bottom
         // of each tank again, which sinks as the landing burn empties them. After the catch the tanks blow off their pressure.
-        class Rest { public Part tank; public float from, whole; public GameObject skin; }
+        class Rest { public Part tank; public float from, whole, liquid, level; public GameObject skin; }
         readonly List<Rest> rests = new List<Rest>();
         Material restIce;
         ParticleSystem relief;
@@ -262,8 +265,8 @@ namespace FalconTools
                     Part b = v.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CORE"));
                     if (b == null || v.parts.Exists(p => p.partInfo.name.EndsWith("SHIP.CORE"))) continue;
                     bool newer = b.partInfo.name.StartsWith("SEP.26");
-                    // what is left is cold oxygen at the bottom: white up to where the fins of the raceways end
-                    rests.Add(new Rest { tank = b, from = newer ? -20.6f : -23.6f, whole = newer ? 19.1f : 15.6f });
+                    // white only as high as the oxygen still stands in its tank, which is 'liquid' metres high
+                    rests.Add(new Rest { tank = b, from = newer ? -20.6f : -23.6f, whole = 8.5f, liquid = newer ? 26 : 20.9f, level = -1 });
                     cold = 0;
                     break;
                 }
@@ -277,27 +280,40 @@ namespace FalconTools
                 nextLook = Time.time + 30;
                 return;
             }
-            cold = Mathf.MoveTowards(cold, 0.6f, 0.1f / 60);      // it grows within a minute
+            cold = Mathf.MoveTowards(cold, 0.9f, 0.1f / 30);      // it grows within half a minute
             foreach (Rest s in rests)
             {
                 if (s.skin != null) continue;
                 if (solidIce == null && solidPictures == null) return;
                 Vector3 up = s.tank.transform.up;
                 float was = thick;
-                Cover(s.tank, s.tank.transform.position + up * s.from, s.tank.transform.position + up * (s.from + s.whole), up, 2.853f, Vector3.zero, true);
+                Cover(s.tank, s.tank.transform.position + up * s.from, s.tank.transform.position + up * (s.from + s.whole), up, 2.868f, Vector3.zero, true);
                 thick = was;
                 Coat c = frost[frost.Count - 1];    // not one of those that break off at liftoff
                 frost.RemoveAt(frost.Count - 1);
                 if (c.mist != null) Destroy(c.mist.gameObject);
                 s.skin = c.skin;
-                if (restIce == null) restIce = new Material(solidIce);
+                if (restIce == null) restIce = NewIce(restPictures, out restStages);
+                // its own picture, from the bottom to the top of the coat
+                Mesh sheet = s.skin.GetComponent<MeshFilter>().sharedMesh;
+                Vector2[] uv = sheet.uv;
+                Vector3[] at = sheet.vertices;
+                for (int i = 0; i < uv.Length; i++) uv[i].y = Mathf.Clamp(at[i].y / s.whole, 0.001f, 0.999f);
+                sheet.uv = uv;
                 s.skin.GetComponent<MeshRenderer>().sharedMaterial = restIce;
             }
             if (restIce != null)
             {
-                restIce.mainTexture = solidStages[0];
+                // it sinks with the liquid, a little later than it: ice needs time to melt
+                Rest s = rests[0];
+                double now = 0, full = 0;
+                foreach (PartResource r in booster.Resources) if (r.info.density > 0) { now += r.amount * r.info.density; full += r.maxAmount * r.info.density; }
+                float stands = full > 0 ? (float)(now / full) * s.liquid : 0, top = (float)FrostSkin.Level;
+                s.level = s.level < 0 ? stands : Mathf.MoveTowards(s.level, stands, 0.008f);
+                restIce.mainTextureOffset = new Vector2(0, Mathf.Clamp(top - s.level / s.whole, -0.2f, 1));
                 restIce.SetFloat("_Opacity", cold);
                 Glow(restIce, Day(booster.vessel));      // dark at night
+                restIce.mainTexture.wrapModeV = TextureWrapMode.Clamp;      // nothing above its upper end
                 restIce.SetColor("_Color", new Color(White.r, White.g, White.b, cold));
             }
             bool still = booster.vessel.srfSpeed < 3 && booster.vessel.radarAltitude < 200 && booster.vessel.ctrlState.mainThrottle < 0.01f;
@@ -557,10 +573,9 @@ namespace FalconTools
         // The thin steel rings are a little dented and drawn in at their welds: the light plays on them and the coat does not look flat.
         static Vector3 Dented(Vector3 n, float height)
         {
-            const float ring = 1.15f;
-            float a = Mathf.Atan2(n.z, n.x), k = Mathf.Floor(height / ring), within = height / ring - k;
-            float sideways = 0.075f * (Mathf.PerlinNoise(3 + 2.2f * n.x + 7.3f * k, 5 + 2.2f * n.z + 0.35f * within) - 0.5f) * 2 + 0.03f * Mathf.Sin(9 * a + 2.4f * k);
-            float upwards = 0.16f * (within - 0.5f) * Mathf.Abs(within - 0.5f) * 2 + 0.05f * (Mathf.PerlinNoise(20 + 3 * n.x, height * 0.8f + 3 * n.z) - 0.5f);
+            // large, soft unevenness; nothing that repeats from ring to ring
+            float sideways = 0.10f * (Mathf.PerlinNoise(3 + 2.2f * n.x, 5 + 2.2f * n.z + 0.45f * height) - 0.5f) + 0.05f * (Mathf.PerlinNoise(40 + 6 * n.x + 0.3f * height, 45 + 6 * n.z) - 0.5f);
+            float upwards = 0.10f * (Mathf.PerlinNoise(20 + 3 * n.x, height * 0.7f + 3 * n.z) - 0.5f);
             return (n + new Vector3(-n.z, 0, n.x) * sideways + Vector3.up * upwards).normalized;
         }
 
