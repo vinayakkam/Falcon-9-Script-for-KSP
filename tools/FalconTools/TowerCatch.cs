@@ -161,7 +161,7 @@ namespace FalconTools
         }
 
         // How far the arms are open, in degrees: the setting and state of the mod's own controller
-        public static float Opening(Part arms)
+        static float Opening(Part arms)
         {
             foreach (PartModule pm in arms.Modules)
             {

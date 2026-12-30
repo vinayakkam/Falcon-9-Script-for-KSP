@@ -22,59 +22,13 @@ namespace FalconTools
 
         Vector3 right, away, nose;
 
-        // The arms of the tower as the vehicle sees them: metres from its middle, x east, y up, z north.
-        public struct Arms { public bool there; public Vector3 root, toward; public float open; }
-        const float Hull = 2.835f;                      // m, one radius
         public bool booster;                            // Super Heavy instead of the ship
         float Zoom { get { return booster ? 0.8f : 1; } }
 
-        // Two beams that swing in from both sides. What reaches out of the globe is left out, so they rise into it from below.
-        void AddArms(Arms t)
-        {
-            Vector3 way = new Vector3(t.toward.x, 0, t.toward.z).normalized, side = Vector3.Cross(Vector3.up, way);
-            float scale = Zoom / Hull;
-            for (int s = -1; s <= 1; s += 2)
-            {
-                float turn = s * t.open / 2 * Mathf.Deg2Rad;
-                Vector3 along = way * Mathf.Cos(turn) + side * Mathf.Sin(turn), across = Vector3.Cross(Vector3.up, along);
-                Vector3 start = t.root + side * s * 3.75f;
-                for (int i = 0; i < 40; i++)
-                {
-                    Vector3 mid = start + along * (i * 0.5f + 0.25f);
-                    if ((mid * scale).magnitude > Globe - 0.15f) continue;
-                    float g = i / 2 % 2 == 0 ? 0.62f : 0.44f;       // light and dark like a truss
-                    Box(mid * scale, along * 0.26f * scale, across * 0.6f * scale, Vector3.up * 0.95f * scale, new Color(g, g, g));
-                }
-            }
-        }
-
-        void Box(Vector3 mid, Vector3 a, Vector3 b, Vector3 c, Color col)
-        {
-            Vector3[] h = { a, b, c };
-            for (int k = 0; k < 3; k++)
-                for (int s = -1; s <= 1; s += 2)
-                {
-                    Vector3 n = h[k] * s, u = h[(k + 1) % 3], v = h[(k + 2) % 3];
-                    if (See(n).z > 0) continue;
-                    float light = k == 2 ? 1.25f : k == 1 ? 1 : 0.8f;
-                    Color d = new Color(col.r * light, col.g * light, col.b * light);
-                    Vector3 p0 = See(mid + n - u - v), p1 = See(mid + n + u - v), p2 = See(mid + n + u + v), p3 = See(mid + n - u + v);
-                    Raw(p0, p1, p2, d);
-                    Raw(p0, p2, p3, d);
-                }
-        }
-
-        void Raw(Vector3 a, Vector3 b, Vector3 c, Color col) { faces.Add(new Face { a = a, b = b, c = c, ca = col, cb = col, cc = col, depth = (a.z + b.z + c.z) / 3 }); }
-
         // Directions given as x east, y up, z north. Everything ends up in 'faces' in the order for drawing.
-        public void BuildGlobe(Vector3 noseDir, Vector3 awayDir, Vector3 course, float flapFore, float flapAft, float flame, Arms arms, bool caught)
+        public void BuildGlobe(Vector3 noseDir, Vector3 awayDir, Vector3 course, float flapFore, float flapAft, float flame)
         {
             Build(See(noseDir), See(awayDir), flapFore, flapAft, flame);
-            if (arms.there)
-            {
-                AddArms(arms);
-                faces.Sort((p, q) => q.depth.CompareTo(p.depth));
-            }
             List<Face> ship = new List<Face>(faces);
             faces.Clear();
             Color glass = new Color(0.035f, 0.037f, 0.042f, 0.8f), plane = new Color(0.75f, 0.77f, 0.8f, 0.13f);
@@ -88,7 +42,7 @@ namespace FalconTools
             if (course != Vector3.zero) Line(Vector3.zero, See(course.normalized * Globe), 0.16f, new Color(1, 1, 1, 0.8f));     // where it is flying to
             foreach (Face p in ship) if (Height(p) >= 0) faces.Add(p);
             for (int i = 0; i < n; i++) Line(Ground(i, n), Ground(i + 1, n), 0.12f, rim);
-            for (int i = 0; i < n; i++) Line(Round(i, n), Round(i + 1, n), caught ? 0.34f : 0.14f, caught ? Color.white : rim);
+            for (int i = 0; i < n; i++) Line(Round(i, n), Round(i + 1, n), 0.14f, rim);
             north = See(Vector3.forward * Globe);
         }
 

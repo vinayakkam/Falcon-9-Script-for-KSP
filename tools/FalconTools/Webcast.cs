@@ -755,13 +755,13 @@ namespace FalconTools
             {
                 RingText(149 * s, ry, "ALTITUDE", Kilometers(d2Alt), "KM");
                 if (globeOn) ShowGlobe(shipGlobe, 315 * s, ry, shipFade);
-                Text((globeOn ? 232 : 149) * s, H - 27 * s, globeOn && shipGlobe.caught ? "STARSHIP  \u00b7  CAUGHT" : "STARSHIP", 15, true, TextAnchor.MiddleCenter);
+                Text((globeOn ? 232 : 149) * s, H - 27 * s, "STARSHIP", 15, true, TextAnchor.MiddleCenter);
             }
             fade = two * boosterFade;
             if (boosterOn)
             {
                 ShowGlobe(boosterGlobe, 481 * s, ry, fade);
-                Text(315 * s, H - 27 * s, boosterGlobe.caught ? "SUPER HEAVY  \u00b7  CAUGHT" : "SUPER HEAVY", 15, true, TextAnchor.MiddleCenter);
+                Text(315 * s, H - 27 * s, "SUPER HEAVY", 15, true, TextAnchor.MiddleCenter);
             }
             else if (s1 != null) Text(232 * s, H - 27 * s, FirstStageLabel(s1), 15, true, TextAnchor.MiddleCenter);
             fade = two;
@@ -1212,7 +1212,6 @@ namespace FalconTools
         }
 
         // The attitude globes of the ship and the booster: each is drawn into its own smooth picture first, then set beside the gauges.
-        // The vehicle is in the middle. When it comes to the tower, the arms rise into the globe where they really are, and close.
         class Globe
         {
             public readonly ShipModel model = new ShipModel();
@@ -1221,13 +1220,10 @@ namespace FalconTools
             public Part tank;
             public readonly Part[] flaps = new Part[2];
             public readonly float[] folded = new float[2];
-            public float open = 96;
-            public bool ready, caught;
+            public bool ready;
         }
         readonly Globe shipGlobe = new Globe(), boosterGlobe = new Globe();
         Material flat;
-        Part arms;
-        float armsSought;
         float wide;     // 0..1: the left panel has made room for the booster's globe
         const float GlobeRoom = 1.25f;      // the picture is this much larger than the globe
 
@@ -1251,8 +1247,6 @@ namespace FalconTools
                 g.tank = v.parts.Find(p => p.partInfo != null && p.partInfo.name.EndsWith(booster ? "BOOSTER.CORE" : "SHIP.CORE"));
                 g.flaps[0] = booster ? null : FindTagged(v, "flap_fwd_left");
                 g.flaps[1] = booster ? null : FindTagged(v, "flap_aft_left");
-                g.open = 96;
-                g.caught = false;
             }
             if (g.tank == null) return;
             for (int i = 0; i < 2; i++)
@@ -1268,31 +1262,8 @@ namespace FalconTools
             way.y = 0;
             Transform t = booster ? g.tank.transform : v.ReferenceTransform;     // the ship's heat shield is on the forward side
 
-            ShipModel.Arms a = new ShipModel.Arms();
-            if (arms == null && Time.unscaledTime > armsSought + 2)
-            {
-                armsSought = Time.unscaledTime;
-                foreach (Vessel w in FlightGlobals.VesselsLoaded)
-                    foreach (Part p in w.parts)
-                        if (p.partInfo != null && (p.partInfo.name.StartsWith("SLE.SS.OLIT.MZ") || p.partInfo.name.StartsWith("PadB.Chopsticks"))) arms = p;
-            }
-            string pad;
-            string[] spot = Pads.TryGetValue(booster ? "core" : "upper", out pad) ? pad.Split(';') : null;
-            double lat, lng;
-            if (arms != null && spot != null && spot.Length > 2 && spot[0] == "TOWER"
-                && double.TryParse(spot[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lat) && double.TryParse(spot[2], NumberStyles.Float, CultureInfo.InvariantCulture, out lng))
-            {
-                Vector3 middle = g.tank.transform.position + g.tank.transform.up * (booster ? -3.8f : 6.2f), root = arms.transform.position;
-                Vector3 to = (Vector3)v.mainBody.GetWorldSurfacePosition(lat, lng, v.altitude) - root;
-                a.there = (root - middle).magnitude < 400;
-                a.root = map(root - middle) + Vector3.up * 4.6f;
-                a.toward = map(to);
-                g.open = Mathf.MoveTowards(g.open, Mathf.Clamp(FalconTools.TowerCatch.Opening(arms), 0, 96), 10 * Time.deltaTime);
-                a.open = g.open;
-            }
-            g.caught = FalconTools.TowerCatch.Holds(v);
             g.model.booster = booster;
-            g.model.BuildGlobe(map(t.up), map(-t.forward), way.magnitude > 5 ? way : Vector3.zero, g.folded[0], g.folded[1], burning ? 0.5f : 0, a, g.caught);
+            g.model.BuildGlobe(map(t.up), map(-t.forward), way.magnitude > 5 ? way : Vector3.zero, g.folded[0], g.folded[1], burning ? 0.5f : 0);
 
             RenderTexture globe = g.picture;
             ShipModel model = g.model;
