@@ -20,7 +20,6 @@ namespace FalconTools
         class Coat { public bool solid; public GameObject skin; public float length, radius; public ParticleSystem chips, powder, mist; }
         readonly List<Coat> frost = new List<Coat>();
         const float BreaksFrom = -2.5f, BreaksFor = 24;    // s before and after liftoff
-        const float SteelBareAt = 150;                     // s after liftoff
         const int Stages = 9;
         Texture2D[] stages, solidStages;
         Material chip;
@@ -245,9 +244,10 @@ namespace FalconTools
             Cover(tank, tank.transform.position + up * from, tank.transform.position + up * to, up, 2.853f, bare.normalized, true);     // 2 cm above the hull: right on it the two surfaces flicker
         }
 
-        // The booster on its way back: its big frost is gone, but the little propellant left freezes a narrow band over at the bottom
-        // of each tank again, which sinks as the landing burn empties them. After the catch the tanks blow off their pressure.
-        class Rest { public Part tank; public float from, whole, liquid, level = -1, turn; public string holds; public GameObject skin; public Material ice; }
+        // The booster from liftoff to the catch: the frost of the pad stays on the steel, but only where there is still cold liquid
+        // behind it. So it sinks in each of the two tanks as they empty, down to the narrow bands of the landing propellant.
+        // 'skin' is the ragged upper end, 'old' the frost of the pad below it. After the catch the tanks blow off their pressure.
+        class Rest { public Part tank; public float from, whole, liquid, level = -1, turn; public string holds; public GameObject skin; public Material ice; public Coat old; public float cut; public Vector3[] shape; public Vector2[] picture; }
         readonly List<Rest> rests = new List<Rest>();
         Material restIce;
         ParticleSystem relief;
@@ -255,7 +255,7 @@ namespace FalconTools
 
         void Returning()
         {
-            if (!Webcast.Active || Webcast.Clock < 175) return;
+            if (!Webcast.Active || Webcast.Clock < 20) return;
             if (rests.Count == 0)
             {
                 if (Time.time < nextLook) return;
@@ -263,13 +263,27 @@ namespace FalconTools
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 {
                     Part b = v.parts.Find(p => p.partInfo.name.EndsWith("BOOSTER.CORE"));
-                    if (b == null || v.parts.Exists(p => p.partInfo.name.EndsWith("SHIP.CORE"))) continue;
+                    if (b == null) continue;
                     bool newer = b.partInfo.name.StartsWith("SEP.26");
                     // Two tanks, oxygen below and methane above, each 'liquid' metres high: white only as high as each still
                     // stands in its own, with bare steel between them.
                     rests.Add(new Rest { tank = b, holds = "Oxidizer", from = newer ? -20.6f : -23.6f, whole = 8.5f, liquid = newer ? 26 : 20.9f });
                     rests.Add(new Rest { tank = b, holds = "LqdMethane", from = newer ? 6.3f : -1.3f, whole = 8.5f, liquid = newer ? 12.9f : 16.2f, turn = 0.37f });
                     cold = 0;
+                    foreach (Rest s in rests)
+                    {
+                        Coat c = frost.Find(k => k.solid && k.skin != null && k.skin.GetComponentInParent<Part>() == b && Mathf.Abs(Vector3.Dot(k.skin.transform.position - b.transform.position, b.transform.up) - s.from) < 0.5f);
+                        if (c == null) continue;
+                        frost.Remove(c);
+                        if (c.mist != null) { c.mist.Stop(); Destroy(c.mist.gameObject, 8); }
+                        s.old = c;
+                        s.level = s.cut = s.liquid;
+                        Mesh m = c.skin.GetComponent<MeshFilter>().sharedMesh;
+                        s.shape = m.vertices;
+                        s.picture = m.uv;
+                        cold = 0.9f;
+                    }
+                    Debug.Log("[FalconTools] booster frost follows the tanks' levels, frost of the pad on " + rests.FindAll(s => s.old != null).Count + " of 2");
                     break;
                 }
                 return;
@@ -277,6 +291,7 @@ namespace FalconTools
             Part booster = rests[0].tank;
             if (booster == null || booster.vessel == null)     // recovered or lost
             {
+                foreach (Rest s in rests) if (s.old != null && s.old.skin != null) { Destroy(s.old.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.old.skin); }
                 foreach (Rest s in rests) if (s.skin != null) { Destroy(s.skin.GetComponent<MeshFilter>().sharedMesh); Destroy(s.skin); Destroy(s.ice); }
                 rests.Clear();
                 nextLook = Time.time + 30;
@@ -311,9 +326,12 @@ namespace FalconTools
                 // it sinks with the liquid, a little later than it: ice needs time to melt
                 PartResource r = booster.Resources[s.holds];
                 float stands = r != null && r.maxAmount > 0 ? (float)(r.amount / r.maxAmount) * s.liquid : 0, top = (float)FrostSkin.Level;
-                s.level = s.level < 0 ? stands : Mathf.MoveTowards(s.level, stands, 0.008f);
+                s.level = s.level < 0 ? stands : Mathf.MoveTowards(s.level, stands, Webcast.Clock < 200 ? 0.022f : 0.012f);
+                float low = Mathf.Max(0, s.level - 5);         // this piece moves down with the level, the frost under it stays where it is
+                s.skin.transform.position = booster.transform.position + booster.transform.up * (s.from + low);
+                Shorten(s, s.level - 2.5f);
                 s.ice.mainTexture.wrapModeV = TextureWrapMode.Clamp;      // nothing above its upper end
-                s.ice.mainTextureOffset = new Vector2(s.turn, Mathf.Clamp(top - s.level / s.whole, -0.2f, 1));
+                s.ice.mainTextureOffset = new Vector2(s.turn, Mathf.Clamp(top - (s.level - low) / s.whole, -0.2f, 1));
                 s.ice.SetFloat("_Opacity", cold);
                 Glow(s.ice, Day(booster.vessel));      // dark at night
                 s.ice.SetColor("_Color", new Color(White.r, White.g, White.b, cold));
@@ -338,6 +356,23 @@ namespace FalconTools
                 e.rateOverTime = 32;
                 relief.Play();
             }
+        }
+
+        // Cuts the frost of the pad off at a height above the bottom of its tank.
+        void Shorten(Rest s, float height)
+        {
+            if (s.old == null || s.old.skin == null) return;
+            MeshFilter f = s.old.skin.GetComponent<MeshFilter>();
+            if (height < 0.2f) { Destroy(f.sharedMesh); Destroy(s.old.skin); s.old = null; return; }
+            Glow(solidIce, Day(s.tank.vessel));
+            if (s.cut - height < 0.1f) return;
+            s.cut = height;
+            Vector3[] at = (Vector3[])s.shape.Clone();
+            Vector2[] uv = (Vector2[])s.picture.Clone();
+            for (int i = 0; i < at.Length; i++)
+                if (at[i].y > height) { uv[i].y = s.picture[0].y + (uv[i].y - s.picture[0].y) * height / at[i].y; at[i].y = height; }
+            f.sharedMesh.vertices = at;
+            f.sharedMesh.uv = uv;
         }
 
         void Find(Vessel ship)
@@ -390,22 +425,19 @@ namespace FalconTools
         {
             if (frost.Count == 0) return;
             double clock = Webcast.Active ? Webcast.Clock : 999;
-            // On Starship's bare steel it holds. It only gets thinner when the air warms the wall up, and the last of it is gone before MECO.
+            // On Starship's bare steel it holds: ShipFrost and Returning take it over in flight.
             bool steel = frost[0].solid;
             if (steel && clock > 20) KeepShip();
             if (frost.Count == 0) return;
-            if (clock > (steel ? SteelBareAt : BreaksFor + 5)) { Thaw(); return; }
+            if (clock > (steel ? 60 : BreaksFor + 5)) { Thaw(); return; }
             thick = Mathf.MoveTowards(thick, 1, 0.1f / 45);
             // most of it goes in the first seconds
             float gone = Mathf.Clamp01(((float)clock - BreaksFrom) / (BreaksFor - BreaksFrom));
             gone = 1 - (1 - gone) * (1 - gone);
             Show(ice, stages, gone, new Color(1.5f, 1.57f, 1.72f));    // this shader makes it darker than the paint of the tank
-            if (steel) gone = clock < 0 || clock > 900 ? 0 : Mathf.SmoothStep(0, 1, ((float)clock - 25) / (SteelBareAt - 25));
-            float whole = thick;
-            if (steel) thick *= 1 - gone;
+            if (steel) gone = 0;
             Show(solidIce, solidStages, 0, White);
             Glow(solidIce, ActiveDay());
-            thick = whole;
             foreach (Coat c in frost)
             {
                 if (c.mist == null) continue;
