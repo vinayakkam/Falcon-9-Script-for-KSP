@@ -47,6 +47,10 @@ Block 3's ship in the same tower after its flight home from orbit:
 
 ![Block 3 Starship caught by the tower of Pad B](docs/screenshots/starship-block3-ship-catch.jpg)
 
+On the way there, 10 km up, in its right turn over the sea:
+
+![Block 3 Starship turning back to the tower](docs/screenshots/starship-ship-turn.jpg)
+
 ## Requirements
 - kOS, Tundra Exploration and its dependencies (Kerbal Reusability Expansion, B9PartSwitch, ModuleManager, SmokeScreen, KSPCommunityPartModules, Harmony 2). Waterfall recommended.
 - [Modular Launch Pads](https://github.com/AlphaMensae/Modular-Launch-Pads) with its StagedAnimation plugin and Community Category Kit, for the launch pad on all crafts.
@@ -148,7 +152,7 @@ While the mission runs, FalconTools locks player staging from liftoff until the 
 5. **Catch**: the landing rails on the arms are up. The engines burn until the tower holds the booster (`TowerCatch.cs` reports it), then they shut down and the rails sink under its weight.
 6. **Ship**: the main burn ends just short of orbit, one sea level Raptor adds the last 50 m/s at the highest point.
 
-The ship flies home to the tower as well: one Raptor brakes it out of orbit, and it falls belly first, steered by its four flaps and the thrusters. 8 km up it checks itself: too far off or not steady means NO GO, and it comes down over the sea instead. About 650 m above the tower it swings upright on its three sea level engines, or lower when it falls slower, but not below 500 m. It stops 45 m in front of the open arms. With a second GO it slides in between them, the arms close just below its pins, and the engines go out once the tower holds it. A NO GO this late means coming down beside the tower. In its first catch it hung 0.3 m from the middle, after a flip that started 14 m from its aim.
+The ship flies home to the tower as well: one Raptor brakes it out of orbit, and it falls belly first, steered by its four flaps and the thrusters. Between 38 and 25 km it banks up to 35° to one side and then the other, while it keeps computing where it will come down. It passes north of the tower, flies out over the sea, turns right with its nose and comes back. 8 km up it checks itself: too far off or not steady means NO GO, and it comes down over the sea instead. About 650 m above the tower it swings upright on its three sea level engines, or lower when it falls slower, but not below 500 m. It stops 45 m in front of the open arms. With a second GO it slides in between them, the arms close just below its pins, and the engines go out once the tower holds it. A NO GO this late means coming down beside the tower. In its first catch it hung 0.3 m from the middle, after a flip that started 14 m from its aim.
 
 The frost reaches as high as each tank is filled. On the pad the full tanks are white with frost, like the real ones: two bands on the booster and two on the steel side of the ship, with a bare ring between the tanks. The deluge of the mount and the plate comes on again as the booster arrives and stops once it hangs in the arms. In one flight from launch the tower caught both, the booster 0.15 m and the ship 0.12 m from the middle.
 
@@ -158,7 +162,6 @@ The frost reaches as high as each tank is filled. On the pad the full tanks are 
 - The boostback starts on all 33 engines, goes on with 13 and ends with 3.
 - The landing goes on with 3 engines as soon as the booster is slow. Its three grid fins lock before the catch, and it hangs on two of them.
 - The arms of Pad B close tightly around the rocket. They hold it from the first touch, and the engines shut down a second later.
-- The ship glides about 1.5 km farther than Block 2's, its aim allows for that.
 
 Two aids to know about, because KSP's physics and the parts do not do it alone:
 - `GameData/FalconTools/Starship.cfg` gives the grid fins more drag than the mod does, to slow the falling booster more like the real one.
