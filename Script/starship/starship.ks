@@ -15,7 +15,7 @@ local nl is char(10).
 local orbitAlt is 120000.
 local countFrom is 30.                       // seconds
 local seaPoint is latlng(-0.0486, -74.04).   // booster's landing point in the sea off the KSC coast
-local brakeShort is 900.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
+local brakeShort is 250.                    // m: braking against its motion the booster comes down this much earlier than in a free fall
 local checkShort is 4500.                    // m before the goal: here, still aimed at the sea, the booster decides whether it goes to the tower
 local towerCatch is true.                    // false: the booster comes down at the sea point instead of the tower's arms
 local towerShip is true.                     // false: the ship does its catch over the sea, without a tower
@@ -29,7 +29,7 @@ local stagingFuel is 0.16.                   // or earlier, when the booster has
 local block3 is false.
 for p in ship:parts { if p:name:startswith("SEP.26.SHIP") or p:name:startswith("SEP.26.BOOSTER") { set block3 to true. } }
 local dropRing is not block3.                // the hot staging ring leaves the booster after the boostback; Block 3 has none
-// The grid fins slow Block 3 down to 200 to 300 m/s without any engine. Its short landing burn starts almost above the arms.
+// The grid fins slow the booster down without any engine, Block 2 to 570 m/s and Block 3 to 260 m/s. The landing burn is short.
 if block3 { set brakeShort to 120. }
 local boosterPins is choose 17.02 if block3 else 15.74.   // m: underside of the catch pins above the middle of the tank
 local shipPins is choose 11.51 if block3 else 13.05.
@@ -1122,7 +1122,7 @@ function flyBooster {
         set catchAlt to 28.
     }
 
-    // Fall engines first. In the air the body leans away from the point it should move to: the air pushes it over.
+    // Fall engines first. In the air its top leans to the point it should move to: the grid fins pull it there.
     set steeringmanager:maxstoppingtime to 6.
     // From here the grid fins steer it. The mod has them switched off for all three axes ("true" stands for ignored).
     local fins is 0.
@@ -1185,15 +1185,11 @@ function flyBooster {
                 set lastT to time:seconds.
             }
             set m to missVec().
-            local lean is clamp(m:mag / max(200, over()) * 60, 0, 12) * clamp(ship:q * 12, 0, 1).
-            set aim to -ship:velocity:surface:normalized * cos(lean) - unit(m) * sin(lean).
-            if block3 {
-                // Without engines the grid fins at its top push harder than the body: it moves to the side its top leans to. Measured in two
-                // flights: 147 kN for each degree and atmosphere of dynamic pressure.
-                local tgo is max(6, max(0, over()) / max(100, -verticalspeed)).
-                set lean to clamp(2 * m:mag / tgo ^ 2 * ship:mass / (147 * max(0.02, ship:q)), 0, 8) * clamp(ship:q * 12, 0, 1).
-                set aim to -ship:velocity:surface:normalized * cos(lean) + unit(m) * sin(lean).
-            }
+            // Without engines the grid fins at its top push harder than the body: it moves to the side its top leans to. Measured in two
+            // flights: 147 kN for each degree and atmosphere of dynamic pressure.
+            local tgo is max(6, max(0, over()) / max(100, -verticalspeed)).
+            local lean is clamp(2 * m:mag / tgo ^ 2 * ship:mass / (147 * max(0.02, ship:q)), 0, 8) * clamp(ship:q * 12, 0, 1).
+            set aim to -ship:velocity:surface:normalized * cos(lean) + unit(m) * sin(lean).
             flightRow(m:mag).
             wait 0.
         }
@@ -1230,7 +1226,7 @@ function flyBooster {
             }
             // Center three, then five and five of the middle ten (RaptorStart.cs), and out again the same way.
             if not tenOn and time:seconds - ts > 0.5 { engineMode("Middle"). set tenOn to true. }
-            if braking and tenOut = 0 and z < slowAt + 40 and verticalspeed > -26 and 3 * boosterRaptor / ship:mass > (choose 10.6 if block3 else 11.3) {     // as soon as it is slow and three can carry it
+            if braking and tenOut = 0 and z < slowAt + 40 and verticalspeed > -26 and 3 * boosterRaptor / ship:mass > 10.6 {     // as soon as it is slow and three can carry it
                 set tenOut to time:seconds.
                 if homeconnection:isconnected { log "MiddleTen" to dir + "engines.txt". }
             }
@@ -1248,9 +1244,7 @@ function flyBooster {
                 local drag is 0.85 * dragArea * ship:q * 101.325 / ship:mass.
                 set av to gravity() + (verticalspeed ^ 2 - slow ^ 2) / 2 / max(8, z - slowAt) - drag.
                 local tgo is max(3.5, 2 * (z - slowAt) / (slow - verticalspeed)).
-                // In fast air it can hardly lean: while it is fast it aims farther, or it would end up 200 m short (landing model, matched to a real one).
-                local far is choose off + unit(off) * 700 if go and catching and ship:velocity:surface:mag > 400 else off.
-                set ah to far * (6 / tgo ^ 2) - hs * (4 / tgo).
+                set ah to off * (6 / tgo ^ 2) - hs * (4 / tgo).
             } else {
                 // Slow part: straight down over the goal, and stay above the arms until everything is lined up.
                 // The booster leans over about two seconds later than it is told, so it steers by where it will be: without that it sways.
