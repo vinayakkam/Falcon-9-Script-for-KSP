@@ -868,7 +868,7 @@ function shipLanding {
                 // it comes from behind the tower: well above it until it is past
                 set stay to choose 1.5 + max(0, off:mag - 2) if sliding and off:mag < 8 else choose 10 if sliding else 10 + clamp(3 * (off:mag - 32), 0, 60).
                 if closing {
-                    if time:seconds - closedAt > 9.5 and (off:mag < closeWithin(3, 1.1, ship:mass < ship:drymass + 2) and hs:mag < 0.5 or ship:mass < ship:drymass + 1) { set lowering to true. }
+                    if time:seconds - closedAt > 9.5 and (off:mag < closeWithin(3, 1.1, ship:mass < ship:drymass + 2) and hs:mag < calmWithin(time:seconds - closedAt - 9.5) or ship:mass < ship:drymass + 1) { set lowering to true. }
                     if lowering { set stay to -1. }
                 }
                 if not go { set stay to choose 10 if off:mag > 40 else z - max(0, alt:radar - 25). }
@@ -964,6 +964,11 @@ local slideWay is v(1, 0, 0).      // from the front of the arms to their middle
 function inLine {
     parameter off, near.
     return off:mag < near and vxcl(slideWay, off):mag < 0.8 and vxcl(slideWay, horiz(ship:velocity:surface)):mag < 0.5.
+}
+// How fast it may still swing when it lowers itself: closed arms push at it, so it never stands quite still. Waiting only costs propellant.
+function calmWithin {
+    parameter waited.
+    return min(1.3, 0.5 + 0.2 * max(0, waited)).
 }
 function closeWithin {
     parameter patience, most, hurry.
@@ -1306,7 +1311,7 @@ function flyBooster {
                 if not sliding { set stay to (choose holdAt if between else waitAt) + 1.2 * max(0, far - 12). }
                 else if closing {
                     // Down as soon as the arms are closed: they touch the booster, waiting between them makes it sway. Once it goes, it goes.
-                    if time:seconds - closedAt > armsTime and (far < closeWithin(3, 1.1, boosterFuel() < 0.012) and hs:mag < 0.5 or boosterFuel() < 0.008) { set lowering to true. }
+                    if time:seconds - closedAt > armsTime and (far < closeWithin(3, 1.1, boosterFuel() < 0.012) and hs:mag < calmWithin(time:seconds - closedAt - armsTime) or boosterFuel() < 0.008) { set lowering to true. }
                     set stay to choose -1 if lowering else closeAt - 1 + max(0, far - 2).
                 }
                 else if far < 8 { set stay to closeAt - 1 + max(0, far - 2). }     // down on the way in, until the pins are just above the height of the rails
