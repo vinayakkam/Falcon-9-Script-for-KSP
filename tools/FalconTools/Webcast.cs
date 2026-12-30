@@ -650,8 +650,8 @@ namespace FalconTools
             if (split > 0) Backdrop(W, H);
             // Bottom shade so white text reads over bright scenery.
             GL.Begin(GL.QUADS);
-            Color none = new Color(0, 0, 0, 0), shade = new Color(0, 0, 0, 0.6f), deep = new Color(0, 0, 0, 0.88f);
-            Quad(0, H - 330 * s, W, H - 150 * s, none, shade);
+            Color none = new Color(0, 0, 0, 0), shade = new Color(0, 0, 0, 0.28f), deep = new Color(0, 0, 0, 0.72f);
+            Quad(0, H - 290 * s, W, H - 150 * s, none, shade);
             Quad(0, H - 150 * s, W, H, shade, deep);
             GL.End();
 
@@ -664,6 +664,10 @@ namespace FalconTools
             float move = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.15f, 0.65f, apart)), up = ry + (1 - Ease(two)) * 70 * s;
             float a1 = (three ? Mathf.Lerp(114, 149, move) : 149) * s, a2 = (three ? Mathf.Lerp(270, 315, move) : 315) * s;
             float a3 = three ? 426 * s : W - 315 * s;
+            fade = 1;
+            float inner = (three ? Mathf.Lerp(426, 315, move) : 315) * s;
+            Panel(inner, ry, H, 0, 1);
+            Panel(inner, ry, H, W, -1);
             float speed = apart > 0 ? d1Spd : d2Spd, height = apart > 0 ? d1Alt : d2Alt;
             float boosterFade = Mathf.Clamp01(1 - shipTurn * 2), shipFade = Mathf.Clamp01(shipTurn * 2 - 1), heightFade = boosterFade * (three ? 1 : one);
             if (left)
@@ -1151,12 +1155,45 @@ namespace FalconTools
         }
 
         // Gauge: 240 degree track open at the bottom, a tick at each end, white fill.
+        // The dark panel behind the gauges in each lower corner: flat on top, a rounded corner and a slanted side towards the middle.
+        // inner: distance of its innermost gauge from the edge of the screen; side: 1 = left corner, -1 = right corner
+        void Panel(float inner, float y, float H, float edge, int side)
+        {
+            float top = y - 90 * s, corner = inner + 50 * s, back = 36 * s;
+            const float slope = 1.18f;      // sideways for each step down
+            Vector2 tip = new Vector2(corner, top), flat = new Vector2(corner - back, top), down = tip + new Vector2(slope, 1).normalized * back;
+            List<Vector2> line = new List<Vector2> { new Vector2(0, top) };
+            for (int i = 0; i <= 12; i++)
+            {
+                float u = i / 12f;
+                line.Add((1 - u) * (1 - u) * flat + 2 * u * (1 - u) * tip + u * u * down);
+            }
+            line.Add(new Vector2(corner + slope * (H - top), H));
+            Color high = new Color(0.02f, 0.035f, 0.06f, 0.42f), low = new Color(0.01f, 0.015f, 0.025f, 0.6f);
+            GL.Begin(GL.QUADS);
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                Vector2 a = line[i], b = line[i + 1];
+                V(new Vector2(edge + side * a.x, a.y), Color.Lerp(high, low, (a.y - top) / (H - top)), 1);
+                V(new Vector2(edge + side * b.x, b.y), Color.Lerp(high, low, (b.y - top) / (H - top)), 1);
+                V(new Vector2(edge + side * b.x, H), low, 1);
+                V(new Vector2(edge + side * a.x, H), low, 1);
+                // a soft edge of one pixel
+                Vector2 along = (b - a).normalized, away = new Vector2(along.y, -along.x) * 1.2f;
+                V(new Vector2(edge + side * a.x, a.y), Color.Lerp(high, low, (a.y - top) / (H - top)), 1);
+                V(new Vector2(edge + side * b.x, b.y), Color.Lerp(high, low, (b.y - top) / (H - top)), 1);
+                V(new Vector2(edge + side * (b.x + away.x), b.y + away.y), high, 0);
+                V(new Vector2(edge + side * (a.x + away.x), a.y + away.y), high, 0);
+            }
+            GL.End();
+        }
+
         void DrawRing(float x, float y, float frac)
         {
             float r = 69 * s, w = 3 * s;
             const float start = -120, sweep = 240;           // degrees, 0 = up, clockwise
             Color track = new Color(1, 1, 1, 0.3f);
-            Disc(x, y, r, new Color(0, 0, 0, 0.3f));
+            Disc(x, y, 1.1f * r, new Color(0, 0.01f, 0.03f, 0.45f));
             Strip(x, y, r, w, start, start + sweep, d => track);
             float f = Mathf.Clamp01(frac);
             if (f > 0.002f) Strip(x, y, r, w + s, start, start + sweep * f, d => Color.white);
@@ -1263,9 +1300,9 @@ namespace FalconTools
             Strip(x, y, 59 * s, 1.2f * s, 0, 360, d => new Color(1, 1, 1, 0.22f));
             for (int i = 0; i < 3; i++)
             {
-                Vector2 v = OnArc(x, y, 35 * s, 120f * i), c = OnArc(x, y, 13 * s, 60 + 120f * i);
-                Disc(v.x, v.y, 15 * s, i < shipVac ? Color.white : off);
-                Disc(c.x, c.y, 8 * s, i < shipSea ? Color.white : off);
+                Vector2 v = OnArc(x, y, 31 * s, 60 + 120f * i), c = OnArc(x, y, 9.5f * s, 120f * i);
+                Disc(v.x, v.y, 14.3f * s, i < shipVac ? Color.white : off);
+                Disc(c.x, c.y, 5.8f * s, i < shipSea ? Color.white : off);
             }
         }
 
